@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import { after, before, beforeEach, describe, test } from 'node:test';
+import { ORIGEM, iniciarCenario } from './apoio/api.mjs';
+import { conferirCors, conferirJson } from './apoio/conferir.mjs';
+
+let cenario;
+before(async () => { cenario = await iniciarCenario(); });
+beforeEach(() => cenario.supabase.limpar());
+after(() => cenario.encerrar());
+
+describe('rota desconhecida', () => {
+  for (const [method, caminho] of [
+    ['GET', '/'],
+    ['GET', '/rota-inexistente'],
+    ['GET', '/areas/'],
+    ['GET', '/ocorrencias/1'],
+    ['GET', '/health/'],
+    ['GET', '/toString'],
+    ['POST', '/rota-inexistente'],
+    ['OPTIONS', '/rota-inexistente'],
+  ]) {
+    test(`${method} ${caminho} responde 404 sem CORS`, async () => {
+      const resposta = await cenario.api.pedir(caminho, { method });
+      assert.equal(resposta.headers.get('allow'), null);
+      await conferirJson(resposta, 404, { error: 'not_found' }, { origem: null });
+    });
+  }
+});
+
+const ROTAS = [
+  { caminho: '/meus-condominios', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
+  { caminho: '/areas', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
+  { caminho: '/ocorrencias', metodos: 'GET, POST, OPTIONS', recusados: ['PUT', 'PATCH', 'DELETE'] },
+];
+
+for (const { caminho, metodos, recusados } of ROTAS) {
+  describe(`${caminho}: pré-voo e métodos`, () => {
+    for (const [nome, origem, liberada] of [
+      ['origem permitida', ORIGEM, ORIGEM],
+      ['outra origem', 'https://outra.teste', null],
+      ['sem origem', null, null],
+    ]) {
+      test(`OPTIONS com ${nome} responde 204`, async () => {
+        const resposta = await cenario.api.pedir(caminho, { method: 'OPTIONS', token: null, origem });
+        assert.equal(resposta.status, 204);
+        assert.equal(await resposta.text(), '');
+        assert.equal(resposta.headers.get('access-control-allow-methods'), metodos);
+        assert.equal(resposta.headers.get('access-control-allow-headers'), 'Authorization, Content-Type');
+        assert.equal(resposta.headers.get('access-control-max-age'), '600');
+        assert.equal(resposta.headers.get('content-type'), null);
+        assert.equal(resposta.headers.get('cache-control'), null);
+        conferirCors(resposta, liberada);
+      });
+    }
+
+    for (const method of recusados) {
+      test(`${method} responde 405 com Allow: ${metodos}`, async () => {
+        const resposta = await cenario.api.pedir(caminho, { method });
+        assert.equal(resposta.headers.get('allow'), metodos);
+        await conferirJson(resposta, 405, { error: 'method_not_allowed' });
+        assert.equal(cenario.supabase.pedidos.length, 0);
+      });
+    }
+
+    test('405 para outra origem não libera CORS', async () => {
+      const resposta = await cenario.api.pedir(caminho, { method: 'DELETE', origem: 'https://outra.teste' });
+      assert.equal(resposta.headers.get('allow'), metodos);
+      await conferirJson(resposta, 405, { error: 'method_not_allowed' }, { origem: null });
+    });
+
+    test('HEAD responde 405', async () => {
+      const resposta = await cenario.api.pedir(caminho, { method: 'HEAD' });
+      assert.equal(resposta.status, 405);
+      assert.equal(resposta.headers.get('allow'), metodos);
+      conferirCors(resposta, ORIGEM);
+    });
+  });
+}
+
+describe('pedido sem token', () => {
+  const consulta = { error: 'nao_autenticado', mensagem: 'Entre na sua conta.' };
+  const gravacao = { error: 'nao_autenticado', mensagem: 'Entre na sua conta para registrar.' };
+
+  for (const [method, caminho, corpo] of [
+    ['GET', '/meus-condominios', consulta],
+    ['GET', '/areas', consulta],
+    ['GET', '/ocorrencias?condominio_id=1', consulta],
+    ['GET', '/ocorrencias?condominio_id=abc&pagina=0', consulta],
+    ['POST', '/ocorrencias', gravacao],
+  ]) {
+    for (const [nome, headers] of [
+      ['sem Authorization', {}],
+      ['com outro esquema', { Authorization: 'Basic abc' }],
+      ['com Bearer vazio', { Authorization: 'Bearer    ' }],
+    ]) {
+      test(`${method} ${caminho} ${nome} responde 401`, async () => {
+        const resposta = await cenario.api.pedir(caminho, { method, token: null, headers });
+        await conferirJson(resposta, 401, corpo);
+        assert.equal(cenario.supabase.pedidos.length, 0);
+      });
+    }
+  }
+
+  test('401 para outra origem não libera CORS', async () => {
+    const resposta = await cenario.api.pedir('/areas', { token: null, origem: 'https://outra.teste' });
+    await conferirJson(resposta, 401, consulta, { origem: null });
+  });
+});
+
+test('o token é repassado sem os espaços sobrando', async () => {
+  cenario.supabase.responder({ corpo: [] });
+  await cenario.api.pedir('/areas', { token: null, headers: { Authorization: 'Bearer    abc   ' } });
+  assert.equal(cenario.supabase.pedidos[0].cabecalhos.authorization, 'Bearer abc');
+});
