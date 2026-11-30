@@ -18,5 +18,5 @@ export function lerPaginacao(parametros) {
   }
   if (Object.keys(campos).length > 0) return { campos };
 
-  return { pagina, porPagina, intervalo: `&limit=${porPagina}&offset=${(pagina - 1) * porPagina}` };
+  return { pagina, porPagina };
 }
