@@ -340,7 +340,13 @@ async function registrarOcorrencia(request, response, cors) {
 }
 
 const server = createServer(async (request, response) => {
-  const url = new URL(request.url ?? '/', 'http://localhost');
+  let url;
+  try {
+    url = new URL(request.url ?? '/', 'http://localhost');
+  } catch {
+    sendJson(response, 404, { error: 'not_found' });
+    return;
+  }
   const path = url.pathname;
   const cors = cabecalhosCors(request);
 
