@@ -20,7 +20,7 @@ async function pedirSemNormalizar(caminho) {
   return { status: resposta.statusCode, cabecalhos: resposta.headers, corpo };
 }
 
-test('URL malformada responde 404 not_found e a API continua de pé', { todo: true }, async () => {
+test('URL malformada responde 404 not_found e a API continua de pé', async () => {
   const { status, cabecalhos, corpo } = await pedirSemNormalizar('//[');
   assert.equal(status, 404);
   assert.equal(corpo, JSON.stringify({ error: 'not_found' }));
