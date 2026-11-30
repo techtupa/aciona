@@ -1,6 +1,6 @@
 # Aciona · Base da API
 
-Este exemplo verifica se uma revisão do Aciona sobe como serviço HTTP com Docker. Ele usa o servidor HTTP do Node.js 24 e não precisa de conta, banco ou dependências de aplicação.
+A API usa o servidor HTTP do Node.js 24, sem dependências de aplicação. Sem Supabase configurado ela sobe e responde `/health`; as consultas e gravações precisam dele.
 
 ## Arquitetura do MVP
 
@@ -14,13 +14,107 @@ flowchart LR
 
 Na aplicação, a API deverá validar a identidade e o vínculo com o condomínio em cada operação. O Supabase segue como provedor de autenticação e dados. A rota de saúde usa apenas uma resposta fixa e o SHA da revisão em execução.
 
-## Teste local
+## Estrutura
+
+```
+api/
+  server.mjs            cria o servidor, registra as rotas e escuta a porta
+  src/
+    config.mjs          variáveis de ambiente, lidas só aqui
+    supabase.mjs        consultas e RPCs com a chave pública e o token da pessoa
+    http/               roteador, CORS, respostas, falhas, corpo JSON, paginação e token
+    saude/              GET /health
+    ocorrencias/        rotas.mjs, servico.mjs, repositorio.mjs
+    condominios/        rotas.mjs, servico.mjs, repositorio.mjs
+    areas/              rotas.mjs, repositorio.mjs
+  test/                 testes com node --test
+```
+
+| Arquivo do domínio | Responsabilidade |
+| --- | --- |
+| `rotas.mjs` | Recebe o pedido, chama o serviço e devolve a resposta. Liga o serviço ao repositório. |
+| `servico.mjs` | Validação e regras, sem saber de HTTP. Recebe o repositório por parâmetro e devolve o resultado ou o nome da falha. |
+| `repositorio.mjs` | Consultas e RPCs. |
+
+Um domínio sem regra própria não tem `servico.mjs`: a rota chama o repositório direto, como em `areas/`. O status e o corpo de cada falha ficam em [src/http/falhas.mjs](src/http/falhas.mjs). A regra de acesso fica no banco (RLS), e a chave `service_role` não é usada.
+
+## Como rodar e testar
 
 ```sh
 node api/server.mjs
 ```
 
 Em outro terminal, execute `node api/smoke.mjs`. A rota `GET /health` responde HTTP 200 com `status`, `service` e `revision`. Um método diferente recebe HTTP 405, e uma rota desconhecida recebe HTTP 404.
+
+Os testes automatizados rodam com o Node.js 24, sem instalar nada, na pasta `api/`:
+
+```sh
+npm test
+```
+
+Eles sobem a API como processo filho e usam um Supabase falso local ([test/apoio](test/apoio)). Os testes de serviço trocam o repositório por um falso. Nenhum teste chama serviço externo, e no CI eles rodam sem rede.
+
+## Como criar uma rota
+
+Escreva o teste antes e veja-o falhar. O exemplo abaixo é hipotético (não existe tabela `avisos`) e mostra uma consulta sem regra própria.
+
+`src/avisos/repositorio.mjs`:
+
+```js
+import { consultar } from '../supabase.mjs';
+
+export const repositorioAvisos = {
+  listarAvisos: (token) => consultar('avisos?select=id,titulo&order=id', token),
+};
+```
+
+`src/avisos/rotas.mjs`:
+
+```js
+import { responderFalha } from '../http/falhas.mjs';
+import { sendJson } from '../http/respostas.mjs';
+import { SEM_LOGIN, lerToken } from '../http/token.mjs';
+import { repositorioAvisos } from './repositorio.mjs';
+
+async function listarAvisos(request, response) {
+  const token = lerToken(request);
+  if (!token) {
+    sendJson(response, 401, SEM_LOGIN);
+    return;
+  }
+  const { dados, falha } = await repositorioAvisos.listarAvisos(token);
+  if (falha) {
+    responderFalha(response, { falha });
+    return;
+  }
+  sendJson(response, 200, { avisos: dados });
+}
+
+export const rotaAvisos = { caminho: '/avisos', metodos: { GET: listarAvisos } };
+```
+
+Por fim, importe `rotaAvisos` no `server.mjs` e inclua na lista do `criarRoteador`. O roteador cuida do CORS, do pré-voo (`OPTIONS`), do 405 com `Allow`, do 404 e do 500. O terceiro argumento do handler traz os parâmetros da URL. O caminho é comparado por inteiro, sem trechos variáveis.
+
+Quando houver validação ou regra, crie o `servico.mjs` com uma fábrica que recebe o repositório (`criarServicoAvisos(repositorio)`), como em [src/condominios](src/condominios).
+
+## Integrações externas
+
+Ainda não há integração externa, e a pasta só é criada junto com a primeira. A convenção é:
+
+- um arquivo por integração em `src/integracoes/<provedor>.mjs`;
+- o serviço recebe a integração por parâmetro, como recebe o repositório;
+- a chave vem só de variável de ambiente do servidor, lida em `src/config.mjs`;
+- os testes usam sempre uma integração falsa e nunca chamam o serviço real.
+
+### Integração de IA
+
+- Chamada no formato `/chat/completions` compatível com a OpenAI, feita com `fetch`, sem biblioteca nova. O arquivo é `src/integracoes/ia.mjs`, porque serve a qualquer provedor compatível: trocar de provedor é trocar só as variáveis de ambiente.
+- `IA_URL` (endereço base, ao qual o código acrescenta `/chat/completions`), `IA_MODELO` e `IA_CHAVE` ficam só no ambiente do servidor. O [.env.example](.env.example) lista as três sem valor. Na VPS, entram no `/etc/aciona-api/runtime.env`.
+- O pedido leva só `model` e `messages`. Não use `response_format` nem parâmetro específico de um provedor: o formato esperado da resposta vai escrito no próprio prompt.
+- A chamada tem prazo curto e explícito.
+- O servidor valida a resposta contra uma lista fechada (por exemplo, as categorias do catálogo).
+- Erro, demora, resposta que não seja de sucesso ou valor fora da lista significam "sem sugestão". A integração nunca bloqueia o fluxo principal.
+- Os testes injetam uma integração falsa no serviço e nunca chamam o provedor real.
 
 ## Consulta de áreas (ORB-55)
 
@@ -68,7 +162,7 @@ Resposta 200, com o catálogo cadastrado pelas migrações (não há dado pessoa
 
 ### Testes
 
-No CI, o workflow **Validar API** sobe o contêiner sem Supabase e roda o `smoke.mjs` e o `verificar-cors.mjs`. Para `/areas`, o smoke confere o 401 `nao_autenticado` sem token e o 405 do `POST` com `Allow: GET, OPTIONS`. O `verificar-cors.mjs` confere o pré-voo do `GET` com a origem do frontend. Como os dois passam a conferir `/areas`, só valem contra uma API que já tenha essa rota. Para conferir uma revisão anterior, use os scripts do commit dela.
+No CI, o workflow **Validar API** roda o `npm test`, depois sobe o contêiner sem Supabase e roda o `smoke.mjs` e o `verificar-cors.mjs`. Para `/areas`, o smoke confere o 401 `nao_autenticado` sem token e o 405 do `POST` com `Allow: GET, OPTIONS`. O `verificar-cors.mjs` confere o pré-voo do `GET` com a origem do frontend. Como os dois passam a conferir `/areas`, só valem contra uma API que já tenha essa rota. Para conferir uma revisão anterior, use os scripts do commit dela.
 
 O conteúdo da resposta e o acesso com login são testados no Supabase local pelo `api/teste-areas.mjs`, que não roda no CI. Ele cobre o pedido sem token, o token inválido (mesma resposta de `/ocorrencias`), o `POST` logado, o pré-voo, as 11 áreas com as 13 categorias na relação do teste pgTAP 07 e a resposta igual para o síndico. Se algum caso falhar, termina com código 1.
 
@@ -88,7 +182,7 @@ node --env-file=api/.env api/teste-areas.mjs
 
 ## Entrega na VPS
 
-O projeto Docker `aciona-api` usa o proxy HTTPS existente na VPS. O contêiner entra em uma rede dedicada, publica sem abrir uma porta no host e monta `api/server.mjs` em modo somente leitura. O modelo [compose.vps.yaml](compose.vps.yaml) é mantido por um administrador da VPS. A imagem do Node.js fica fixada por digest.
+O projeto Docker `aciona-api` usa o proxy HTTPS existente na VPS. O contêiner entra em uma rede dedicada, publica sem abrir uma porta no host e monta em `/app`, em modo somente leitura, a pasta da release, com o `server.mjs` e o `src/` da revisão. O modelo [compose.vps.yaml](compose.vps.yaml) e o script [ops/deploy](ops/deploy) são mantidos na VPS por um administrador: o merge sozinho não os atualiza. A imagem do Node.js fica fixada por digest.
 
 Abra um pull request de `develop` para `deploy/aciona-api` quando a API estiver pronta para publicação. O merge dispara **Publicar API do Aciona**, que usa uma chave exclusiva do ambiente `aciona-api` no GitHub. O servidor só aceita a revisão que estiver na ponta dessa branch. A publicação aplica somente o serviço `api` no projeto `aciona-api` e restaura a configuração anterior se a verificação falhar.
 
@@ -100,6 +194,108 @@ node api/smoke.mjs https://api-aciona.techtupa.com.br SHA_COMPLETO
 
 Para reverter uma publicação, abra um PR com a reversão e publique a nova revisão pela mesma branch. A checagem dos PRs para `develop` roda sem a chave de deploy. O frontend continua na branch `deploy/aciona`.
 
+### Primeira publicação com a pasta `src` (ORB-73)
+
+Siga a ordem. O passo 3 só pode acontecer depois dos passos 1 e 2. **Se a ordem não for seguida, a publicação falha e a API volta para a versão anterior, mas as migrações do workflow já terão sido aplicadas.**
+
+Os comandos rodam na VPS, como root, na mesma sessão (`sudo -i`), sem publicação em andamento.
+
+#### 1. Instalar o script e o modelo novos, os dois
+
+Use o SHA completo do commit da `develop` que contém o ORB-73:
+
+```sh
+COMMIT=SHA_COMPLETO_DO_COMMIT
+DIR=$(mktemp -d)
+BASE=https://raw.githubusercontent.com/techtupa/aciona/$COMMIT/api
+curl -fsSL "$BASE/ops/deploy" -o "$DIR/deploy"
+curl -fsSL "$BASE/compose.vps.yaml" -o "$DIR/compose.yaml"
+```
+
+Valide antes de instalar:
+
+```sh
+bash -n "$DIR/deploy" && echo 'script ok'
+NO_AR=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' aciona-api-api-1 | sed -n 's/^ACIONA_REVISION=//p')
+ACIONA_REVISION=$NO_AR docker compose --project-name aciona-api --project-directory /docker/aciona-api --file "$DIR/compose.yaml" config --quiet && echo 'modelo ok'
+diff -u /usr/local/libexec/aciona-api/deploy "$DIR/deploy"
+diff -u /etc/aciona-api/compose.yaml "$DIR/compose.yaml"
+```
+
+Use sempre `config --quiet`: sem ele, o comando imprime as variáveis do `runtime.env`. Nas diferenças, espere no script só o trecho que extrai a release (`git archive`) e, no modelo, só `source` e `target` do volume. Se aparecer outra diferença, como um ajuste feito direto na VPS, pare e combine com o time.
+
+Guarde os arquivos atuais e instale os novos, mantendo dono e permissões:
+
+```sh
+BACKUP=/root/aciona-api-anterior-$(date +%Y%m%d%H%M%S)
+install -d -m 0700 "$BACKUP"
+cp -a /usr/local/libexec/aciona-api/deploy /etc/aciona-api/compose.yaml "$BACKUP/"
+
+install "$DIR/deploy" /usr/local/libexec/aciona-api/deploy
+chown --reference="$BACKUP/deploy" /usr/local/libexec/aciona-api/deploy
+chmod --reference="$BACKUP/deploy" /usr/local/libexec/aciona-api/deploy
+install "$DIR/compose.yaml" /etc/aciona-api/compose.yaml
+chown --reference="$BACKUP/compose.yaml" /etc/aciona-api/compose.yaml
+chmod --reference="$BACKUP/compose.yaml" /etc/aciona-api/compose.yaml
+stat -c '%a %U:%G %n' /usr/local/libexec/aciona-api/deploy /etc/aciona-api/compose.yaml
+```
+
+#### 2. Republicar a revisão que já está no ar
+
+Isso prova que o script e o modelo novos publicam uma revisão no formato antigo. O script só aceita a ponta da branch de publicação, então os dois valores abaixo precisam ser iguais:
+
+```sh
+PONTA=$(git ls-remote https://github.com/techtupa/aciona.git refs/heads/deploy/aciona-api | cut -f1)
+printf 'no ar:  %s\nbranch: %s\n' "$NO_AR" "$PONTA"
+```
+
+Se forem diferentes (por exemplo, depois de uma publicação que falhou), pare e combine com o time. Se forem iguais:
+
+```sh
+/usr/local/libexec/aciona-api/deploy "$NO_AR"
+curl -fsS https://api-aciona.techtupa.com.br/health; echo
+docker inspect --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{end}}' aciona-api-api-1
+```
+
+O esperado é `Aciona API publicada em <SHA>.`, o mesmo SHA no `/health` e a montagem `/var/lib/aciona-api/releases/<SHA> -> /app`. O contêiner é recriado, com uma interrupção curta.
+
+Se falhar, o script restaura o contêiner anterior. Devolva os arquivos instalados e avise o time:
+
+```sh
+cp -a "$BACKUP/deploy" /usr/local/libexec/aciona-api/deploy
+cp -a "$BACKUP/compose.yaml" /etc/aciona-api/compose.yaml
+```
+
+#### 3. Promover o ORB-73
+
+Com o passo 2 confirmado, o time abre o PR de `develop` para `deploy/aciona-api`. Para testar o rollback nesta primeira publicação, faça antes o passo 4.
+
+#### 4. Testar o rollback de propósito
+
+**Antes do merge do PR de promoção**, o administrador quebra só o comando do modelo instalado:
+
+```sh
+sed -i 's|"/app/server.mjs"\]|"/app/rollback-de-proposito.mjs"]|' /etc/aciona-api/compose.yaml
+grep -n 'command:' /etc/aciona-api/compose.yaml
+```
+
+Faça o merge. A publicação deve falhar no passo **Publicar pelo acesso restrito da API**, com `Falha ao validar <SHA>. Restaurando a revisão anterior.` e `Revisão anterior restaurada.` A API fica indisponível durante a tentativa, que pode levar cerca de um minuto. Na VPS, o `/health` deve mostrar de novo o SHA de antes:
+
+```sh
+curl -fsS https://api-aciona.techtupa.com.br/health; echo
+```
+
+Devolva o modelo correto logo em seguida. Enquanto ele estiver quebrado, toda publicação falha.
+
+```sh
+install "$DIR/compose.yaml" /etc/aciona-api/compose.yaml
+chown --reference="$BACKUP/compose.yaml" /etc/aciona-api/compose.yaml
+chmod --reference="$BACKUP/compose.yaml" /etc/aciona-api/compose.yaml
+grep -n 'command:' /etc/aciona-api/compose.yaml
+```
+
+O `command` deve voltar a apontar para `/app/server.mjs`. No GitHub, use **Re-run failed jobs** na mesma execução, sem novo merge. A publicação deve terminar com o smoke e a verificação de CORS aprovados, e o `/health` com o SHA novo.
+
 ### Preparação da publicação de ocorrências (ORB-49)
 
 O Compose instalado em `/etc/aciona-api/compose.yaml` lê `/etc/aciona-api/runtime.env` (proprietário root, modo 0600). Nesse arquivo ficam `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` e `ALLOWED_ORIGIN=https://aciona.techtupa.com.br`. Use a chave publicável com a sessão do usuário. O arquivo `.env` gerado em cada release guarda o SHA. Antes da promoção, compare o template instalado com o versionado e preserve a configuração persistente e a revisão anterior.
@@ -110,4 +306,4 @@ O Compose instalado em `/etc/aciona-api/compose.yaml` lê `/etc/aciona-api/runti
 4. Após a promoção, confirme o SHA com o smoke e execute `node api/verificar-cors.mjs https://api-aciona.techtupa.com.br https://aciona.techtupa.com.br`. Em caso de falha funcional após o deploy, confira a revisão em execução e use o procedimento de reversão acima.
 5. Com as contas fictícias, valide o papel e os condomínios via `GET /meus-condominios`. Registre uma ocorrência no Vista, localize o mesmo número na fila após recarregar e confira o isolamento do Aurora. Registre ambiente, revisão e resultado no ORB-49. A validação pelo navegador depende das integrações de entrada, formulário e fila.
 
-O formato atual publica o exemplo de um arquivo. Quando a API passar a usar módulos ou dependências adicionais, atualize o contrato da publicação com o administrador antes de enviar a versão.
+A publicação e a imagem levam só o `server.mjs` e a pasta `src/`. Se a API passar a precisar de outros arquivos ou de dependências, atualize o contrato da publicação com o administrador antes de enviar a versão.
