@@ -108,9 +108,18 @@ Ainda não há integração externa, e a pasta só é criada junto com a primeir
 
 ### Integração de IA
 
-- Chamada no formato `/chat/completions` compatível com a OpenAI, feita com `fetch`, sem biblioteca nova. O arquivo é `src/integracoes/ia.mjs`, porque serve a qualquer provedor compatível: trocar de provedor é trocar só as variáveis de ambiente.
-- `IA_URL` (endereço base, ao qual o código acrescenta `/chat/completions`), `IA_MODELO` e `IA_CHAVE` ficam só no ambiente do servidor. O [.env.example](.env.example) lista as três sem valor. Na VPS, entram no `/etc/aciona-api/runtime.env`.
-- O pedido leva só `model` e `messages`. Não use `response_format` nem parâmetro específico de um provedor: o formato esperado da resposta vai escrito no próprio prompt.
+- Chamada no formato `/chat/completions` compatível com a OpenAI, feita com `fetch`, sem biblioteca nova. O arquivo é `src/integracoes/ia.mjs`. `OPENAI` no nome das variáveis indica o formato da API: qualquer provedor compatível funciona trocando só as variáveis de ambiente.
+- As variáveis ficam só no ambiente do servidor. O [.env.example](.env.example) lista as quatro sem valor. Na VPS, entram no `/etc/aciona-api/runtime.env`.
+
+| Variável | Conteúdo |
+| --- | --- |
+| `OPENAI_API_KEY` | Chave do provedor. |
+| `OPENAI_BASE_URL` | Endereço base, sem `/chat/completions`, que o código acrescenta. Exemplo: `https://api.openai.com/v1`. |
+| `OPENAI_MODEL` | Modelo. |
+| `OPENAI_REASONING_EFFORT` | Opcional. Com valor, entra no pedido como `reasoning_effort`. Vazia, o parâmetro não é enviado. |
+
+- Sem `OPENAI_API_KEY` ou sem `OPENAI_MODEL`, a integração fica desligada: o serviço segue sem sugestão e registra um aviso no log, sem expor valores.
+- O pedido leva só `model` e `messages`. A única exceção é o `reasoning_effort`, quando `OPENAI_REASONING_EFFORT` tiver valor. Não use `response_format` nem outro parâmetro específico de um provedor: o formato esperado da resposta vai escrito no próprio prompt.
 - A chamada tem prazo curto e explícito.
 - O servidor valida a resposta contra uma lista fechada (por exemplo, as categorias do catálogo).
 - Erro, demora, resposta que não seja de sucesso ou valor fora da lista significam "sem sugestão". A integração nunca bloqueia o fluxo principal.
@@ -279,7 +288,7 @@ sed -i 's|"/app/server.mjs"\]|"/app/rollback-de-proposito.mjs"]|' /etc/aciona-ap
 grep -n 'command:' /etc/aciona-api/compose.yaml
 ```
 
-Faça o merge. A publicação deve falhar no passo **Publicar pelo acesso restrito da API**, com `Falha ao validar <SHA>. Restaurando a revisão anterior.` e `Revisão anterior restaurada.` A API fica indisponível durante a tentativa, que pode levar cerca de um minuto. Na VPS, o `/health` deve mostrar de novo o SHA de antes:
+Só então a promoção pode ser feita. A publicação deve falhar no passo **Publicar pelo acesso restrito da API**, com `Falha ao validar <SHA>. Restaurando a revisão anterior.` e `Revisão anterior restaurada.` A API fica indisponível durante a tentativa, que pode levar cerca de um minuto. Na VPS, o `/health` deve mostrar de novo o SHA de antes:
 
 ```sh
 curl -fsS https://api-aciona.techtupa.com.br/health; echo
@@ -294,7 +303,7 @@ chmod --reference="$BACKUP/compose.yaml" /etc/aciona-api/compose.yaml
 grep -n 'command:' /etc/aciona-api/compose.yaml
 ```
 
-O `command` deve voltar a apontar para `/app/server.mjs`. No GitHub, use **Re-run failed jobs** na mesma execução, sem novo merge. A publicação deve terminar com o smoke e a verificação de CORS aprovados, e o `/health` com o SHA novo.
+O `command` deve voltar a apontar para `/app/server.mjs`. Com o modelo devolvido, a mesma execução é repetida no GitHub com **Re-run failed jobs**, sem novo merge. A publicação deve terminar com o smoke e a verificação de CORS aprovados, e o `/health` com o SHA novo.
 
 ### Preparação da publicação de ocorrências (ORB-49)
 

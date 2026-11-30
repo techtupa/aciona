@@ -38,7 +38,9 @@ Declare `{ caminho, metodos }` no `rotas.mjs` do domínio e registre no `server.
 
 ### IA
 
-- `/chat/completions` compatível com a OpenAI, com `fetch`, em `src/integracoes/ia.mjs`. Qualquer provedor compatível funciona trocando só `IA_URL`, `IA_MODELO` e `IA_CHAVE`.
-- Pedido só com `model` e `messages`, sem `response_format` nem parâmetro específico de provedor. O formato da resposta vai no prompt.
+- `/chat/completions` compatível com a OpenAI, com `fetch`, em `src/integracoes/ia.mjs`. `OPENAI` nas variáveis indica o formato da API: qualquer provedor compatível funciona trocando só as variáveis.
+- Variáveis: `OPENAI_API_KEY`, `OPENAI_BASE_URL` (endereço base, sem `/chat/completions`; ex.: `https://api.openai.com/v1`), `OPENAI_MODEL` e `OPENAI_REASONING_EFFORT` (opcional).
+- Sem `OPENAI_API_KEY` ou sem `OPENAI_MODEL`, a integração fica desligada: segue sem sugestão e registra um aviso no log, sem expor valores.
+- Pedido só com `model` e `messages`. Única exceção: com valor em `OPENAI_REASONING_EFFORT`, vai também `reasoning_effort`; vazia, não vai. Sem `response_format` nem outro parâmetro específico de provedor. O formato da resposta vai no prompt.
 - Prazo curto e explícito.
 - Resposta validada no servidor contra uma lista fechada. Erro, demora, resposta sem sucesso ou valor fora da lista = sem sugestão. Nunca bloqueia o fluxo principal.
