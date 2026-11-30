@@ -6,6 +6,7 @@ ENV ACIONA_REVISION=${ACIONA_REVISION}
 ENV PORT=3000
 
 COPY --chown=node:node server.mjs ./
+COPY --chown=node:node src ./src
 USER node
 EXPOSE 3000
 CMD ["node", "server.mjs"]
