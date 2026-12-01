@@ -24,7 +24,11 @@ ALTER TABLE ocorrencias
 
 -- 2. Dados existentes: o 'outros' gravado até aqui era o valor padrão, não a decisão de alguém.
 -- Tudo volta para a_classificar e o síndico classifica (o seed local monta a própria mistura de estados).
+-- O trigger de atualizado_em fica desligado só neste UPDATE: é ajuste de esquema, não edição de alguém,
+-- e a data da última mudança de cada ocorrência continua a mesma.
+ALTER TABLE ocorrencias DISABLE TRIGGER trg_ocorrencias_atualizado_em;
 UPDATE ocorrencias SET categoria = NULL;
+ALTER TABLE ocorrencias ENABLE TRIGGER trg_ocorrencias_atualizado_em;
 
 -- 3. O estado tem que combinar com os campos. Um estado incoerente é recusado, venha de onde vier.
 ALTER TABLE ocorrencias ADD CONSTRAINT ocorrencias_classificacao_coerente CHECK (
