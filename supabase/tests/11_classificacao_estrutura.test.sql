@@ -1,6 +1,6 @@
 -- ORB-87: toda ocorrência nova nasce em a_classificar, o estado combina com os campos e a fila não perde nenhuma linha.
 BEGIN;
-SELECT plan(10);
+SELECT plan(12);
 
 -- contas e vínculos só deste teste (os condomínios Vista e Aurora vêm do seed)
 INSERT INTO auth.users (id) VALUES
@@ -66,8 +66,22 @@ SELECT is(
   'a fila do síndico do Vista mostra todas as ocorrências do Vista'
 );
 
+-- o morador vê na fila só os próprios relatos, com as colunas antigas (a view recriada continua security_invoker)
+SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000008701","role":"authenticated"}';
+SELECT results_eq(
+  $$ SELECT numero, condominio::text, categoria::text, local::text, resumo, status::text, origem::text
+     FROM fila_ocorrencias $$,
+  $$ VALUES (current_setting('teste.numero'), 'Vista', NULL::text, 'Teto do hall da Torre A',
+             'Mancha de água no teto', 'registrada', 'formulario') $$,
+  'na fila, o morador vê só o próprio relato, com as colunas antigas'
+);
+
 -- estados incoerentes são recusados pelo banco, venham de onde vierem
 RESET ROLE;
+SELECT ok(
+  (SELECT 'security_invoker=true' = ANY (reloptions) FROM pg_class WHERE oid = 'public.fila_ocorrencias'::regclass),
+  'a fila continua respeitando a RLS de quem consulta (security_invoker)'
+);
 SELECT throws_ok(
   $$ UPDATE ocorrencias SET classificacao = 'confirmada', categoria = 'gas', classificada_em = NOW()
      WHERE formatar_numero(id) = current_setting('teste.numero') $$,
