@@ -108,7 +108,7 @@ Ainda não há integração externa, e a pasta só é criada junto com a primeir
 
 ### Integração de IA
 
-- Chamada no formato `/chat/completions` compatível com a OpenAI, feita com `fetch`, sem biblioteca nova. O arquivo é `src/integracoes/ia.mjs`. `OPENAI` no nome das variáveis indica o formato da API: qualquer provedor compatível funciona trocando só as variáveis de ambiente.
+- Chamada no formato `/chat/completions` compatível com a OpenAI, feita com `fetch`, sem biblioteca nova. O arquivo é `src/integracoes/ia.mjs`. `OPENAI` no nome das variáveis indica o formato da API: trocar de provedor compatível é trocar as variáveis de ambiente.
 - As variáveis ficam só no ambiente do servidor. O [.env.example](.env.example) lista as quatro sem valor. Na VPS, entram no `/etc/aciona-api/runtime.env`.
 
 | Variável | Conteúdo |
@@ -118,10 +118,11 @@ Ainda não há integração externa, e a pasta só é criada junto com a primeir
 | `OPENAI_MODEL` | Modelo. |
 | `OPENAI_REASONING_EFFORT` | Opcional. Com valor, entra no pedido como `reasoning_effort`. Vazia, o parâmetro não é enviado. |
 
-- Sem `OPENAI_API_KEY` ou sem `OPENAI_MODEL`, a integração fica desligada: o serviço segue sem sugestão e registra um aviso no log, sem expor valores.
-- O pedido leva só `model` e `messages`. A única exceção é o `reasoning_effort`, quando `OPENAI_REASONING_EFFORT` tiver valor. Não use `response_format` nem outro parâmetro específico de um provedor: o formato esperado da resposta vai escrito no próprio prompt.
+- Sem `OPENAI_BASE_URL`, `OPENAI_API_KEY` ou `OPENAI_MODEL`, a integração fica desligada: o serviço segue sem sugestão e registra um aviso no log, sem expor valores.
+- O pedido leva `model`, `messages` e `response_format` do tipo `json_schema`, com a lista fechada de valores aceitos (por exemplo, as categorias do catálogo). O `reasoning_effort` vai só quando `OPENAI_REASONING_EFFORT` tiver valor. `temperature` não é enviado.
+- Nem todo provedor compatível aceita `json_schema`: ao trocar de provedor, confirme o suporte.
 - A chamada tem prazo curto e explícito.
-- O servidor valida a resposta contra uma lista fechada (por exemplo, as categorias do catálogo).
+- O servidor valida a resposta contra a lista fechada. Essa validação é obrigatória em qualquer caso.
 - Erro, demora, resposta que não seja de sucesso ou valor fora da lista significam "sem sugestão". A integração nunca bloqueia o fluxo principal.
 - Os testes injetam uma integração falsa no serviço e nunca chamam o provedor real.
 

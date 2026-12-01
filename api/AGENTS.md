@@ -38,9 +38,10 @@ Declare `{ caminho, metodos }` no `rotas.mjs` do domínio e registre no `server.
 
 ### IA
 
-- `/chat/completions` compatível com a OpenAI, com `fetch`, em `src/integracoes/ia.mjs`. `OPENAI` nas variáveis indica o formato da API: qualquer provedor compatível funciona trocando só as variáveis.
+- `/chat/completions` compatível com a OpenAI, com `fetch`, em `src/integracoes/ia.mjs`. `OPENAI` nas variáveis indica o formato da API: trocar de provedor compatível é trocar as variáveis.
 - Variáveis: `OPENAI_API_KEY`, `OPENAI_BASE_URL` (endereço base, sem `/chat/completions`; ex.: `https://api.openai.com/v1`), `OPENAI_MODEL` e `OPENAI_REASONING_EFFORT` (opcional).
-- Sem `OPENAI_API_KEY` ou sem `OPENAI_MODEL`, a integração fica desligada: segue sem sugestão e registra um aviso no log, sem expor valores.
-- Pedido só com `model` e `messages`. Única exceção: com valor em `OPENAI_REASONING_EFFORT`, vai também `reasoning_effort`; vazia, não vai. Sem `response_format` nem outro parâmetro específico de provedor. O formato da resposta vai no prompt.
+- Sem `OPENAI_BASE_URL`, `OPENAI_API_KEY` ou `OPENAI_MODEL`, a integração fica desligada: segue sem sugestão e registra um aviso no log, sem expor valores.
+- Pedido com `model`, `messages` e `response_format` do tipo `json_schema`, com a lista fechada de valores aceitos. `reasoning_effort` só quando `OPENAI_REASONING_EFFORT` tiver valor. `temperature` não é enviado.
+- Nem todo provedor compatível aceita `json_schema`: ao trocar de provedor, confirme o suporte.
 - Prazo curto e explícito.
-- Resposta validada no servidor contra uma lista fechada. Erro, demora, resposta sem sucesso ou valor fora da lista = sem sugestão. Nunca bloqueia o fluxo principal.
+- Validação no servidor contra a lista fechada é obrigatória em qualquer caso. Erro, demora, resposta sem sucesso ou valor fora da lista = sem sugestão. Nunca bloqueia o fluxo principal.
