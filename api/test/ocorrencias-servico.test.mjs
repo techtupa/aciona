@@ -43,10 +43,24 @@ describe('serviço de ocorrências: fila', () => {
     const paginacao = { pagina: 1, porPagina: 20 };
     const repositorio = repositorioFalso({
       buscarVinculo: { dados: [{ papel: 'sindico' }] },
-      listarFila: { dados: [{ numero: 'AC-0001' }], total: 1 },
+      listarFila: {
+        dados: [{
+          numero: 'AC-0001', categoria: null, classificacao: 'sugerida', categoria_slug: null,
+          sugestao_slug: 'gas', sugestao_nome: 'Gás', sugestao_motivo: 'Cheiro de gás.',
+        }],
+        total: 1,
+      },
     });
     const resultado = await criarServicoOcorrencias(repositorio).listarFila('token', 1, paginacao);
-    assert.deepEqual(resultado, { papel: 'sindico', total: 1, ocorrencias: [{ numero: 'AC-0001' }] });
+    assert.deepEqual(resultado, {
+      papel: 'sindico',
+      total: 1,
+      ocorrencias: [{
+        numero: 'AC-0001',
+        categoria: null,
+        classificacao: { estado: 'sugerida', sugestao: { slug: 'gas', nome: 'Gás', motivo: 'Cheiro de gás.' }, categoria: null },
+      }],
+    });
     assert.deepEqual(repositorio.chamadas[1], ['listarFila', 'token', 1, paginacao]);
   });
 });

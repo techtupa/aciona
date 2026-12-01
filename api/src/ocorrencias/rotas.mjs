@@ -1,12 +1,14 @@
+import { ia } from '../config.mjs';
 import { lerJson } from '../http/corpo.mjs';
 import { responderFalha } from '../http/falhas.mjs';
 import { lerPaginacao } from '../http/paginacao.mjs';
 import { sendJson } from '../http/respostas.mjs';
 import { SEM_LOGIN, lerToken } from '../http/token.mjs';
+import { criarIntegracaoIa } from '../integracoes/ia.mjs';
 import { repositorioOcorrencias } from './repositorio.mjs';
 import { criarServicoOcorrencias, validarCondominio } from './servico.mjs';
 
-const servico = criarServicoOcorrencias(repositorioOcorrencias);
+const servico = criarServicoOcorrencias(repositorioOcorrencias, criarIntegracaoIa(ia));
 
 // ORB-27: GET /ocorrencias?condominio_id=1 — a fila do condomínio, mais recentes primeiro.
 async function listarOcorrencias(request, response, parametros) {
@@ -61,7 +63,53 @@ async function registrarOcorrencia(request, response) {
   sendJson(response, resultado.registro.ja_existia ? 200 : 201, resultado.registro);
 }
 
+// ORB-87: POST /ocorrencias/{numero}/sugestao-categoria — o front chama logo depois do registro, sem corpo
+// e sem esperar a resposta. A API lê o relato do banco, pede a sugestão à IA e grava.
+async function sugerirCategoria(request, response, parametros, { numero }) {
+  const token = lerToken(request);
+  if (!token) {
+    sendJson(response, 401, SEM_LOGIN);
+    return;
+  }
+  const resultado = await servico.sugerirCategoria(token, numero);
+  if (resultado.falha) {
+    responderFalha(response, resultado);
+    return;
+  }
+  sendJson(response, 200, resultado.resposta);
+}
+
+// ORB-87: PATCH /ocorrencias/{numero}/categoria — o síndico confirma ou corrige: { "categoria": "<slug>" }.
+async function classificarOcorrencia(request, response, parametros, { numero }) {
+  const token = lerToken(request);
+  if (!token) {
+    sendJson(response, 401, SEM_LOGIN);
+    return;
+  }
+  const lido = await lerJson(request);
+  if (lido.erro) {
+    sendJson(response, lido.erro, lido.corpo);
+    return;
+  }
+  const resultado = await servico.classificar(token, numero, lido.dados);
+  if (resultado.falha) {
+    responderFalha(response, resultado);
+    return;
+  }
+  sendJson(response, 200, resultado.resposta);
+}
+
 export const rotaOcorrencias = {
   caminho: '/ocorrencias',
   metodos: { GET: listarOcorrencias, POST: registrarOcorrencia },
+};
+
+export const rotaSugestaoCategoria = {
+  caminho: '/ocorrencias/:numero/sugestao-categoria',
+  metodos: { POST: sugerirCategoria },
+};
+
+export const rotaCategoria = {
+  caminho: '/ocorrencias/:numero/categoria',
+  metodos: { PATCH: classificarOcorrencia },
 };
