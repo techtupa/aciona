@@ -45,6 +45,9 @@ function repositorioFalso(retornos) {
   };
 }
 
+// A recusa do banco, como o repositório a entrega ao serviço.
+const recusaDoBanco = (status, corpo) => ({ erro: { status, corpo } });
+
 describe('serviço de ocorrências: fila', () => {
   for (const [texto, condominioId] of [['12', 12], ['999999999', 999999999]]) {
     test(`aceita o condomínio ${JSON.stringify(texto)}`, () => {
@@ -150,14 +153,39 @@ describe('serviço de ocorrências: registro', () => {
     assert.deepEqual(repositorio.chamadas, [['registrar', 'token', OCORRENCIA]]);
   });
 
+  const categoriaRecusada = { falha: 'dados_invalidos', campos: { categoria: CAMPOS.categoria } };
+  const condominioRecusado = { falha: 'dados_invalidos', campos: { condominio_id: 'Condomínio não encontrado.' } };
+  const textoRecusado = { falha: 'dados_invalidos', mensagem: 'Confira o local e a descrição.' };
   for (const [nome, retorno, esperado] of [
-    ['recusa de acesso', { erro: { status: 403, corpo: { code: '42501' } } }, { falha: 'sem_acesso' }],
+    ['recusa de acesso', recusaDoBanco(403, { code: '42501' }), { falha: 'sem_acesso' }],
+    ['categoria inexistente, citada nos detalhes',
+      recusaDoBanco(409, { code: '23503', details: 'Key (categoria)=(x) is not present.' }), categoriaRecusada],
+    ['categoria inexistente, citada só na mensagem',
+      recusaDoBanco(409, { code: '23503', message: 'violates foreign key constraint on categoria' }), categoriaRecusada],
+    ['condomínio inexistente',
+      recusaDoBanco(409, { code: '23503', details: 'Key (condominio_id)=(99) is not present.' }), condominioRecusado],
+    ['chave estrangeira sem detalhes', recusaDoBanco(409, { code: '23503' }), condominioRecusado],
+    ['violação de check (23514)', recusaDoBanco(400, { code: '23514' }), textoRecusado],
+    ['texto longo demais (22001)', recusaDoBanco(400, { code: '22001' }), textoRecusado],
     ['sessão expirada', { falha: 'sessao_invalida' }, { falha: 'sessao_invalida' }],
     ['registro sem número', { dados: [] }, { falha: 'conflito' }],
   ]) {
     test(`traduz ${nome}`, async () => {
       const servico = criarServicoOcorrencias(repositorioFalso({ registrar: retorno }));
       assert.deepEqual(await servico.registrar('token', ENVIO), esperado);
+    });
+  }
+
+  for (const [nome, status, corpo] of [
+    ['código desconhecido', 400, { code: 'P0001' }],
+    ['erro sem corpo em JSON', 500, null],
+  ]) {
+    test(`traduz ${nome} como falha_gravacao e registra no log`, async (t) => {
+      // a função vazia no lugar do console.error mantém a saída dos testes limpa
+      const log = t.mock.method(console, 'error', () => {});
+      const servico = criarServicoOcorrencias(repositorioFalso({ registrar: recusaDoBanco(status, corpo) }));
+      assert.deepEqual(await servico.registrar('token', ENVIO), { falha: 'falha_gravacao' });
+      assert.deepEqual(log.mock.calls.map((chamada) => chamada.arguments), [['Erro do banco ao gravar:', status, corpo]]);
     });
   }
 });
