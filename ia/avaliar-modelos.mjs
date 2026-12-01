@@ -9,7 +9,7 @@
 //   --sondar      1 chamada por modelo, só para ver quais parâmetros cada um aceita. Não grava relatório.
 //
 // Usa o mesmo prompt, schema, validação e integração da API, para medir exatamente o que ela envia
-// (temperature não vai, como manda a convenção da API). Sem OPENAI_BASE_URL, usa a API da OpenAI.
+// (temperature não vai, como manda a convenção da API). Como na API, OPENAI_BASE_URL é obrigatória.
 //
 // As chamadas são em sequência. Se um modelo recusar reasoning_effort, a recusa fica registrada
 // no relatório e a chamada é refeita sem o parâmetro. Se recusar json_schema, o modelo sai da
@@ -51,13 +51,14 @@ function sair(mensagem) {
 
 const args = lerArgs(process.argv.slice(2));
 const chave = process.env.OPENAI_API_KEY;
-const baseUrl = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
+const baseUrl = process.env.OPENAI_BASE_URL;
 const esforcoPadrao = process.env.OPENAI_REASONING_EFFORT || null;
 const repeticoes = Number(args.repeticoes ?? 1);
 const timeoutMs = Number(args.timeout ?? 8000);
 const sondar = Boolean(args.sondar);
 
 if (!chave) sair('OPENAI_API_KEY ausente. Rode com --env-file apontando para o .env local.');
+if (!baseUrl) sair('OPENAI_BASE_URL ausente (ex.: https://api.openai.com/v1). Rode com --env-file apontando para o .env local.');
 if (!Number.isInteger(repeticoes) || repeticoes < 1) sair('--repeticoes precisa ser um inteiro >= 1.');
 if (!Number.isInteger(timeoutMs) || timeoutMs < 1) sair('--timeout precisa ser um inteiro em ms.');
 
