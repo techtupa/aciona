@@ -17,7 +17,7 @@ function CondominiumCard({ name }) {
           strokeWidth="1.65"
           strokeLinecap="round"
           strokeLinejoin="round"
-          stroke="#07575A"
+          stroke="currentColor"
         />
       </svg>
 

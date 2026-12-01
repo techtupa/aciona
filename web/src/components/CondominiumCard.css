@@ -6,14 +6,19 @@
   width: 100%;
   padding: var(--spacing-16);
   box-sizing: border-box;
-  background-color: #E0F3ED;
+  background-color: var(--color-primary-light);
   border-radius: var(--radius-md);
+}
+
+.condominium-card svg {
+  color: var(--color-primary);
 }
 
 .condominium-card__name {
   font-size: 16px;
   font-weight: 600;
-  color: #07575A;
+  color: var(--color-primary);
+  overflow-wrap: anywhere;
 }
 
 .condominium-card__label {
