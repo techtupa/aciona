@@ -24,7 +24,8 @@ api/
     supabase.mjs        consultas e RPCs com a chave pública e o token da pessoa
     http/               roteador, CORS, respostas, falhas, corpo JSON, paginação e token
     saude/              GET /health
-    ocorrencias/        rotas.mjs, servico.mjs, repositorio.mjs
+    ocorrencias/        rotas.mjs, servico.mjs, repositorio.mjs e sugestao-categoria.mjs (prompt da IA)
+    integracoes/        ia.mjs: chamada ao provedor de IA
     condominios/        rotas.mjs, servico.mjs, repositorio.mjs
     areas/              rotas.mjs, repositorio.mjs
   test/                 testes com node --test
@@ -93,13 +94,13 @@ async function listarAvisos(request, response) {
 export const rotaAvisos = { caminho: '/avisos', metodos: { GET: listarAvisos } };
 ```
 
-Por fim, importe `rotaAvisos` no `server.mjs` e inclua na lista do `criarRoteador`. O roteador cuida do CORS, do pré-voo (`OPTIONS`), do 405 com `Allow`, do 404 e do 500. O terceiro argumento do handler traz os parâmetros da URL. O caminho é comparado por inteiro, sem trechos variáveis.
+Por fim, importe `rotaAvisos` no `server.mjs` e inclua na lista do `criarRoteador`. O roteador cuida do CORS, do pré-voo (`OPTIONS`), do 405 com `Allow`, do 404 e do 500. O terceiro argumento do handler traz os parâmetros da URL. Um trecho do caminho com `:nome` aceita qualquer valor não vazio (ex.: `/ocorrencias/:numero/categoria`), e o quarto argumento traz esses valores (`{ numero }`). O caminho sem `:` é comparado por inteiro.
 
 Quando houver validação ou regra, crie o `servico.mjs` com uma fábrica que recebe o repositório (`criarServicoAvisos(repositorio)`), como em [src/condominios](src/condominios).
 
 ## Integrações externas
 
-Ainda não há integração externa, e a pasta só é criada junto com a primeira. A convenção é:
+A primeira é a de IA (`src/integracoes/ia.mjs`, ORB-87). A convenção é:
 
 - um arquivo por integração em `src/integracoes/<provedor>.mjs`;
 - o serviço recebe a integração por parâmetro, como recebe o repositório;
@@ -125,6 +126,55 @@ Ainda não há integração externa, e a pasta só é criada junto com a primeir
 - O servidor valida a resposta contra a lista fechada. Essa validação é obrigatória em qualquer caso.
 - Erro, demora, resposta que não seja de sucesso ou valor fora da lista significam "sem sugestão". A integração nunca bloqueia o fluxo principal.
 - Os testes injetam uma integração falsa no serviço e nunca chamam o provedor real.
+
+## Classificação de categoria (ORB-87)
+
+O contrato completo está no ORB-87 ("Contrato — sugestão de categoria"), e as regras do banco no [README do banco](../supabase/README.md). Toda ocorrência nasce em `a_classificar`. A IA sugere, e o síndico confirma ou corrige.
+
+| Rota | Quem chama | O que faz |
+| --- | --- | --- |
+| `POST /ocorrencias/{numero}/sugestao-categoria` | O front, logo depois do registro, com o token de quem registrou. Sem corpo. | Lê local e descrição do banco, pede a sugestão à IA, valida e grava. Se já houver sugestão ou decisão, devolve o estado atual sem chamar a IA. |
+| `PATCH /ocorrencias/{numero}/categoria` | O síndico do condomínio. Corpo `{ "categoria": "<slug>" }`. | O mesmo slug da sugestão confirma; outro slug corrige. A sugestão original fica guardada. |
+| `GET /ocorrencias?condominio_id=` | Já existia. | Cada item ganha o objeto `classificacao`. |
+
+As três respondem com o mesmo objeto:
+
+```json
+{
+  "numero": "AC-0042",
+  "classificacao": {
+    "estado": "sugerida",
+    "sugestao": { "slug": "hidraulica", "nome": "Vazamentos e hidráulica", "motivo": "Ralo transbordando na rampa." },
+    "categoria": null
+  }
+}
+```
+
+- `estado`: `a_classificar`, `sugerida`, `confirmada` ou `corrigida`. `a_classificar` é diferente da categoria `outros`.
+- **A IA nunca é erro para quem chama.** Sem configuração, com timeout (5 s), erro ou resposta fora da lista: 200 com `a_classificar` e `sugestao: null`.
+- **Tentativa:** com a IA ligada, toda chamada fica registrada no banco, mesmo sem sugestão. Com a IA desligada, não, para a ocorrência ainda poder receber sugestão depois.
+- **Só local e descrição vão para a IA**, entre `<<<` e `>>>`, tratados como dado. Nada de token, nome ou dado de outro condomínio.
+- **Quem não enxerga a ocorrência recebe 404**, igual a um número que não existe. A RLS esconde a linha, e assim a API não revela se o número existe em outro condomínio. No `PATCH`, quem enxerga mas não é síndico recebe 403.
+
+### Erros
+
+| Status | Quando | `error` |
+| --- | --- | --- |
+| 400 | `PATCH` com slug fora do catálogo ou corpo inválido | `dados_invalidos`, com `campos.categoria` |
+| 401 | Sem token / token inválido | `nao_autenticado` / `sessao_invalida` |
+| 403 | `PATCH` de quem não é síndico do condomínio | `sem_acesso` |
+| 404 | Número fora do formato `AC-0042`, que não existe ou que a pessoa não enxerga | `nao_encontrada` |
+| 405 | Método errado | `method_not_allowed` |
+| 415 | `PATCH` sem `Content-Type: application/json` | `tipo_nao_suportado` |
+| 503 | Banco indisponível | `falha_consulta`, com `recuperavel: true` |
+
+### Telemetria
+
+Uma linha JSON no log por sugestão: `evento`, `numero`, `modelo`, `status` (`ok`, `timeout`, `erro_http`, `resposta_invalida`), `motivo_invalido`, tokens de entrada e saída, `duracao_ms` e o `resultado`. O texto do relato e a chave nunca vão para o log. O `numero` permite cruzar com a sugestão gravada no banco.
+
+### Avaliação dos modelos
+
+O prompt, o schema e a validação ficam em [src/ocorrencias/sugestao-categoria.mjs](src/ocorrencias/sugestao-categoria.mjs). O script `ia/avaliar-modelos.mjs`, na raiz, usa esse mesmo módulo e a mesma integração para comparar modelos com os relatos fictícios de `docs/ia/casos-categoria.json`. Os resultados ficam em `docs/ia/resultados/`. Modelo recomendado: `gpt-6-luna`, com `OPENAI_REASONING_EFFORT=none`.
 
 ## Consulta de áreas (ORB-55)
 

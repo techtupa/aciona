@@ -13,7 +13,7 @@ Valem para qualquer alteração em `api/`. Detalhes e exemplos no [README.md](RE
 
 ## Rota nova
 
-Declare `{ caminho, metodos }` no `rotas.mjs` do domínio e registre no `server.mjs`. CORS, pré-voo, 404, 405 e 500 vêm do roteador; não os repita no handler.
+Declare `{ caminho, metodos }` no `rotas.mjs` do domínio e registre no `server.mjs`. Trecho variável do caminho com `:nome`; o valor chega no quarto argumento do handler. CORS, pré-voo, 404, 405 e 500 vêm do roteador; não os repita no handler.
 
 ## Testes
 
