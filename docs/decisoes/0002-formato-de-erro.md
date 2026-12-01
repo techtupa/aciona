@@ -22,11 +22,10 @@ O front precisa saber, de uma resposta de erro, três coisas: o que aconteceu, o
 
 - Mudar status, código ou mensagem de uma resposta é mudança de contrato e pede card (`api/AGENTS.md:29`).
 - O front trata a resposta pelo status e por `error`. Quando nem chega ao servidor, o `chamarApi` devolve `status: 0` em vez de lançar erro (`web/src/services/api.js:4-5`).
-- Os códigos não seguem um idioma só: `not_found` e `method_not_allowed` são do ORB-29, e os demais, em português, vieram com o ORB-26. Padronizar é decisão do time, num card próprio.
+- Os códigos do roteador (`not_found`, `method_not_allowed`) vieram da primeira versão da API e estão em inglês; os demais, em português.
 
 ## Origem
 
-- ORB-29, base da API, com `not_found` e `method_not_allowed`.
 - ORB-26, formato de `dados_invalidos`, `campos`, `recuperavel`, `sessao_invalida` e `nao_autenticado` (PR #7).
 - ORB-27, consultas e paginação (PR #10).
 - ORB-55, erros da consulta de áreas (PR #26).

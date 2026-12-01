@@ -16,9 +16,9 @@ O morador só vê os relatos dele, e o síndico vê a fila do condomínio dele. 
    - grava uma coluna que a RLS e os `GRANT`s não liberam para ninguém (`sugestao_categoria.sql:167-168`);
    - confere por dentro quem chama: `auth.uid()` e a tabela `vinculos`, no condomínio da ocorrência (`registrar_sugestao_categoria`: `:210`, `:221-224`; `classificar_ocorrencia`: `:263`, `:272-275`);
    - usa `SET search_path = ''` e nomes qualificados (`:207`, `:260`), para nenhum objeto criado por outra pessoa entrar no lugar dos nossos;
-   - trava a linha com `FOR UPDATE` antes de decidir (`:215`, `:266`);
-   - recusa com código de erro que a API traduz: `P0002` (não encontrada), `42501` (sem acesso), `23503` (categoria fora do catálogo);
    - tem teste pgTAP de quem pode e de quem não pode (`supabase/tests/12_sugestao_categoria.test.sql`, `13_decisao_sindico.test.sql`, `14_classificacao_bloqueios.test.sql`).
+
+   As duas funções de hoje também travam a linha com `FOR UPDATE` (`:215`, `:266`) e recusam com `P0002`, `42501` ou `23503`.
 6. **A regra de acesso se testa no banco**, em pgTAP, um arquivo `.test.sql` por assunto (`supabase/README.md:9`).
 
 ## Consequências
