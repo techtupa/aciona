@@ -11,8 +11,8 @@ services:
       ACIONA_REVISION: ${ACIONA_REVISION:?Use o SHA completo da revisão}
     volumes:
       - type: bind
-        source: /var/lib/aciona-api/releases/${ACIONA_REVISION}/server.mjs
-        target: /app/server.mjs
+        source: /var/lib/aciona-api/releases/${ACIONA_REVISION}
+        target: /app
         read_only: true
         bind:
           create_host_path: false

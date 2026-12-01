@@ -28,9 +28,18 @@ fi
 
 stage=$(mktemp -d "$state/stage.XXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
-git --git-dir="$state/git" show "$revision:api/server.mjs" >"$stage/server.mjs"
+sources=(api/server.mjs)
+# Revisões anteriores à divisão em módulos não têm api/src.
+if git --git-dir="$state/git" cat-file -e "$revision:api/src" 2>/dev/null; then
+  sources+=(api/src)
+fi
+git --git-dir="$state/git" archive --output="$stage/release.tar" "$revision" -- "${sources[@]}"
+mkdir -- "$stage/release"
+tar --extract --file="$stage/release.tar" --directory="$stage/release" --strip-components=1
+find "$stage/release" -type d -exec chmod 0755 -- {} +
+find "$stage/release" -type f -exec chmod 0444 -- {} +
 install -d -m 0755 -- "$state/releases/$revision"
-install -m 0444 -- "$stage/server.mjs" "$state/releases/$revision/server.mjs"
+cp --archive --remove-destination -- "$stage/release/." "$state/releases/$revision"
 printf 'ACIONA_REVISION=%s\n' "$revision" >"$stage/next.env"
 
 run_compose() {

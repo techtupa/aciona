@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import { after, before, beforeEach, describe, test } from 'node:test';
+import { iniciarCenario } from './apoio/api.mjs';
+import {
+  CONSULTA_COM_FALHA, ERRO_INTERNO, FALHA_CONSULTA, SEM_ACESSO, SESSAO_INVALIDA, SESSAO_RECUSADA,
+  conferirJson, conferirPedido,
+} from './apoio/conferir.mjs';
+
+const VINCULO = 'vinculos?select=papel&condominio_id=eq.1';
+const FILA = 'fila_ocorrencias?select=numero,categoria,local,resumo,status,origem,criado_em'
+  + '&condominio_id=eq.1&order=criado_em.desc,id.desc';
+
+describe('GET /ocorrencias', () => {
+  let cenario;
+  before(async () => { cenario = await iniciarCenario(); });
+  beforeEach(() => cenario.supabase.limpar());
+  after(() => cenario.encerrar());
+
+  const pedirFila = (consulta = 'condominio_id=1') => cenario.api.pedir(`/ocorrencias?${consulta}`);
+  const vinculado = { corpo: [{ papel: 'sindico' }] };
+  const ocorrencias = [{
+    numero: 'AC-0002', categoria: 'eletrica', local: 'Hall', resumo: 'Lâmpada apagada',
+    status: 'registrada', origem: 'formulario', criado_em: '2026-11-20T12:00:00Z',
+  }];
+
+  test('devolve a fila com o papel e o total do Content-Range', async () => {
+    cenario.supabase.responder(vinculado, { cabecalhos: { 'Content-Range': '0-19/359' }, corpo: ocorrencias });
+    await conferirJson(await pedirFila(), 200, {
+      condominio_id: 1, papel: 'sindico', pagina: 1, por_pagina: 20, total: 359, ocorrencias,
+    });
+    assert.equal(cenario.supabase.pedidos.length, 2);
+    conferirPedido(cenario.supabase.pedidos[0], VINCULO);
+    conferirPedido(cenario.supabase.pedidos[1], `${FILA}&limit=20&offset=0`, { contagem: true });
+  });
+
+  test('repassa a paginação pedida ao banco', async () => {
+    cenario.supabase.responder(vinculado, { cabecalhos: { 'Content-Range': '5-9/12' }, corpo: ocorrencias });
+    await conferirJson(await pedirFila('condominio_id=1&pagina=2&por_pagina=5'), 200, {
+      condominio_id: 1, papel: 'sindico', pagina: 2, por_pagina: 5, total: 12, ocorrencias,
+    });
+    conferirPedido(cenario.supabase.pedidos[1], `${FILA}&limit=5&offset=5`, { contagem: true });
+  });
+
+  test('página além da última (PGRST103) devolve lista vazia', async () => {
+    cenario.supabase.responder(vinculado, {
+      status: 416, cabecalhos: { 'Content-Range': '*/359' }, corpo: { code: 'PGRST103' },
+    });
+    await conferirJson(await pedirFila('condominio_id=1&pagina=999'), 200, {
+      condominio_id: 1, papel: 'sindico', pagina: 999, por_pagina: 20, total: 359, ocorrencias: [],
+    });
+  });
+
+  for (const consulta of [
+    '', 'condominio_id=', 'condominio_id=abc', 'condominio_id=0', 'condominio_id=-1', 'condominio_id=1.5',
+    'condominio_id=01', 'condominio_id=1000000000', 'condominio_id=1%20or%201', 'condominio_id=abc&pagina=0',
+  ]) {
+    test(`condominio_id ausente ou inválido (${consulta || 'sem parâmetros'}) responde 400`, async () => {
+      await conferirJson(await pedirFila(consulta), 400, {
+        error: 'dados_invalidos', campos: { condominio_id: 'Informe o condomínio.' },
+      });
+      assert.equal(cenario.supabase.pedidos.length, 0);
+    });
+  }
+
+  for (const [consulta, campos] of [
+    ['pagina=0', { pagina: 'Use um número inteiro a partir de 1.' }],
+    ['por_pagina=101', { por_pagina: 'Use um número de 1 a 100.' }],
+  ]) {
+    test(`paginação inválida (${consulta}) responde 400`, async () => {
+      await conferirJson(await pedirFila(`condominio_id=1&${consulta}`), 400, { error: 'dados_invalidos', campos });
+      assert.equal(cenario.supabase.pedidos.length, 0);
+    });
+  }
+
+  test('sem vínculo com o condomínio responde 403 e não consulta a fila', async () => {
+    cenario.supabase.responder({ corpo: [] });
+    await conferirJson(await pedirFila(), 403, SEM_ACESSO);
+    assert.equal(cenario.supabase.pedidos.length, 1);
+  });
+
+  for (const [consulta, antes] of [['do vínculo', []], ['da fila', [vinculado]]]) {
+    for (const [nome, retorno] of SESSAO_RECUSADA) {
+      test(`sessão expirada na consulta ${consulta} (${nome}) responde 401`, async () => {
+        cenario.supabase.responder(...antes, retorno);
+        await conferirJson(await pedirFila(), 401, SESSAO_INVALIDA);
+        assert.equal(cenario.supabase.pedidos.length, antes.length + 1);
+      });
+    }
+
+    for (const [nome, retorno] of CONSULTA_COM_FALHA) {
+      test(`${nome} na consulta ${consulta} responde 503`, async () => {
+        cenario.supabase.responder(...antes, retorno);
+        await conferirJson(await pedirFila(), 503, FALHA_CONSULTA);
+        assert.equal(cenario.supabase.pedidos.length, antes.length + 1);
+      });
+    }
+  }
+
+  test('PGRST103 na consulta do vínculo responde 503', async () => {
+    cenario.supabase.responder({ status: 416, corpo: { code: 'PGRST103' } });
+    await conferirJson(await pedirFila(), 503, FALHA_CONSULTA);
+  });
+
+  test('erro inesperado no tratamento vira 500', async () => {
+    cenario.supabase.responder({ corpo: [null] }, { corpo: [] });
+    await conferirJson(await pedirFila(), 500, ERRO_INTERNO);
+  });
+});
