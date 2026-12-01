@@ -1,6 +1,6 @@
-O contrato muda no mesmo PR que muda a rota; rota nova chega com a sua seção, escrita por quem faz o card.
-
 # Contratos da API
+
+O contrato muda no mesmo PR que muda a rota; rota nova chega com a sua seção, escrita por quem faz o card.
 
 O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /meus-condominios` e `GET /areas`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. Em cada seção, "Testes" diz qual arquivo confere o contrato.
 
