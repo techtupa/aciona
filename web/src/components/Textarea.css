@@ -9,6 +9,7 @@
   font-size: 14px;
   font-weight: 600;
   color: var(--color-text-primary);
+  overflow-wrap: anywhere;
 }
 
 .textarea-field textarea {

@@ -108,14 +108,28 @@ montado AS (
          ((get_byte(s.h, 5) * 256 + get_byte(s.h, 6)) % (60 * 24)) * INTERVAL '1 hour'
            + (get_byte(s.h, 7) % 60) * INTERVAL '1 minute' AS idade,
          get_byte(s.h, 8) % 10 AS dado_origem,
-         get_byte(s.h, 9) % 10 AS dado_status
+         get_byte(s.h, 9) % 10 AS dado_status,
+         get_byte(s.h, 10) % 10 AS dado_classificacao
   FROM sorteio s
   JOIN modelos m ON m.n = (get_byte(s.h, 0) * 256 + get_byte(s.h, 1)) % (SELECT COUNT(*) FROM modelos) + 1
 )
-INSERT INTO ocorrencias (condominio_id, categoria, local, descricao, origem, status, id_solicitacao, criado_em, atualizado_em)
+-- ORB-87: a categoria do modelo vira sugestão e/ou decisão, numa mistura dos quatro estados para a demo:
+-- 30% a_classificar, 30% sugerida, 20% confirmada e 20% corrigida (a sugestão foi "Outros" e o síndico trocou).
+-- O seed não tem quem decidiu (classificada_por fica nulo); as contas de teste são criadas mais abaixo.
+INSERT INTO ocorrencias (condominio_id, classificacao, sugestao_categoria, sugestao_motivo, sugestao_modelo,
+                         sugerida_em, sugestao_tentativas, sugestao_tentada_em, categoria, classificada_em,
+                         local, descricao, origem, status, id_solicitacao, criado_em, atualizado_em)
 SELECT
   condominio_id,
-  categoria,
+  classificacao,
+  sugestao,
+  CASE WHEN sugestao IS NOT NULL THEN 'Exemplo do seed: o relato "' || descricao || '" combina com esta categoria.' END,
+  CASE WHEN sugestao IS NOT NULL THEN 'seed' END,
+  CASE WHEN sugestao IS NOT NULL THEN NOW() - idade END,
+  CASE WHEN dado_classificacao < 3 THEN 0 ELSE 1 END,
+  CASE WHEN dado_classificacao < 3 THEN NULL ELSE NOW() - idade END,
+  CASE WHEN classificacao IN ('confirmada', 'corrigida') THEN categoria END,
+  CASE WHEN classificacao IN ('confirmada', 'corrigida') THEN NOW() - idade / 2 END,
   replace(replace(local_modelo, '{apto}', torre || ', apto ' || apto), '{torre}', torre),
   descricao,
   CASE WHEN dado_origem < 6 THEN 'formulario'
@@ -133,7 +147,17 @@ SELECT
   md5('aciona-seed-' || sigla || '-' || k)::uuid,
   NOW() - idade,
   NOW() - idade / 2
-FROM montado
+FROM (
+  SELECT montado.*,
+         CASE WHEN dado_classificacao < 3 THEN 'a_classificar'
+              WHEN dado_classificacao < 6 THEN 'sugerida'
+              WHEN dado_classificacao < 8 OR categoria = 'outros' THEN 'confirmada'
+              ELSE 'corrigida' END AS classificacao,
+         CASE WHEN dado_classificacao < 3 THEN NULL
+              WHEN dado_classificacao < 8 OR categoria = 'outros' THEN categoria
+              ELSE 'outros' END AS sugestao
+  FROM montado
+) AS montado
 -- pula o que já existe (rodar de novo não gasta números)
 WHERE NOT EXISTS (
   SELECT 1 FROM ocorrencias o WHERE o.id_solicitacao = md5('aciona-seed-' || montado.sigla || '-' || montado.k)::uuid
