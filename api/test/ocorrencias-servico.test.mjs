@@ -9,6 +9,27 @@ const ENVIO = {
   id_solicitacao: '3f2b8c1a-9d4e-4f6a-8b2c-1a2b3c4d5e6f',
 };
 
+// O que o repositório recebe quando o ENVIO é aceito.
+const OCORRENCIA = {
+  condominioId: 1,
+  local: 'Hall',
+  descricao: 'Lâmpada apagada',
+  categoria: null,
+  origem: 'formulario',
+  idSolicitacao: ENVIO.id_solicitacao,
+};
+
+const GRAVADO = { dados: [{ numero: 'AC-0001', ja_existia: false }] };
+
+// Mensagem de cada campo, na ordem do formulário.
+const CAMPOS = {
+  condominio_id: 'Informe o condomínio.',
+  local: 'Informe o local do problema.',
+  descricao: 'Descreva o problema.',
+  categoria: 'Tópico inválido.',
+  id_solicitacao: 'Identificador de envio ausente ou inválido.',
+};
+
 // Repositório falso: anota cada chamada e devolve o que o teste definiu.
 function repositorioFalso(retornos) {
   const chamadas = [];
@@ -25,12 +46,17 @@ function repositorioFalso(retornos) {
 }
 
 describe('serviço de ocorrências: fila', () => {
-  test('valida o identificador do condomínio', () => {
-    assert.deepEqual(validarCondominio('12'), { condominioId: 12 });
-    for (const texto of [null, '', '0', 'abc']) {
-      assert.deepEqual(validarCondominio(texto), { campos: { condominio_id: 'Informe o condomínio.' } });
-    }
-  });
+  for (const [texto, condominioId] of [['12', 12], ['999999999', 999999999]]) {
+    test(`aceita o condomínio ${JSON.stringify(texto)}`, () => {
+      assert.deepEqual(validarCondominio(texto), { condominioId });
+    });
+  }
+
+  for (const texto of [null, '', 'abc', '0', '-1', '1.5', '1 or 1', '01', '1000000000']) {
+    test(`recusa o condomínio ${JSON.stringify(texto)}`, () => {
+      assert.deepEqual(validarCondominio(texto), { campos: { condominio_id: CAMPOS.condominio_id } });
+    });
+  }
 
   test('sem vínculo, não consulta a fila', async () => {
     const repositorio = repositorioFalso({ buscarVinculo: { dados: [] } });
@@ -52,26 +78,76 @@ describe('serviço de ocorrências: fila', () => {
 });
 
 describe('serviço de ocorrências: registro', () => {
-  test('com campos inválidos, não chega ao repositório', async () => {
-    const repositorio = repositorioFalso({});
-    const resultado = await criarServicoOcorrencias(repositorio).registrar('token', {});
-    assert.equal(resultado.falha, 'dados_invalidos');
-    assert.ok(resultado.campos.local);
-    assert.deepEqual(repositorio.chamadas, []);
+  for (const [campo, nome, valor, mensagem = CAMPOS[campo]] of [
+    ['condominio_id', 'ausente', undefined],
+    ['condominio_id', 'em texto', '1'],
+    ['condominio_id', 'zero', 0],
+    ['condominio_id', 'negativo', -1],
+    ['condominio_id', 'fracionado', 1.5],
+    ['local', 'vazio', ''],
+    ['local', 'só com espaços', '   '],
+    ['local', 'com 121 caracteres', 'a'.repeat(121), 'Use no máximo 120 caracteres.'],
+    ['descricao', 'vazia', ''],
+    ['descricao', 'só com espaços', ' \n '],
+    ['descricao', 'com 2001 caracteres', 'a'.repeat(2001), 'Use no máximo 2000 caracteres.'],
+    ['categoria', 'vazia', ''],
+    ['categoria', 'com maiúsculas', 'Eletrica'],
+    ['categoria', 'com 31 caracteres', 'a'.repeat(31)],
+    ['categoria', 'que não é texto', 3],
+    ['id_solicitacao', 'ausente', undefined],
+    ['id_solicitacao', 'fora do formato', 'abc'],
+    ['id_solicitacao', 'que não é texto', 123],
+  ]) {
+    test(`recusa ${campo} ${nome}, sem chegar ao repositório`, async () => {
+      const repositorio = repositorioFalso({ registrar: GRAVADO });
+      const resultado = await criarServicoOcorrencias(repositorio).registrar('token', { ...ENVIO, [campo]: valor });
+      assert.deepEqual(resultado, { falha: 'dados_invalidos', campos: { [campo]: mensagem } });
+      assert.deepEqual(repositorio.chamadas, []);
+    });
+  }
+
+  const { categoria, ...obrigatorios } = CAMPOS;
+  for (const [nome, dados, campos] of [
+    // chaves na ordem inversa: a ordem das mensagens não pode depender da ordem do envio
+    ['com todos os campos errados',
+      { id_solicitacao: 'abc', categoria: 1, descricao: '', local: '', condominio_id: 0 }, CAMPOS],
+    ['com objeto vazio', {}, obrigatorios],
+    ['nulo', null, obrigatorios],
+    ['em lista', [], obrigatorios],
+  ]) {
+    test(`envio ${nome} devolve um erro por campo, na ordem do formulário`, async () => {
+      const repositorio = repositorioFalso({ registrar: GRAVADO });
+      const resultado = await criarServicoOcorrencias(repositorio).registrar('token', dados);
+      assert.equal(resultado.falha, 'dados_invalidos');
+      // em pares, porque o deepEqual de objetos não compara a ordem das chaves
+      assert.deepEqual(Object.entries(resultado.campos), Object.entries(campos));
+      assert.deepEqual(repositorio.chamadas, []);
+    });
+  }
+
+  for (const [nome, dados] of [
+    ['local com 120 caracteres', { local: 'a'.repeat(120) }],
+    ['descrição com 2000 caracteres', { descricao: 'a'.repeat(2000) }],
+  ]) {
+    test(`aceita ${nome} e grava o texto sem os espaços sobrando`, async () => {
+      const repositorio = repositorioFalso({ registrar: GRAVADO });
+      const comEspacos = Object.fromEntries(Object.entries(dados).map(([campo, texto]) => [campo, `  ${texto} \n`]));
+      await criarServicoOcorrencias(repositorio).registrar('token', { ...ENVIO, ...comEspacos });
+      assert.deepEqual(repositorio.chamadas, [['registrar', 'token', { ...OCORRENCIA, ...dados }]]);
+    });
+  }
+
+  test('aceita categoria nula', async () => {
+    const repositorio = repositorioFalso({ registrar: GRAVADO });
+    await criarServicoOcorrencias(repositorio).registrar('token', { ...ENVIO, categoria: null });
+    assert.deepEqual(repositorio.chamadas, [['registrar', 'token', OCORRENCIA]]);
   });
 
   test('grava os dados conferidos, com origem formulário, e devolve o número', async () => {
-    const repositorio = repositorioFalso({ registrar: { dados: [{ numero: 'AC-0001', ja_existia: false }] } });
+    const repositorio = repositorioFalso({ registrar: GRAVADO });
     const resultado = await criarServicoOcorrencias(repositorio).registrar('token', ENVIO);
     assert.deepEqual(resultado, { registro: { numero: 'AC-0001', ja_existia: false } });
-    assert.deepEqual(repositorio.chamadas, [['registrar', 'token', {
-      condominioId: 1,
-      local: 'Hall',
-      descricao: 'Lâmpada apagada',
-      categoria: null,
-      origem: 'formulario',
-      idSolicitacao: ENVIO.id_solicitacao,
-    }]]);
+    assert.deepEqual(repositorio.chamadas, [['registrar', 'token', OCORRENCIA]]);
   });
 
   for (const [nome, retorno, esperado] of [
