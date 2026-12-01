@@ -14,7 +14,8 @@ Valem para qualquer alteração em `web/`. Como rodar e a organização do códi
 
 ## Ambiente
 
-- As variáveis `VITE_*` ficam só no `.env.local`. Entrou variável nova, atualize o `.env.example`.
+- Variáveis `VITE_*` num arquivo `.env` da pasta `web/`, que o git ignora, seguindo o `.env.example`; variável nova entra também no `.env.example`.
+- Toda variável `VITE_*` vai para o navegador: só valor público, como a chave publicável do Supabase. Segredo (chave de IA, `service_role`) nunca entra no front.
 
 ## Antes do PR
 
