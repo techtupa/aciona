@@ -59,6 +59,14 @@ test('o schema lista os slugs do catálogo e a_classificar', () => {
   assert.deepEqual(f.json_schema.schema.properties.categoria.enum, [...CATEGORIAS.map((c) => c.slug), 'a_classificar']);
 });
 
+test('o prompt manda deixar em a_classificar o relato ambíguo (ORB-86)', () => {
+  const [sistema] = montarMensagens({ local: 'Teto', descricao: 'Mancha de água', categorias: CATEGORIAS });
+  assert.match(sistema.content, /só um sinal que pode ter causas de categorias diferentes/);
+  assert.match(sistema.content, /prefira "a_classificar"/);
+  // regra geral: o prompt não cita os casos da avaliação
+  assert.doesNotMatch(sistema.content, /mancha|teto|parede|cheiro|portão/i);
+});
+
 test('tentativa de injeção fica entre os delimitadores, como dado', () => {
   const [sistema, usuario] = montarMensagens({
     local: 'Salão de festas',

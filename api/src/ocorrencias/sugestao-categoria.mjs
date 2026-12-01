@@ -22,6 +22,7 @@ export function montarMensagens({ local, descricao, categorias }) {
   const sistema = `Você classifica relatos de problemas em condomínios.
 
 Escolha UMA categoria da lista abaixo, pelo slug. Se o relato não trouxer informação suficiente para decidir com segurança entre categorias, responda "${SEM_CATEGORIA}".
+Responda "${SEM_CATEGORIA}" também quando o relato descreve só um sinal que pode ter causas de categorias diferentes e não diz qual é a causa. Entre escolher uma categoria por suposição e "${SEM_CATEGORIA}", prefira "${SEM_CATEGORIA}".
 "outros" é uma categoria válida: use quando o relato é claro, mas não se encaixa em nenhuma outra.
 
 Categorias (slug: nome):
