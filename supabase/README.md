@@ -46,3 +46,56 @@ Definido em `migrations/20261124162740_catalogo_areas_atendimento.sql`. A consul
 | `06_areas_bloqueios` | Integridade e edição: exclusão, inativação, reativação e ligação de categoria a área inativa |
 | `07_consulta_categoria_area` | Consulta: logado lê as 13 categorias com a área de cada uma |
 | `08_categorias_area_acesso` | Bloqueio de escrita: logado não troca a área de uma categoria |
+
+## Classificação das ocorrências (ORB-87)
+
+Definida em `migrations/20261201012026_sugestao_categoria.sql`. O contrato das rotas (`POST /ocorrencias/{numero}/sugestao-categoria` e `PATCH /ocorrencias/{numero}/categoria`) está no comentário "Contrato — sugestão de categoria" do ORB-87, no Linear. As rotas entram na etapa 2, depois do ORB-73.
+
+| `classificacao` | Significado |
+| --- | --- |
+| `a_classificar` | Sem sugestão válida: a IA ainda não rodou, falhou, ficou em dúvida ou respondeu fora do catálogo |
+| `sugerida` | A IA sugeriu e aguarda o síndico |
+| `confirmada` | O síndico aceitou a sugestão |
+| `corrigida` | O síndico escolheu outra categoria, ou classificou à mão uma ocorrência sem sugestão |
+
+`a_classificar` é diferente da categoria `outros`: "Outros" é uma categoria válida do catálogo.
+
+### Decisões de modelagem
+
+- **Colunas em `ocorrencias`, não uma tabela à parte.** Estado, sugestão (`sugestao_categoria`, `sugestao_motivo`, `sugestao_modelo`, `sugerida_em`), decisão (`categoria`, `classificada_por`, `classificada_em`) e tentativas (`sugestao_tentativas`, `sugestao_tentada_em`) ficam na mesma linha. Assim um único lock protege a decisão contra a sugestão, e a fila não ganha join. Fica guardada só a última sugestão; o histórico de chamadas da IA vai para a telemetria em log.
+- **`categoria` é a categoria final.** Fica nula até o síndico decidir e perdeu o padrão `'outros'`. Toda ocorrência nova nasce em `a_classificar`.
+- **Estado coerente garantido por `CHECK`.** `a_classificar` não tem sugestão nem categoria; `sugerida` tem sugestão e não tem categoria; `confirmada` tem categoria igual à sugestão; `corrigida` tem categoria diferente da sugestão (ou nenhuma sugestão). Sugestão sempre vem com motivo e data; decisão sempre vem com data.
+- **Dados existentes.** A migração passou todas as ocorrências para `a_classificar`, com `categoria` nula: o `'outros'` gravado até aqui era o valor padrão, não a decisão de alguém. O `atualizado_em` não muda: o trigger dele fica desligado só nesse `UPDATE`, que é ajuste de esquema e não edição de alguém. O `seed.sql` monta a própria mistura dos quatro estados para a demo.
+- **`registrar_ocorrencia` com a mesma assinatura.** A API ainda envia `p_categoria`. O valor não é mais gravado, mas um slug fora do catálogo continua recusado com o mesmo erro de antes (`23503`), que a API traduz para 400. O morador também perdeu o `GRANT INSERT` em `categoria`.
+- **Fila sem perder linhas.** `fila_ocorrencias` usa `LEFT JOIN` nas categorias. As colunas antigas ficam na mesma ordem; `categoria` passa a ser o nome da categoria final (ou nulo), e entram `classificacao`, `categoria_slug`, `sugestao_slug`, `sugestao_nome` e `sugestao_motivo`.
+- **Primeiras funções `SECURITY DEFINER` do repositório.** As colunas da classificação não têm `GRANT` para ninguém, então a gravação passa por duas funções que rodam com o dono da tabela e conferem, por dentro, o vínculo de quem chama. As duas usam `SET search_path = ''` e nomes qualificados, para nenhum objeto criado por outra pessoa entrar no lugar dos nossos. Só `authenticated` executa; `anon` e `PUBLIC` não.
+  - `registrar_sugestao_categoria(numero, slug, motivo, modelo)`: quem registrou a ocorrência (com vínculo ativo) ou o síndico do condomínio. O síndico entra para a futura rede de segurança na abertura da fila. `slug` nulo = a IA não sugeriu: só registra a tentativa. Só grava se a ocorrência ainda estiver em `a_classificar`; senão não mexe em nada e devolve o estado atual (idempotente). Motivo acima de 300 caracteres é cortado.
+  - `classificar_ocorrencia(numero, slug)`: só o síndico do condomínio. O mesmo slug da sugestão confirma; outro slug, ou nenhuma sugestão, corrige. O síndico pode rever a própria decisão; a sugestão original não muda.
+  - Erros: `P0002` = número não encontrado (404), `42501` = sem acesso (403), `23503` = categoria fora do catálogo (400), `22023` = sugestão sem motivo (400).
+- **Sugestão nunca sobrescreve a decisão humana**, em três camadas: (1) a função trava a linha (`FOR UPDATE`) e só grava com `classificacao = 'a_classificar'`, de modo que uma decisão chegando ao mesmo tempo faz a sugestão esperar e depois desistir; (2) o trigger `proteger_classificacao` recusa, em qualquer `UPDATE`, trocar uma sugestão já gravada ou voltar uma decisão para `a_classificar`/`sugerida`; (3) o `CHECK` de coerência. O pgTAP roda numa transação só e não simula duas sessões; a concorrência real foi conferida à mão com duas sessões `psql` (a sugestão esperou a decisão e devolveu `corrigida` sem gravar nada).
+- **Rede de segurança (futura).** Não implementada. `sugestao_tentada_em` nulo marca as pendentes que nunca foram tentadas, e o índice parcial `idx_ocorrencias_a_classificar` acelera essa busca.
+- **Configuração de categorias por condomínio.** Ainda não existe. Quando existir, a validação do slug nas duas funções é o lugar de aplicá-la.
+
+### Risco aceito: sugestão gravada sem passar pela IA
+
+A chave publishable é pública, então o morador consegue chamar `/rest/v1/rpc/registrar_sugestao_categoria` direto, com o próprio token, e gravar uma "sugestão" escrita por ele. O alcance é pequeno: só no relato dele, só enquanto estiver em `a_classificar`, só com slug do catálogo, e o síndico continua decidindo. Dois efeitos da chamada direta, para levar em conta na avaliação e na rede de segurança futura:
+
+- **Quem chama escolhe o `modelo`.** Uma sugestão inventada pode se passar pela da IA na comparação dos modelos. A avaliação deve cruzar com a telemetria da API (que registra cada chamada real à IA), e não confiar só em `sugestao_modelo`.
+- **Uma chamada com `slug` nulo marca a ocorrência como já tentada.** A rede de segurança, se filtrar só por `sugestao_tentada_em IS NULL`, vai pular essa ocorrência. Ela continua em `a_classificar` e o síndico classifica à mão, que é o caminho aceito no contrato.
+
+Fechar esse caminho exigiria que só a API pudesse gravar a sugestão, e as opções para isso custam mais do que o risco:
+
+- **`service_role` na API: proibida no projeto.** Ela ignora a RLS por completo: qualquer falha de autorização na API vira vazamento entre condomínios, uma chave vazada abre o banco inteiro sem expirar, e os testes de acesso deste README deixam de valer para o caminho real.
+- **Papel próprio no Postgres**, só com `EXECUTE` nesta função, com a API conectando direto no banco: exige um driver do Postgres, que é dependência nova na API (precisa de acordo do time).
+- **JWT assinado pela API com um papel próprio:** exige o JWT secret do projeto, tão sensível quanto a `service_role`.
+
+Se o time decidir fechar esse caminho, o papel próprio no Postgres é a opção mais segura.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `11_classificacao_estrutura` | Ocorrência nova nasce em `a_classificar` mesmo com categoria no pedido; categoria inválida no registro (400); morador não grava `categoria` direto; fila com todas as ocorrências (geral e do síndico); morador vê na fila só os próprios relatos, com as colunas antigas; fila continua `security_invoker`; estados incoerentes recusados pelo `CHECK` |
+| `12_sugestao_categoria` | Categoria válida (estado, nome e motivo) e inválida; sugestão sem motivo; ausência de sugestão (tentativas registradas); repetição não sobrescreve; número inexistente ou malformado; outro morador do Vista, síndico e morador do Aurora e `anon` bloqueados; síndico do condomínio pode sugerir; fila mostra a sugestão; nenhuma ocorrência duplicada |
+| `13_decisao_sindico` | Morador tentando confirmar; síndico do Aurora no Vista; confirmar (mesmo slug) e corrigir (outro slug) guardando a sugestão; classificação à mão sem sugestão; slug inválido ou vazio; sugestão atrasada depois da decisão (com e sem slug) não muda nada; síndico revê a decisão; fila mostra a decisão; quem decidiu e quando |
+| `14_classificacao_bloqueios` | Bloqueio de escrita direta (morador e síndico) no estado, na categoria e na sugestão; síndico continua mudando o `status`; função auxiliar não executável; trigger protege a decisão e a sugestão mesmo num `UPDATE` do dono da tabela |
