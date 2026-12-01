@@ -54,6 +54,15 @@ npm test
 
 Eles sobem a API como processo filho e usam um Supabase falso local ([test/apoio](test/apoio)). Os testes de serviço trocam o repositório por um falso. Nenhum teste chama serviço externo, e no CI eles rodam sem rede.
 
+### Onde escrever um teste novo
+
+- **Função simples**, sem servidor nem repositório: `test/<assunto>.test.mjs`. O exemplo mais curto é [token.test.mjs](test/token.test.mjs).
+- **Regra de um serviço**: `test/<dominio>-servico.test.mjs`, com o repositório falso. Exemplo: [ocorrencias-servico.test.mjs](test/ocorrencias-servico.test.mjs).
+- **Contrato HTTP** (status, corpo e cabeçalhos): `test/<dominio>.test.mjs`, ou `test/<dominio>-<assunto>.test.mjs` quando há mais de um, com o Supabase falso de [test/apoio](test/apoio). Exemplo: [ocorrencias-gravacao.test.mjs](test/ocorrencias-gravacao.test.mjs).
+- O nome do arquivo termina em `.test.mjs`; sem isso o `npm test` não o encontra.
+- Regra com vários limites: um caso por linha de uma tabela, lida por um `for`, como nos testes do registro em [ocorrencias-servico.test.mjs](test/ocorrencias-servico.test.mjs).
+- O teste vem antes do código: veja [AGENTS.md](AGENTS.md#testes).
+
 ## Como criar uma rota
 
 Escreva o teste antes e veja-o falhar. O exemplo abaixo é hipotético (não existe tabela `avisos`) e mostra uma consulta sem regra própria.
