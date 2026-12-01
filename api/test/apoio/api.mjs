@@ -73,14 +73,15 @@ export async function iniciarApi(ambiente = {}) {
   };
 }
 
-// A API configurada para falar com um Supabase falso.
-export async function iniciarCenario() {
+// A API configurada para falar com um Supabase falso. ambiente acrescenta variáveis (ex.: as da IA).
+export async function iniciarCenario(ambiente = {}) {
   const supabase = await iniciarSupabaseFalso();
   const api = await iniciarApi({
     SUPABASE_URL: supabase.url,
     SUPABASE_PUBLISHABLE_KEY: CHAVE,
     ALLOWED_ORIGIN: ORIGEM,
     ACIONA_REVISION: REVISAO,
+    ...ambiente,
   });
   return {
     supabase,

@@ -1,7 +1,6 @@
-// ORB-87: sugestão de categoria pela IA, em funções puras e sem dependências.
-// Nada aqui lê variável de ambiente: quem chama passa chave, modelo e timeout.
-// Depois do ORB-73, as três primeiras funções vão para api/src/triagem/ e o
-// chamarModelo vira o adaptador da integração com o provedor.
+// ORB-87: prompt, formato da resposta e validação da sugestão de categoria, em funções puras.
+// A chamada ao provedor fica em src/integracoes/ia.mjs. O script ia/avaliar-modelos.mjs usa
+// este mesmo módulo, para a avaliação medir exatamente o que a API envia.
 
 // "a_classificar" não é categoria: é a resposta quando o relato não basta para decidir.
 export const SEM_CATEGORIA = 'a_classificar';
@@ -23,6 +22,7 @@ export function montarMensagens({ local, descricao, categorias }) {
   const sistema = `Você classifica relatos de problemas em condomínios.
 
 Escolha UMA categoria da lista abaixo, pelo slug. Se o relato não trouxer informação suficiente para decidir com segurança entre categorias, responda "${SEM_CATEGORIA}".
+Responda "${SEM_CATEGORIA}" também quando o relato descreve só um sinal que pode ter causas de categorias diferentes e não diz qual é a causa. Entre escolher uma categoria por suposição e "${SEM_CATEGORIA}", prefira "${SEM_CATEGORIA}".
 "outros" é uma categoria válida: use quando o relato é claro, mas não se encaixa em nenhuma outra.
 
 Categorias (slug: nome):
@@ -42,7 +42,7 @@ Descrição: <<<${neutralizarDelimitadores(descricao)}>>>`;
 }
 
 // O limite do motivo fica fora do schema (o modo strict pode não aceitar maxLength)
-// e é conferido no validarResposta.
+// e é conferido no validarResposta. A validação vale mesmo com o schema: nem todo provedor o respeita.
 export function formatoResposta(categorias) {
   return {
     type: 'json_schema',
@@ -95,75 +95,4 @@ export function validarResposta(texto, categorias) {
   } catch {
     return { ok: false, motivo_invalido: 'formato_invalido' };
   }
-}
-
-// Tira a chave de qualquer texto que vá para log ou relatório. O provedor costuma
-// repetir parte da chave na mensagem de erro ("sk-proj-****abcd"), então o padrão sk- também sai.
-function semChave(texto, chave) {
-  let limpo = String(texto ?? '');
-  if (chave) limpo = limpo.split(chave).join('[chave]');
-  return limpo.replace(/sk-[A-Za-z0-9_*\-]+/g, '[chave]').slice(0, 300);
-}
-
-// Chamada no padrão OpenAI (POST {baseUrl}/chat/completions), com fetch injetável para os testes.
-// status: ok | timeout | erro_http | resposta_invalida. Nunca lança.
-export async function chamarModelo({
-  baseUrl, chave, modelo, reasoningEffort, mensagens, formato,
-  timeoutMs, fetch: fetchFn = globalThis.fetch, temperatura = 0,
-}) {
-  const corpo = { model: modelo, messages: mensagens, response_format: formato };
-  // temperatura null = não enviar (para modelos que recusam o parâmetro).
-  if (temperatura !== null && temperatura !== undefined) corpo.temperature = temperatura;
-  // Sem esforço definido, o campo não vai: modelos sem raciocínio recusam reasoning_effort.
-  if (reasoningEffort) corpo.reasoning_effort = reasoningEffort;
-
-  const inicio = performance.now();
-  const duracao = () => Math.round(performance.now() - inicio);
-  const url = `${String(baseUrl).replace(/\/+$/, '')}/chat/completions`;
-
-  let resposta;
-  let bruto;
-  try {
-    resposta = await fetchFn(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${chave}` },
-      body: JSON.stringify(corpo),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    bruto = await resposta.text();
-  } catch (erro) {
-    if (erro?.name === 'TimeoutError' || erro?.name === 'AbortError') {
-      return { status: 'timeout', conteudo: null, usage: null, duracaoMs: duracao() };
-    }
-    return {
-      status: 'erro_http', conteudo: null, usage: null, duracaoMs: duracao(),
-      erro: { mensagem: semChave(`falha de rede: ${erro?.message}`, chave), param: null, codigo: null, http: null },
-    };
-  }
-
-  let json = null;
-  try { json = JSON.parse(bruto); } catch { /* tratado abaixo */ }
-
-  if (!resposta.ok) {
-    const e = json?.error ?? {};
-    return {
-      status: 'erro_http', conteudo: null, usage: null, duracaoMs: duracao(),
-      erro: {
-        http: resposta.status,
-        mensagem: semChave(e.message ?? `HTTP ${resposta.status}`, chave),
-        param: e.param ?? null,
-        codigo: e.code ?? null,
-      },
-    };
-  }
-
-  const conteudo = json?.choices?.[0]?.message?.content;
-  const usage = json?.usage ?? null;
-  if (typeof conteudo !== 'string' || conteudo === '') {
-    return {
-      status: 'resposta_invalida', conteudo: null, usage, duracaoMs: duracao(),
-      erro: { http: resposta.status, mensagem: json ? 'resposta sem conteúdo' : 'corpo não é JSON', param: null, codigo: null },
-    };
-  }
-  return { status: 'ok', conteudo, usage, duracaoMs: duracao() };
 }

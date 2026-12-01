@@ -1,5 +1,8 @@
 import { consultar, gravarPorRpc } from '../supabase.mjs';
 
+// ORB-87: colunas da classificação na fila (view security_invoker: a RLS vale aqui também).
+const CLASSIFICACAO = 'classificacao,categoria_slug,sugestao_slug,sugestao_nome,sugestao_motivo';
+
 export const repositorioOcorrencias = {
   // O vínculo da pessoa com o condomínio (a RLS só mostra os vínculos dela).
   buscarVinculo: (token, condominioId) => consultar(
@@ -7,7 +10,7 @@ export const repositorioOcorrencias = {
 
   // A fila, pela view do ORB-25 (security_invoker: a RLS vale aqui também), mais recentes primeiro.
   listarFila: (token, condominioId, paginacao) => consultar(
-    `fila_ocorrencias?select=numero,categoria,local,resumo,status,origem,criado_em`
+    `fila_ocorrencias?select=numero,categoria,local,resumo,status,origem,criado_em,${CLASSIFICACAO}`
       + `&condominio_id=eq.${condominioId}&order=criado_em.desc,id.desc`,
     token, { paginacao }),
 
@@ -19,5 +22,25 @@ export const repositorioOcorrencias = {
     p_categoria: ocorrencia.categoria,
     p_origem: ocorrencia.origem,
     p_id_solicitacao: ocorrencia.idSolicitacao,
+  }, token),
+
+  // ORB-87: estado da classificação de uma ocorrência, pela fila.
+  buscarClassificacao: (token, id) => consultar(
+    `fila_ocorrencias?select=numero,categoria,${CLASSIFICACAO}&id=eq.${id}`, token),
+
+  // ORB-87: só o que vai para a IA (local e descrição completa).
+  buscarRelato: (token, id) => consultar(`ocorrencias?select=local,descricao&id=eq.${id}`, token),
+
+  // ORB-87: o catálogo, na ordem do banco. É a lista fechada que a IA pode responder.
+  listarCategorias: (token) => consultar('categorias?select=slug,nome&order=ordem', token),
+
+  // ORB-87: grava a sugestão (ou só a tentativa, com slug nulo). O banco não sobrescreve a decisão do síndico.
+  registrarSugestao: (token, { numero, slug, motivo, modelo }) => gravarPorRpc('registrar_sugestao_categoria', {
+    p_numero: numero, p_slug: slug, p_motivo: motivo, p_modelo: modelo,
+  }, token),
+
+  // ORB-87: decisão do síndico. O banco confere o papel e decide entre confirmada e corrigida.
+  classificar: (token, numero, slug) => gravarPorRpc('classificar_ocorrencia', {
+    p_numero: numero, p_slug: slug,
   }, token),
 };
