@@ -151,7 +151,7 @@ As três respondem com o mesmo objeto:
 ```
 
 - `estado`: `a_classificar`, `sugerida`, `confirmada` ou `corrigida`. `a_classificar` é diferente da categoria `outros`.
-- **A IA nunca é erro para quem chama.** Sem configuração, com timeout (5 s), erro ou resposta fora da lista: 200 com `a_classificar` e `sugestao: null`.
+- **A IA nunca é erro para quem chama.** Sem configuração, com timeout (10 s), erro ou resposta fora da lista: 200 com `a_classificar` e `sugestao: null`.
 - **Tentativa:** com a IA ligada, toda chamada fica registrada no banco, mesmo sem sugestão. Com a IA desligada, não, para a ocorrência ainda poder receber sugestão depois.
 - **Só local e descrição vão para a IA**, entre `<<<` e `>>>`, tratados como dado. Nada de token, nome ou dado de outro condomínio.
 - **Quem não enxerga a ocorrência recebe 404**, igual a um número que não existe. A RLS esconde a linha, e assim a API não revela se o número existe em outro condomínio. No `PATCH`, quem enxerga mas não é síndico recebe 403.
