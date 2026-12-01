@@ -130,45 +130,7 @@ Ainda não há integração externa, e a pasta só é criada junto com a primeir
 
 `GET /areas` devolve as áreas de atendimento ativas, cada uma com as suas categorias. É a consulta prevista para os consumidores do ORB-19 e do ORB-57. As decisões de modelagem estão no [README do banco](../supabase/README.md#catálogo-de-áreas-de-atendimento-orb-55).
 
-### Contrato
-
-- Método: `GET`, sem parâmetros. O `OPTIONS` do navegador (pré-voo) responde 204.
-- Autenticação: `Authorization: Bearer <access_token>`, com o token da sessão do Supabase Auth. A API consulta o banco com esse token e a RLS decide. A chave `service_role` não é usada.
-- Só áreas ativas, sem paginação, mesma resposta para morador e síndico. O catálogo é pequeno e fixo, por isso vem inteiro numa resposta só.
-- As áreas vêm em ordem de nome. As categorias de cada área seguem a coluna `ordem` do banco, que não aparece na resposta.
-- `total` é o número de áreas devolvidas. Área sem categoria vem com `"categorias": []`. Área inativa fica de fora, junto com as categorias dela.
-- Não existe rota de escrita: manutenção só por migração/acesso administrativo ao banco.
-
-Resposta 200, com o catálogo cadastrado pelas migrações (não há dado pessoal):
-
-```json
-{
-  "total": 11,
-  "areas": [
-    { "id": 9, "slug": "convivencia-e-administracao", "nome": "Convivência e administração", "categorias": [{ "nome": "Barulho e convivência", "slug": "barulho" }, { "nome": "Garagem e vagas", "slug": "garagem" }] },
-    { "id": 1, "slug": "eletrica", "nome": "Elétrica", "categorias": [{ "nome": "Elétrica e iluminação", "slug": "eletrica" }] },
-    { "id": 4, "slug": "elevadores", "nome": "Elevadores", "categorias": [{ "nome": "Elevadores", "slug": "elevador" }] },
-    { "id": 11, "slug": "gas-e-instalacoes", "nome": "Gás e instalações", "categorias": [{ "nome": "Gás", "slug": "gas" }] },
-    { "id": 10, "slug": "geral-e-triagem", "nome": "Geral e triagem", "categorias": [{ "nome": "Outros", "slug": "outros" }] },
-    { "id": 2, "slug": "hidraulica", "nome": "Hidráulica", "categorias": [{ "nome": "Vazamentos e hidráulica", "slug": "hidraulica" }] },
-    { "id": 7, "slug": "jardinagem-e-areas-externas", "nome": "Jardinagem e áreas externas", "categorias": [{ "nome": "Jardinagem", "slug": "jardim" }] },
-    { "id": 6, "slug": "limpeza-e-conservacao", "nome": "Limpeza e conservação", "categorias": [{ "nome": "Limpeza e lixo", "slug": "limpeza" }] },
-    { "id": 3, "slug": "manutencao-predial", "nome": "Manutenção predial", "categorias": [{ "nome": "Estrutura (trincas e infiltração)", "slug": "estrutura" }, { "nome": "Áreas de lazer", "slug": "lazer" }] },
-    { "id": 8, "slug": "residuos-e-saneamento", "nome": "Resíduos e saneamento", "categorias": [] },
-    { "id": 5, "slug": "seguranca-e-acesso", "nome": "Segurança e acesso", "categorias": [{ "nome": "Portaria e acesso", "slug": "portaria" }, { "nome": "Segurança e câmeras", "slug": "seguranca" }] }
-  ]
-}
-```
-
-### Erros
-
-| Status | Quando | Corpo |
-| --- | --- | --- |
-| 401 | Pedido sem `Authorization: Bearer` | `{"error":"nao_autenticado","mensagem":"Entre na sua conta."}` |
-| 401 | Token inválido ou expirado | `{"error":"sessao_invalida","mensagem":"Sua sessão expirou. Entre de novo."}` |
-| 405 | Método diferente de `GET` e `OPTIONS`; a resposta traz `Allow: GET, OPTIONS` | `{"error":"method_not_allowed"}` |
-| 500 | Erro inesperado na API | `{"error":"erro_interno","recuperavel":true}` |
-| 503 | O Supabase não respondeu ou devolveu um erro que não é de sessão, ou a API está sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
+O contrato (autenticação, resposta, exemplo e erros) está em [CONTRATOS.md](CONTRATOS.md#get-areas).
 
 ### Testes
 

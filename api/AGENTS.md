@@ -27,6 +27,7 @@ Declare `{ caminho, metodos }` no `rotas.mjs` do domínio e registre no `server.
 - Sem `service_role`: quem decide o acesso é a RLS, com o token da própria pessoa.
 - Sem dependência nova: só o Node.js 24 e o que vem com ele.
 - Contrato HTTP (status, corpos, cabeçalhos e mensagens) não muda sem card.
+  - O contrato de cada rota está em [CONTRATOS.md](CONTRATOS.md).
 - Sem código morto e sem TODO.
 - A publicação leva só `server.mjs` e `src/`.
 
