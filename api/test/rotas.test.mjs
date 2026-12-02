@@ -35,6 +35,7 @@ describe('rota desconhecida', () => {
 
 const ROTAS = [
   { caminho: '/meus-condominios', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
+  { caminho: '/condominios/1/pessoas-elegiveis', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
   { caminho: '/areas', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
   { caminho: '/ocorrencias', metodos: 'GET, POST, OPTIONS', recusados: ['PUT', 'PATCH', 'DELETE'] },
   { caminho: '/ocorrencias/AC-0001/sugestao-categoria', metodos: 'POST, OPTIONS', recusados: ['GET', 'PUT', 'PATCH', 'DELETE'] },

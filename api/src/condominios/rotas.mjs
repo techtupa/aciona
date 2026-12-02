@@ -3,7 +3,8 @@ import { lerPaginacao } from '../http/paginacao.mjs';
 import { sendJson } from '../http/respostas.mjs';
 import { SEM_LOGIN, lerToken } from '../http/token.mjs';
 import { repositorioCondominios } from './repositorio.mjs';
-import { criarServicoCondominios } from './servico.mjs';
+import { validarCondominio } from '../ocorrencias/servico.mjs';
+import { criarServicoCondominios, validarBusca } from './servico.mjs';
 
 const servico = criarServicoCondominios(repositorioCondominios);
 
@@ -34,3 +35,38 @@ async function listarMeusCondominios(request, response, parametros) {
 }
 
 export const rotaMeusCondominios = { caminho: '/meus-condominios', metodos: { GET: listarMeusCondominios } };
+
+// ORB-60: GET /condominios/:condominio_id/pessoas-elegiveis — quem tem área no condomínio, para o síndico escolher
+// o responsável por uma ocorrência. ?busca= filtra por parte do nome. O banco recusa quem não é síndico (403).
+async function listarPessoasElegiveis(request, response, parametros, trechos) {
+  const token = lerToken(request);
+  if (!token) {
+    sendJson(response, 401, SEM_LOGIN);
+    return;
+  }
+  const condominio = validarCondominio(trechos.condominio_id);
+  const busca = validarBusca(parametros.get('busca'));
+  const paginacao = lerPaginacao(parametros);
+  const campos = { ...condominio.campos, ...busca.campos, ...paginacao.campos };
+  if (Object.keys(campos).length > 0) {
+    responderFalha(response, { falha: 'dados_invalidos', campos });
+    return;
+  }
+  const resultado = await servico.listarPessoasElegiveis(token, condominio.condominioId, busca.busca, paginacao);
+  if (resultado.falha) {
+    responderFalha(response, resultado);
+    return;
+  }
+  sendJson(response, 200, {
+    condominio_id: condominio.condominioId,
+    pagina: paginacao.pagina,
+    por_pagina: paginacao.porPagina,
+    total: resultado.total,
+    pessoas: resultado.pessoas,
+  });
+}
+
+export const rotaPessoasElegiveis = {
+  caminho: '/condominios/:condominio_id/pessoas-elegiveis',
+  metodos: { GET: listarPessoasElegiveis },
+};

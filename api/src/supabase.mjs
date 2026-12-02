@@ -32,9 +32,11 @@ function lerTotal(resposta) {
   return Number.isInteger(total) ? total : null;
 }
 
-// Consulta uma tabela ou view. Devolve { dados, total } ou { falha }.
+// Consulta uma tabela, view ou função (GET). Devolve { dados, total } ou { falha }.
 // Com paginacao ({ pagina, porPagina }), pede só aquela página e a contagem total.
-export async function consultar(caminho, token, { paginacao } = {}) {
+// Com devolverRecusa, a recusa do banco (resposta de erro) volta como { erro: { status, corpo } },
+// como em gravarPorRpc, para o serviço interpretar; sem ela, vira { falha: 'falha_consulta' }.
+export async function consultar(caminho, token, { paginacao, devolverRecusa = false } = {}) {
   const intervalo = paginacao
     ? `&limit=${paginacao.porPagina}&offset=${(paginacao.pagina - 1) * paginacao.porPagina}`
     : '';
@@ -47,6 +49,7 @@ export async function consultar(caminho, token, { paginacao } = {}) {
   if (sessaoRecusada(resposta, corpo)) return { falha: 'sessao_invalida' };
   // Página depois da última: o Supabase responde 416 (PGRST103). Para quem chama, é só uma página vazia.
   if (paginacao && corpo?.code === 'PGRST103') return { dados: [], total: lerTotal(resposta) };
+  if (devolverRecusa && !resposta.ok) return { erro: { status: resposta.status, corpo } };
   if (!resposta.ok || !Array.isArray(corpo)) {
     console.error('Erro do banco ao consultar:', resposta.status, corpo);
     return { falha: 'falha_consulta' };
