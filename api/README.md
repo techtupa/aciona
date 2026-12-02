@@ -312,7 +312,7 @@ O teste de rollback é opcional: veja [Teste de rollback](#teste-de-rollback-opc
 
 ### Rollback
 
-A reversão é um commit na `develop` e uma nova release, que mantém as migrações já aplicadas. Nunca publique um commit mais antigo do que as migrações já aplicadas: o `db push` recusa e a publicação para no meio. As migrações não têm volta; corrija o banco com uma migração compatível.
+A reversão é um commit na `develop` e uma nova release, que mantém as migrações já aplicadas. Nunca publique um commit mais antigo do que as migrações já aplicadas: o `db push` pode recusar e a publicação parar no meio (comportamento esperado da CLI, não verificado). As migrações não têm volta; corrija o banco com uma migração compatível.
 
 Em emergência, o administrador pode apontar para a pasta da release anterior, guardada na VPS pelo SHA em `/var/lib/aciona-api/releases/`. **Ainda não exercitado.** Confirme que a pasta existe e recrie só o serviço `api`:
 
