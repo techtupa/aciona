@@ -16,9 +16,10 @@ Um nome só para cada coisa. Use o nome da primeira coluna em texto, em card e e
 | fila | A lista de ocorrências de um condomínio, das mais recentes para as mais antigas | view `fila_ocorrencias`, `GET /ocorrencias`, tela `FilaOcorrencias` | |
 | status | A etapa da ocorrência | `ocorrencias.status`: `registrada`, `em_andamento` ou `resolvida` | |
 | origem | De onde veio a ocorrência | `ocorrencias.origem`: `formulario`, `whatsapp`, `portaria` ou `app`. A API grava sempre `formulario` | |
-| classificação | O estado da categoria da ocorrência | `ocorrencias.classificacao`: `a_classificar`, `sugerida`, `confirmada` ou `corrigida` | |
-| sugestão | A categoria proposta pela IA, com o motivo | `sugestao_categoria`, `sugestao_motivo` e a função `registrar_sugestao_categoria` | |
-| decisão do síndico | Confirmar ou corrigir a categoria | a função `classificar_ocorrencia` | |
+| classificação | O estado da categoria da ocorrência. `a_classificar` (ainda sem categoria) é diferente da categoria `outros` | `ocorrencias.classificacao`: `a_classificar`, `sugerida`, `confirmada` ou `corrigida`; o objeto `classificacao` (`estado`, `sugestao` e `categoria`) nas respostas da API | |
+| sugestão | A categoria proposta pela IA, com o motivo | `sugestao_categoria`, `sugestao_motivo` e a função `registrar_sugestao_categoria`; rota `POST /ocorrencias/{numero}/sugestao-categoria` | |
+| tentativa | Uma chamada à IA para sugerir a categoria, registrada mesmo quando não saiu sugestão. Com a IA desligada, não há tentativa | `sugestao_tentativas` | |
+| decisão do síndico | Confirmar (o mesmo slug da sugestão) ou corrigir (outro slug) a categoria | a função `classificar_ocorrencia`; rota `PATCH /ocorrencias/{numero}/categoria` | |
 | resumo | Os primeiros 120 caracteres da descrição, na fila | `resumo`, na view `fila_ocorrencias` | |
 | token | O token da sessão do Supabase Auth, que a API repassa ao banco | cabeçalho `Authorization: Bearer`, função `lerToken` | |
 | seed | Os dados fictícios do banco local | `supabase/seed.sql` | |

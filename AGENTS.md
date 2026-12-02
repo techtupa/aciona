@@ -9,8 +9,8 @@ Aciona é uma plataforma de triagem e encaminhamento de ocorrências condominiai
 - `api/`: a API, em Node.js 24 e sem dependências. Regras em [api/AGENTS.md](api/AGENTS.md); contrato de cada rota em [api/CONTRATOS.md](api/CONTRATOS.md).
 - `web/`: o front, em React e Vite. Regras em [web/AGENTS.md](web/AGENTS.md).
 - `supabase/`: o banco (migrações, RLS, testes pgTAP e seed). Regras em [supabase/AGENTS.md](supabase/AGENTS.md).
-- `ia/`: a sugestão de categoria e a comparação de modelos.
-- `docs/`: decisões em [docs/decisoes/](docs/decisoes/), glossário e guias do time, e os resultados da IA do produto em `docs/ia/`.
+- `ia/`: a comparação de modelos da sugestão de categoria. A sugestão em si fica na API (`api/src/ocorrencias/sugestao-categoria.mjs`).
+- `docs/`: decisões em [docs/decisoes/](docs/decisoes/), glossário e guias do time, e os resultados e as evidências da IA do produto em `docs/ia/` (`resultados/` e `evidencias/`).
 
 ## Princípios
 
