@@ -6,6 +6,9 @@ const FORMATO_ID = /^[1-9][0-9]{0,8}$/;
 
 const FORMATO_NUMERO = /^AC-(\d{4,9})$/;
 
+// Quem consulta a fila: morador e síndico. O prestador tem vínculo, mas não vê ocorrências (ORB-60).
+const PAPEIS_DA_FILA = ['morador', 'sindico'];
+
 const SEM_CONDOMINIO = 'Informe o condomínio.';
 const TOPICO_INVALIDO = 'Tópico inválido.';
 const CATEGORIA_INVALIDA = 'Escolha uma categoria do catálogo.';
@@ -140,15 +143,17 @@ export function criarServicoOcorrencias(repositorio, ia) {
   const servico = {
     // Síndico recebe a fila inteira; morador recebe só os chamados dele (regra do ORB-18, na RLS).
     async listarFila(token, condominioId, paginacao) {
-      // 1. A pessoa tem vínculo com esse condomínio?
+      // 1. A pessoa tem vínculo com esse condomínio, e o papel dela consulta a fila?
       const vinculo = await repositorio.buscarVinculo(token, condominioId);
       if (vinculo.falha) return vinculo;
       if (vinculo.dados.length === 0) return { falha: 'sem_acesso' };
+      const { papel } = vinculo.dados[0];
+      if (!PAPEIS_DA_FILA.includes(papel)) return { falha: 'sem_acesso' };
 
       // 2. A fila
       const fila = await repositorio.listarFila(token, condominioId, paginacao);
       if (fila.falha) return fila;
-      return { papel: vinculo.dados[0].papel, total: fila.total, ocorrencias: fila.dados.map(itemDaFila) };
+      return { papel, total: fila.total, ocorrencias: fila.dados.map(itemDaFila) };
     },
 
     async registrar(token, dados) {

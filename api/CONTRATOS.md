@@ -2,14 +2,14 @@
 
 O contrato muda no mesmo PR que muda a rota; rota nova chega com a sua seção, escrita por quem faz o card.
 
-O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /meus-condominios`, `GET /areas`, `POST /ocorrencias/{numero}/sugestao-categoria` e `PATCH /ocorrencias/{numero}/categoria`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. O que depende de regra do banco (RLS, funções, restrições) foi conferido contra as migrações e os testes pgTAP de `supabase/tests/`, porque o Supabase falso dos testes da API não prova essas regras. Em cada seção, "Testes" diz qual arquivo confere o contrato.
+O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /meus-condominios`, `GET /condominios/{condominio_id}/pessoas-elegiveis`, `GET /areas`, `POST /ocorrencias/{numero}/sugestao-categoria` e `PATCH /ocorrencias/{numero}/categoria`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. O que depende de regra do banco (RLS, funções, restrições) foi conferido contra as migrações e os testes pgTAP de `supabase/tests/`, porque o Supabase falso dos testes da API não prova essas regras. Em cada seção, "Testes" diz qual arquivo confere o contrato.
 
 ## Comum a todas as rotas
 
 - **Resposta:** sempre JSON em UTF-8, com `Cache-Control: no-store`. O formato dos erros está na [decisão 0002](../docs/decisoes/0002-formato-de-erro.md).
 - **Autenticação** (todas, menos `/health`): `Authorization: Bearer <access_token>`, com o token da sessão do Supabase Auth. O esquema é `Bearer`, com `B` maiúsculo. A API consulta o banco com esse token e a RLS decide ([decisão 0001](../docs/decisoes/0001-acesso-ao-banco.md)). Token inválido ou expirado responde 401 `sessao_invalida`.
 - **CORS:** a API devolve `Access-Control-Allow-Origin` e `Vary: Origin` só quando o `Origin` do pedido é igual a `ALLOWED_ORIGIN` (padrão `http://localhost:5173`). O pré-voo (`OPTIONS`) responde 204, sem corpo, com `Access-Control-Allow-Methods` (os métodos da rota e `OPTIONS`), `Access-Control-Allow-Headers: Authorization, Content-Type` e `Access-Control-Max-Age: 600`.
-- **Paginação** (`GET /ocorrencias` e `GET /meus-condominios`):
+- **Paginação** (`GET /ocorrencias`, `GET /meus-condominios` e `GET /condominios/{condominio_id}/pessoas-elegiveis`):
 
   | Parâmetro | Valor | Padrão |
   | --- | --- | --- |
@@ -134,7 +134,7 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
   }
   ```
 
-  - `papel`: `sindico` ou `morador`, o da pessoa nesse condomínio.
+  - `papel`: `sindico` ou `morador`, o da pessoa nesse condomínio. O prestador não consulta a fila: recebe 403 `sem_acesso`, mesmo com a conta ativa (a API confere o papel antes de consultar a fila).
   - `categoria`: nome da categoria já decidida, ou `null` enquanto ninguém decidiu.
   - `resumo`: os primeiros 120 caracteres da descrição.
   - `status`: `registrada`, `em_andamento` ou `resolvida`.
@@ -149,7 +149,7 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
   | 401 | `sessao_invalida` | token inválido ou expirado | `{"error":"sessao_invalida","mensagem":"Sua sessão expirou. Entre de novo."}` |
   | 400 | `dados_invalidos` | `condominio_id` ausente ou fora do formato | `{"error":"dados_invalidos","campos":{"condominio_id":"Informe o condomínio."}}` |
   | 400 | `dados_invalidos` | `pagina` ou `por_pagina` fora do formato | `{"error":"dados_invalidos","campos":{"pagina":"Use um número inteiro a partir de 1."}}` (e/ou `por_pagina`: "Use um número de 1 a 100.") |
-  | 403 | `sem_acesso` | a conta não tem vínculo com o condomínio | `{"error":"sem_acesso","mensagem":"Sua conta não tem acesso a este condomínio."}` |
+  | 403 | `sem_acesso` | sem vínculo com o condomínio, ou com papel prestador | `{"error":"sem_acesso","mensagem":"Sua conta não tem acesso a este condomínio."}` |
   | 405 | `method_not_allowed` | `PUT`, `PATCH`, `DELETE` ou `HEAD`. Traz `Allow: GET, POST, OPTIONS` | `{"error":"method_not_allowed"}` |
   | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
 
@@ -175,7 +175,8 @@ Os condomínios da pessoa logada e o papel dela em cada um. O front usa para pre
   }
   ```
 
-  A lista vem em ordem de `id` do condomínio. O `total` conta os vínculos da pessoa. Todo vínculo traz o seu condomínio, porque a política de `condominios` libera os condomínios em que a pessoa tem vínculo; por isso o `total` é o número de itens de `condominios` (no exemplo, 2). A API descarta um vínculo que chegue sem condomínio, o que o banco de hoje não produz. `papel`: `sindico` ou `morador`.
+  A lista vem em ordem de `id` do condomínio. O `total` conta os vínculos da pessoa. Todo vínculo traz o seu condomínio, porque a política de `condominios` libera os condomínios em que a pessoa tem vínculo; por isso o `total` é o número de itens de `condominios` (no exemplo, 2). A API descarta um vínculo que chegue sem condomínio, o que o banco de hoje não produz. `papel`: `sindico`, `morador` ou `prestador`.
+- **Conta bloqueada** (`banned_until` no futuro) **com um token ainda válido:** responde 200 com `"total": 0` e `"condominios": []`, e não 403. A política restritiva `"vinculos: conta ativa"` esconde os vínculos da conta, então a consulta volta vazia, sem erro. O login novo e a renovação da sessão são recusados pelo Auth. Quando a conta é liberada, o mesmo token volta a listar os condomínios. Conferido no pgTAP (`supabase/tests/17_conta_ativa.test.sql`: "banida: o síndico não lê vínculo" e "banida: o síndico não lê condomínio") e no banco local, com o token do síndico do seed antes e depois do bloqueio e do desbloqueio.
 - **Erros:**
 
   | Status | Código | Quando | Corpo |
@@ -187,6 +188,67 @@ Os condomínios da pessoa logada e o papel dela em cada um. O front usa para pre
   | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
 
 - **Testes:** `test/condominios.test.mjs` (contrato) e `test/condominios-servico.test.mjs` (montagem da lista).
+
+## GET /condominios/{condominio_id}/pessoas-elegiveis
+
+As pessoas elegíveis a responsável num condomínio, para o síndico escolher quem atende uma ocorrência. Elegível é quem tem pelo menos uma **área ativa** associada ao seu vínculo com esse condomínio (`vinculos_areas`), em qualquer papel (morador, síndico ou prestador) e mesmo com a conta bloqueada. A associação de área não muda o papel de acesso. A regra de elegibilidade está na função `pessoas_elegiveis` do banco ([README do banco](../supabase/README.md)); a API só repassa a consulta.
+
+- **Autenticação:** Bearer. Sem ele, 401 `nao_autenticado`. Só o síndico do condomínio, com a conta ativa, consulta; a função do banco confere isso por dentro.
+- **Entrada:**
+
+  | Parâmetro | Onde | Tipo e limites | Obrigatório |
+  | --- | --- | --- | --- |
+  | `condominio_id` | caminho | inteiro de 1 a 999999999, sem zero à esquerda | sim |
+  | `busca` | URL | parte do nome, de 1 a 80 caracteres depois de tirar os espaços das pontas; não diferencia maiúsculas, e `%` e `_` valem como texto | não |
+  | `pagina`, `por_pagina` | URL | ver "Paginação" | não |
+
+- **Ordem das conferências:** token e, em seguida, `condominio_id`, `busca` e paginação (todos os campos inválidos aparecem juntos em `campos`, nessa ordem); por último, o banco. O condomínio de que a pessoa não é síndico e o que não existe respondem igual: 403.
+- **Sucesso:** 200
+
+  ```json
+  {
+    "condominio_id": 1,
+    "pagina": 1,
+    "por_pagina": 20,
+    "total": 2,
+    "pessoas": [
+      {
+        "usuario_id": "00000000-0000-0000-0000-000000002402",
+        "nome_completo": "Ana Eletricista",
+        "papel": "prestador",
+        "areas": [{ "id": 1, "nome": "Elétrica" }, { "id": 2, "nome": "Hidráulica" }]
+      },
+      {
+        "usuario_id": "00000000-0000-0000-0000-000000002404",
+        "nome_completo": "Carla Moradora",
+        "papel": "morador",
+        "areas": [{ "id": 7, "nome": "Jardinagem e áreas externas" }]
+      }
+    ]
+  }
+  ```
+
+  - Em ordem de nome. `total` e a paginação vêm do banco, sobre essa ordem.
+  - `papel`: o papel de acesso da pessoa nesse condomínio: `sindico`, `morador` ou `prestador`.
+  - `areas`: só as áreas ativas, em ordem de nome. Quem só tem áreas inativas não aparece. Quem não tem perfil (nome) também não.
+  - Nunca vêm telefone nem e-mail.
+  - Quem está com a conta bloqueada aparece (a elegibilidade não depende do login).
+  - Sem ninguém elegível, ou com a busca sem resultado: `"pessoas": []` e `"total": 0`.
+- **Erros:**
+
+  | Status | Código | Quando | Corpo |
+  | --- | --- | --- | --- |
+  | 401 | `nao_autenticado` | sem `Authorization: Bearer`, com outro esquema ou com `Bearer` vazio | `{"error":"nao_autenticado","mensagem":"Entre na sua conta."}` |
+  | 401 | `sessao_invalida` | token inválido ou expirado | `{"error":"sessao_invalida","mensagem":"Sua sessão expirou. Entre de novo."}` |
+  | 400 | `dados_invalidos` | `condominio_id` fora do formato | `{"error":"dados_invalidos","campos":{"condominio_id":"Informe o condomínio."}}` |
+  | 400 | `dados_invalidos` | `busca` vazia, só com espaços ou com mais de 80 caracteres | `{"error":"dados_invalidos","campos":{"busca":"Use de 1 a 80 caracteres."}}` |
+  | 400 | `dados_invalidos` | `pagina` ou `por_pagina` fora do formato | `{"error":"dados_invalidos","campos":{"pagina":"Use um número inteiro a partir de 1."}}` (e/ou `por_pagina`: "Use um número de 1 a 100.") |
+  | 403 | `sem_acesso` | quem consulta não é síndico do condomínio (morador, prestador, outro condomínio ou condomínio inexistente) ou está com a conta bloqueada | `{"error":"sem_acesso","mensagem":"Sua conta não tem acesso a este condomínio."}` |
+  | 405 | `method_not_allowed` | `POST`, `PUT`, `DELETE` ou `HEAD`. Traz `Allow: GET, OPTIONS` | `{"error":"method_not_allowed"}` |
+  | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco que não é a recusa acima, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
+
+- **Banco:** `supabase/tests/24_pessoas_elegiveis.test.sql` confere a regra (síndico do condomínio e conta ativa, 42501 nos outros casos, áreas ativas, busca, ordem, sem telefone). A API chama `GET /rest/v1/rpc/pessoas_elegiveis` com `p_condominio_id`, `p_busca`, `limit` e `offset`; o 42501 do banco vira o 403.
+- **Testes:** `test/condominios-pessoas-elegiveis.test.mjs` (contrato), `test/condominios-servico.test.mjs` (montagem da lista, `validarBusca` e a tradução do 42501) e `test/rotas.test.mjs` (405 e CORS).
 
 ## GET /areas
 
