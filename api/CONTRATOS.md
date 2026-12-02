@@ -2,7 +2,7 @@
 
 O contrato muda no mesmo PR que muda a rota; rota nova chega com a sua seção, escrita por quem faz o card.
 
-O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /meus-condominios`, `GET /areas`, `POST /ocorrencias/{numero}/sugestao-categoria` e `PATCH /ocorrencias/{numero}/categoria`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. Em cada seção, "Testes" diz qual arquivo confere o contrato.
+O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /meus-condominios`, `GET /areas`, `POST /ocorrencias/{numero}/sugestao-categoria` e `PATCH /ocorrencias/{numero}/categoria`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. O que depende de regra do banco (RLS, funções, restrições) foi conferido contra as migrações e os testes pgTAP de `supabase/tests/`, porque o Supabase falso dos testes da API não prova essas regras. Em cada seção, "Testes" diz qual arquivo confere o contrato.
 
 ## Comum a todas as rotas
 
@@ -78,9 +78,8 @@ Registra a ocorrência enviada pelo formulário, em nome da pessoa logada.
   | 400 | `json_invalido` | corpo que não é JSON, ou vazio | `{"error":"json_invalido","mensagem":"O corpo do pedido não é um JSON válido."}` |
   | 400 | `dados_invalidos` | algum campo fora das regras acima (veja as mensagens abaixo). Todos os campos errados vêm juntos, na ordem da tabela de entrada | `{"error":"dados_invalidos","campos":{ … }}` |
   | 400 | `dados_invalidos` | o banco recusou a `categoria` (não existe no catálogo) | `{"error":"dados_invalidos","campos":{"categoria":"Tópico inválido."}}` |
-  | 400 | `dados_invalidos` | o banco não encontrou o condomínio | `{"error":"dados_invalidos","campos":{"condominio_id":"Condomínio não encontrado."}}` |
   | 400 | `dados_invalidos` | o banco recusou o texto de `local` ou `descricao` | `{"error":"dados_invalidos","mensagem":"Confira o local e a descrição."}` |
-  | 403 | `sem_acesso` | a conta não tem vínculo com o condomínio, ou o `id_solicitacao` já foi usado em outro condomínio | `{"error":"sem_acesso","mensagem":"Sua conta não tem acesso a este condomínio."}` |
+  | 403 | `sem_acesso` | a conta não tem vínculo com o condomínio (também quando o condomínio não existe: a RLS responde igual), ou o `id_solicitacao` já foi usado em outro condomínio | `{"error":"sem_acesso","mensagem":"Sua conta não tem acesso a este condomínio."}` |
   | 405 | `method_not_allowed` | `PUT`, `PATCH`, `DELETE` ou `HEAD`. Traz `Allow: GET, POST, OPTIONS` | `{"error":"method_not_allowed"}` |
   | 409 | `conflito` | o `id_solicitacao` já foi usado num registro que esta conta não enxerga, ou o banco respondeu sem o número | `{"error":"conflito","mensagem":"Gere um novo envio e tente de novo."}` |
   | 503 | `falha_gravacao` | Supabase fora do ar ou sem resposta, erro desconhecido do banco, ou API sem a configuração dele | `{"error":"falha_gravacao","mensagem":"Não foi possível salvar agora. Tente de novo.","recuperavel":true}` |
@@ -168,7 +167,7 @@ Os condomínios da pessoa logada e o papel dela em cada um. O front usa para pre
   {
     "pagina": 1,
     "por_pagina": 20,
-    "total": 3,
+    "total": 2,
     "condominios": [
       { "id": 1, "nome": "Vista", "sigla": "VIS", "papel": "morador" },
       { "id": 2, "nome": "Aurora", "sigla": "AUR", "papel": "sindico" }
@@ -176,7 +175,7 @@ Os condomínios da pessoa logada e o papel dela em cada um. O front usa para pre
   }
   ```
 
-  A lista vem em ordem de `id` do condomínio. O `total` conta os vínculos da pessoa: um vínculo cujo condomínio ela não enxerga fica fora de `condominios`, mas entra na contagem (no exemplo, 3 vínculos e 2 condomínios). `papel`: `sindico` ou `morador`.
+  A lista vem em ordem de `id` do condomínio. O `total` conta os vínculos da pessoa. Todo vínculo traz o seu condomínio, porque a política de `condominios` libera os condomínios em que a pessoa tem vínculo; por isso o `total` é o número de itens de `condominios` (no exemplo, 2). A API descarta um vínculo que chegue sem condomínio, o que o banco de hoje não produz. `papel`: `sindico` ou `morador`.
 - **Erros:**
 
   | Status | Código | Quando | Corpo |
