@@ -1,0 +1,68 @@
+#!/bin/bash
+# Publica o build do front na branch deploy/aciona, trocando o conteúdo inteiro.
+# Uso: publicar-front DIST REPOSITORIO RELEASE SHA MODELO_README
+set -euo pipefail
+
+if [[ $# != 5 ]]; then
+  printf 'Uso: publicar-front DIST REPOSITORIO RELEASE SHA MODELO_README\n' >&2
+  exit 64
+fi
+
+dist=$1
+repository=$2
+release=$3
+revision=$4
+template=$5
+
+# A release tem um nível só, como o ambiente exige: release/2026-12-04.
+if [[ ! $release =~ ^release/[A-Za-z0-9._-]+$ ]]; then
+  printf 'Release inválida: %s\n' "$release" >&2
+  exit 64
+fi
+if [[ ! $revision =~ ^[0-9a-f]{40}$ ]]; then
+  printf 'Informe uma revisão Git de 40 caracteres.\n' >&2
+  exit 64
+fi
+
+# A revisão só vale se ainda for a ponta da branch da release.
+tip=$(git ls-remote --heads "$repository" "refs/heads/$release" | cut -f1)
+if [[ $tip != "$revision" ]]; then
+  printf 'A revisão %s não é a ponta de %s.\n' "$revision" "$release" >&2
+  exit 65
+fi
+
+if [[ ! -f $dist/index.html || ! -f $dist/.htaccess ]]; then
+  printf 'O build em %s precisa de index.html e .htaccess: sem o .htaccess, recarregar uma rota dá 404.\n' "$dist" >&2
+  exit 66
+fi
+if [[ ! -f $template ]]; then
+  printf 'Modelo do README não encontrado: %s\n' "$template" >&2
+  exit 66
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+git clone --quiet --branch deploy/aciona --single-branch --depth 1 "$repository" "$work"
+
+# Troca o conteúdo por inteiro: só o .git fica.
+find "$work" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
+cp -a -- "$dist/." "$work/"
+cp -- "$template" "$work/README.md"
+printf '{"sha":"%s","release":"%s"}\n' "$revision" "$release" >"$work/versao.json"
+
+git -C "$work" add --all
+if git -C "$work" diff --cached --quiet; then
+  printf 'Nada a publicar: a deploy/aciona já tem esta versão.\n'
+  exit 0
+fi
+
+git -C "$work" -c user.name='github-actions[bot]' \
+  -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+  commit --quiet -m "Publica o front da $release" -m "Origem: $revision"
+
+# Sem force: se alguém escreveu na branch durante a publicação, o push é recusado.
+if ! git -C "$work" push --quiet origin HEAD:refs/heads/deploy/aciona; then
+  printf 'A deploy/aciona mudou durante a publicação; nada foi sobrescrito.\n' >&2
+  exit 1
+fi
+printf 'Front publicado na deploy/aciona (origem %s).\n' "$revision"
