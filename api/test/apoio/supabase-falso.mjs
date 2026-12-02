@@ -2,7 +2,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 
 // Supabase de mentira: anota o que a API pediu e devolve, na ordem, as respostas definidas pelo teste.
-// Cada resposta aceita { status, corpo, texto, cabecalhos }, { derrubar: true } ou { silencio: true }.
+// Cada resposta aceita { status, corpo, texto, cabecalhos, atraso (ms) }, { derrubar: true } ou { silencio: true }.
 export async function iniciarSupabaseFalso() {
   const pedidos = [];
   const respostas = [];
@@ -23,6 +23,7 @@ export async function iniciarSupabaseFalso() {
       request.socket.destroy();
       return;
     }
+    if (resposta.atraso) await new Promise((resolve) => setTimeout(resolve, resposta.atraso));
     response.writeHead(resposta.status ?? 200, { 'Content-Type': 'application/json', ...resposta.cabecalhos });
     response.end(resposta.texto ?? JSON.stringify(resposta.corpo));
   });

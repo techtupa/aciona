@@ -40,6 +40,13 @@ async function listarOcorrencias(request, response, parametros) {
     total: resultado.total,
     ocorrencias: resultado.ocorrencias,
   });
+
+  // ORB-98: com a fila já respondida, o síndico que abre a primeira página dispara o lote de sugestões
+  // pendentes, sem esperar. O lote nunca rejeita; o catch é só a última proteção do processo.
+  if (resultado.papel === 'sindico' && paginacao.pagina === 1) {
+    servico.recuperarSugestoes(token, condominioId)
+      .catch((erro) => console.error('Lote de sugestões: erro inesperado.', erro?.message));
+  }
 }
 
 // ORB-26: POST /ocorrencias — registra o chamado enviado pelo formulário.

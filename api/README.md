@@ -179,7 +179,7 @@ As três respondem com o mesmo objeto:
 
 ### Telemetria
 
-Uma linha JSON no log por sugestão: `evento`, `numero`, `modelo`, `status` (`ok`, `timeout`, `erro_http`, `resposta_invalida`), `motivo_invalido`, tokens de entrada e saída, `duracao_ms` e o `resultado`. O texto do relato e a chave nunca vão para o log. O `numero` permite cruzar com a sugestão gravada no banco.
+Uma linha JSON no log por sugestão: `evento`, `numero`, `modelo`, `status` (`ok`, `timeout`, `erro_http`, `resposta_invalida`), `motivo_invalido`, tokens de entrada e saída, `duracao_ms` e o `resultado`. O texto do relato e a chave nunca vão para o log. O `numero` permite cruzar com a sugestão gravada no banco. As chamadas do lote da fila (ORB-98) trazem também `"origem": "lote_fila"`.
 
 ### Roteiro ponta a ponta (ORB-89)
 
@@ -193,7 +193,7 @@ O `api/teste-classificacao.mjs` demonstra os critérios do ORB-86 no Supabase lo
   - o morador recebe 403 e quem é só do Aurora recebe 404;
   - com a IA desligada, a sugestão responde 200 `a_classificar`.
 - **API própria:** o script sobe a API duas vezes, uma com a IA do `api/.env` e outra sem ela. A API não precisa estar rodando. Ele conta as linhas de telemetria para mostrar quando a IA foi chamada.
-- **Custo:** 3 chamadas à IA por execução.
+- **Custo:** 3 chamadas à IA por execução pela rota da sugestão. Com o ORB-98, cada abertura da fila pelo síndico também pode recuperar até 5 ocorrências antigas do Vista sem tentativa. Essas chamadas aparecem à parte, e o script espera o lote terminar antes de encerrar.
 - **Variáveis:** além das contas de `TESTE_EMAIL` e `TESTE_EMAIL_SINDICO`, preencha `TESTE_EMAIL_AURORA` e `TESTE_SENHA_AURORA`. Use o `sindico.aurora@teste.local`, porque o síndico do Vista também administra o Aurora no seed.
 - **Saída:** se algum caso falhar, o script termina com código 1. A saída de uma execução fica em `docs/ia/evidencias/`.
 
@@ -204,6 +204,38 @@ node --env-file=api/.env api/teste-classificacao.mjs
 ### Avaliação dos modelos
 
 O prompt, o schema e a validação ficam em [src/ocorrencias/sugestao-categoria.mjs](src/ocorrencias/sugestao-categoria.mjs). O script `ia/avaliar-modelos.mjs`, na raiz, usa esse mesmo módulo e a mesma integração para comparar modelos com os relatos fictícios de `docs/ia/casos-categoria.json`. Os resultados ficam em `docs/ia/resultados/`. Modelo recomendado: `gpt-6-luna`, com `OPENAI_REASONING_EFFORT=none`.
+
+## Recuperação das sugestões pendentes (ORB-98)
+
+Quando o morador sai da página antes de o front pedir a sugestão, a ocorrência fica em `a_classificar` sem nenhuma tentativa. Ao abrir a fila, a API recupera essas ocorrências com o mesmo fluxo da sugestão. É o primeiro processamento em segundo plano do Aciona, sem fila de trabalho, worker nem cron. A reserva no banco está no [README do banco](../supabase/README.md#recuperação-das-sugestões-pendentes-ao-abrir-a-fila-orb-98).
+
+- **Disparo:** só quando um **síndico** abre a **primeira página** da fila (`GET /ocorrencias`). A rota responde primeiro e chama `servico.recuperarSugestoes` sem esperar. **A resposta da fila nunca espera a IA nem muda por causa dela.**
+- **IA desligada:** não reserva nada e não registra tentativa.
+- **Um lote por condomínio por vez**, controlado em memória no processo. A reserva no banco é o que impede chamada duplicada; este controle só evita trabalho repetido.
+- **Lote:** o banco reserva até **5** ocorrências elegíveis, das mais antigas, numa operação só e antes de chamar a IA. Elegíveis são as que estão em `a_classificar`, sem tentativa e criadas há mais de 2 minutos.
+- **Uma de cada vez**, pelo mesmo `sugerirCategoria` da rota do ORB-87: relato do banco, IA, validação e gravação. Uma decisão do síndico tomada depois da reserva é preservada: a ocorrência é pulada sem chamar a IA, ou a gravação não muda nada.
+- **Erros só vão para o log.** O método nunca rejeita.
+  - Se a sessão do síndico expirar no meio, o lote para. As reservadas que faltam ficam em `a_classificar`, para ele classificar à mão.
+  - A falha de uma ocorrência não impede as outras.
+- **Telemetria:** a mesma linha da sugestão, com `"origem": "lote_fila"`. As linhas da rota do ORB-87 não mudaram.
+- **Fica de fora:** nova tentativa para ocorrências que já tiveram tentativa, como quando a IA falhou na chamada do morador. Configuração de IA por condomínio (ORB-63) e reserva na rota do ORB-87 também ficam de fora.
+
+**Como foi testado:**
+
+- `test/ocorrencias-lote-servico.test.mjs`, com repositório e IA falsos:
+  - limite de 5 enviado ao banco;
+  - uma chamada à IA por vez, na ordem da reserva;
+  - IA desligada sem reserva;
+  - um lote por condomínio, com outro condomínio em paralelo;
+  - sessão expirada no meio;
+  - decisão do síndico no meio;
+  - falhas da reserva e de uma ocorrência.
+- `test/ocorrencias-lote.test.mjs`, pelo HTTP, com Supabase e IA falsos:
+  - a fila responde igual com a IA lenta, com erro e desligada, antes da IA;
+  - morador e página 2 não abrem lote;
+  - duas aberturas seguidas abrem um lote só;
+  - sessão recusada no meio não derruba a API.
+- pgTAP `15_reserva_sugestoes`, mais duas sessões `psql` ao mesmo tempo (detalhes no README do banco).
 
 ## Consulta de áreas (ORB-55)
 
