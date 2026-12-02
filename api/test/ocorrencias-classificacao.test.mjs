@@ -172,12 +172,15 @@ describe('PATCH /ocorrencias/{numero}/categoria', () => {
   beforeEach(() => cenario.supabase.limpar());
   after(() => cenario.encerrar());
 
+  // Antes de gravar, a API lê a ocorrência com o token da pessoa (a RLS decide se ela enxerga).
+  const enxerga = () => cenario.supabase.responder({ corpo: [SUGERIDA] });
   const classificar = (corpo, { numero = 'AC-0042', headers = { 'Content-Type': 'application/json' } } = {}) =>
     cenario.api.pedir(`/ocorrencias/${numero}/categoria`, {
       method: 'PATCH', headers, body: typeof corpo === 'string' ? corpo : JSON.stringify(corpo),
     });
 
   test('o síndico confirma a sugestão: 200 confirmada', async () => {
+    enxerga();
     cenario.supabase.responder({
       corpo: [{ ...SUGERIDA, classificacao: 'confirmada', categoria_slug: 'hidraulica', categoria_nome: 'Vazamentos e hidráulica' }],
     });
@@ -189,11 +192,13 @@ describe('PATCH /ocorrencias/{numero}/categoria', () => {
         categoria: { slug: 'hidraulica', nome: 'Vazamentos e hidráulica' },
       },
     });
-    conferirPedido(cenario.supabase.pedidos[0], 'rpc/classificar_ocorrencia', { metodo: 'POST' });
-    assert.deepEqual(JSON.parse(cenario.supabase.pedidos[0].corpo), { p_numero: 'AC-0042', p_slug: 'hidraulica' });
+    conferirPedido(cenario.supabase.pedidos[0], CONSULTA_ESTADO);
+    conferirPedido(cenario.supabase.pedidos[1], 'rpc/classificar_ocorrencia', { metodo: 'POST' });
+    assert.deepEqual(JSON.parse(cenario.supabase.pedidos[1].corpo), { p_numero: 'AC-0042', p_slug: 'hidraulica' });
   });
 
   test('o síndico corrige: 200 corrigida, com a sugestão original guardada', async () => {
+    enxerga();
     cenario.supabase.responder({
       corpo: [{ ...SUGERIDA, classificacao: 'corrigida', categoria_slug: 'outros', categoria_nome: 'Outros' }],
     });
@@ -226,14 +231,23 @@ describe('PATCH /ocorrencias/{numero}/categoria', () => {
 
   for (const [nome, codigo, status, corpo] of [
     ['slug fora do catálogo', '23503', 400, CATEGORIA_INVALIDA],
-    ['quem não é síndico do condomínio', '42501', 403, SEM_ACESSO],
+    ['quem enxerga, mas não é síndico do condomínio', '42501', 403, SEM_ACESSO],
     ['número que não existe', 'P0002', 404, NAO_ENCONTRADA],
   ]) {
     test(`${nome} responde ${status}`, async () => {
+      enxerga();
       cenario.supabase.responder({ status: 400, corpo: { code: codigo, message: 'recusado' } });
       await conferirJson(await classificar({ categoria: 'gas' }), status, corpo);
     });
   }
+
+  test('quem não enxerga a ocorrência (outro condomínio) responde 404, sem chamar a função do banco', async () => {
+    // Com o token da pessoa, a RLS esconde a linha. A função do banco ignora a RLS e responderia 403.
+    cenario.supabase.responder({ corpo: [] });
+    await conferirJson(await classificar({ categoria: 'gas' }), 404, NAO_ENCONTRADA);
+    assert.equal(cenario.supabase.pedidos.length, 1);
+    conferirPedido(cenario.supabase.pedidos[0], CONSULTA_ESTADO);
+  });
 
   test('número fora do formato responde 404 sem chamar o banco', async () => {
     await conferirJson(await classificar({ categoria: 'gas' }, { numero: 'AC-42' }), 404, NAO_ENCONTRADA);

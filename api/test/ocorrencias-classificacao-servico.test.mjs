@@ -258,9 +258,11 @@ describe('serviço: sugestão de categoria', () => {
 
 describe('serviço: decisão do síndico', () => {
   const CONFIRMADA = { ...SUGERIDA, classificacao: 'confirmada', categoria_slug: 'hidraulica', categoria_nome: 'Vazamentos e hidráulica' };
+  // A leitura com o token da pessoa que antecede a gravação: aqui, ela enxerga a ocorrência.
+  const VISIVEL = { buscarClassificacao: { dados: [SUGERIDA] } };
 
   test('grava a categoria escolhida e devolve o estado', async () => {
-    const repositorio = repositorioFalso({ classificar: { dados: [CONFIRMADA] } });
+    const repositorio = repositorioFalso({ ...VISIVEL, classificar: { dados: [CONFIRMADA] } });
     const resultado = await criarServicoOcorrencias(repositorio).classificar('token', 'AC-0042', { categoria: 'hidraulica' });
     assert.deepEqual(resultado.resposta, {
       numero: 'AC-0042',
@@ -270,8 +272,26 @@ describe('serviço: decisão do síndico', () => {
         categoria: { slug: 'hidraulica', nome: 'Vazamentos e hidráulica' },
       },
     });
-    assert.deepEqual(repositorio.chamadas, [['classificar', 'token', 'AC-0042', 'hidraulica']]);
+    assert.deepEqual(repositorio.chamadas, [
+      ['buscarClassificacao', 'token', 42],
+      ['classificar', 'token', 'AC-0042', 'hidraulica'],
+    ]);
   });
+
+  test('quem não enxerga a ocorrência recebe 404, igual a um número que não existe, sem chamar a gravação', async () => {
+    // A função do banco ignora a RLS e responderia 42501 (403), revelando que o número existe em outro condomínio.
+    const repositorio = repositorioFalso({ buscarClassificacao: { dados: [] } });
+    assert.deepEqual(await criarServicoOcorrencias(repositorio).classificar('token', 'AC-0042', { categoria: 'gas' }), { falha: 'nao_encontrada' });
+    assert.deepEqual(repositorio.chamadas, [['buscarClassificacao', 'token', 42]]);
+  });
+
+  for (const falha of ['sessao_invalida', 'falha_consulta']) {
+    test(`${falha} na leitura volta como está, sem chamar a gravação`, async () => {
+      const repositorio = repositorioFalso({ buscarClassificacao: { falha } });
+      assert.deepEqual(await criarServicoOcorrencias(repositorio).classificar('token', 'AC-0042', { categoria: 'gas' }), { falha });
+      assert.deepEqual(repositorio.chamadas.map(([nome]) => nome), ['buscarClassificacao']);
+    });
+  }
 
   for (const corpo of [null, [], {}, { categoria: '' }, { categoria: 3 }, { categoria: 'Hidráulica' }, { categoria: 'a'.repeat(31) }]) {
     test(`corpo inválido (${JSON.stringify(corpo)}) responde 400 sem chamar o banco`, async () => {
@@ -289,21 +309,21 @@ describe('serviço: decisão do síndico', () => {
     ['23503', { falha: 'dados_invalidos', campos: { categoria: 'Escolha uma categoria do catálogo.' } }],
   ]) {
     test(`recusa do banco ${codigo}`, async () => {
-      const repositorio = repositorioFalso({ classificar: { erro: { status: 400, corpo: { code: codigo } } } });
+      const repositorio = repositorioFalso({ ...VISIVEL, classificar: { erro: { status: 400, corpo: { code: codigo } } } });
       assert.deepEqual(await criarServicoOcorrencias(repositorio).classificar('token', 'AC-0042', { categoria: 'gas' }), esperado);
     });
   }
 
   test('erro inesperado do banco vira 503 e vai para o log', async (t) => {
     const log = capturarLog(t);
-    const repositorio = repositorioFalso({ classificar: { erro: { status: 500, corpo: { code: 'XX000' } } } });
+    const repositorio = repositorioFalso({ ...VISIVEL, classificar: { erro: { status: 500, corpo: { code: 'XX000' } } } });
     assert.deepEqual(await criarServicoOcorrencias(repositorio).classificar('token', 'AC-0042', { categoria: 'gas' }), { falha: 'falha_consulta' });
     assert.equal(log.length, 1);
   });
 
   for (const [falha, esperado] of [['sessao_invalida', 'sessao_invalida'], ['falha_gravacao', 'falha_consulta']]) {
     test(`${falha} ao gravar vira ${esperado}`, async () => {
-      const repositorio = repositorioFalso({ classificar: { falha } });
+      const repositorio = repositorioFalso({ ...VISIVEL, classificar: { falha } });
       assert.deepEqual(await criarServicoOcorrencias(repositorio).classificar('token', 'AC-0042', { categoria: 'gas' }), { falha: esperado });
     });
   }
