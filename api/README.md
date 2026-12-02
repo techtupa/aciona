@@ -300,24 +300,21 @@ A produção ainda está na revisão `29941be`, anterior à pasta `src`. A prime
 
 **A migração do ORB-87 apaga a categoria de todas as ocorrências existentes, sem volta.** Todas passam a `a_classificar`, inclusive as categorias que os moradores escolheram no formulário, e o síndico classifica de novo. Se a categoria atual interessa, faça a cópia **antes** de criar a release, por exemplo com um backup do projeto no Supabase ou um dump da tabela `ocorrencias`. Depois das migrações, uma falha da publicação não as desfaz: a API anterior continua funcionando com o banco novo.
 
-Para conferir o rollback na primeira release:
-1. Crie a branch e o push. Com o job parado na aprovação, quebre só o comando do modelo instalado:
+Roteiro:
+1. Conferir as variáveis `OPENAI_*` no `runtime.env` (comando acima).
+2. Decidir sobre a cópia das categorias e, se for o caso, fazê-la.
+3. Criar a branch `release/AAAA-MM-DD` e fazer o push.
+4. Aprovar no GitHub.
+5. Conferir o `/health` e o smoke com o SHA publicado.
+6. Apagar a branch `release/...`.
 
-```sh
-sed -i 's|"/app/server.mjs"\]|"/app/rollback-de-proposito.mjs"]|' /etc/aciona-api/compose.yaml
-grep -n 'command:' /etc/aciona-api/compose.yaml
-```
-
-2. Aprove. A publicação deve falhar no passo **Publicar pelo acesso restrito da API**, com `Falha ao validar <SHA>. Restaurando a revisão anterior.` e `Revisão anterior restaurada.` As migrações já foram aplicadas. A API fica indisponível por cerca de um minuto, e o `/health` deve voltar a mostrar o SHA de antes (`29941be...`).
-3. Devolva o modelo correto logo em seguida, com os mesmos comandos `install`, `chown` e `chmod` da instalação, a partir de `$DIR/compose.yaml`. Enquanto ele estiver quebrado, toda publicação falha. Confira que o `command` voltou a `/app/server.mjs`.
-4. No GitHub, **Re-run failed jobs**, com nova aprovação, sem criar outra branch. A publicação deve terminar com o smoke e o CORS aprovados e o `/health` com o SHA novo.
-5. Apague a branch `release/...`.
+O teste de rollback é opcional: veja [Teste de rollback](#teste-de-rollback-opcional-fora-de-semana-de-demo).
 
 ### Rollback
 
 A reversão é um commit na `develop` e uma nova release, que mantém as migrações já aplicadas. Nunca publique um commit mais antigo do que as migrações já aplicadas: o `db push` recusa e a publicação para no meio. As migrações não têm volta; corrija o banco com uma migração compatível.
 
-Em emergência, o administrador pode apontar para a pasta da release anterior, guardada na VPS pelo SHA em `/var/lib/aciona-api/releases/`. Confirme que a pasta existe e recrie só o serviço `api`:
+Em emergência, o administrador pode apontar para a pasta da release anterior, guardada na VPS pelo SHA em `/var/lib/aciona-api/releases/`. **Ainda não exercitado.** Confirme que a pasta existe e recrie só o serviço `api`:
 
 ```sh
 SHA=SHA_COMPLETO_ANTERIOR
@@ -328,6 +325,22 @@ curl -fsS https://api-aciona.techtupa.com.br/health; echo
 ```
 
 Isso não passa pelo script nem pelo GitHub: avise o time e corrija depois pelo caminho normal.
+
+### Teste de rollback (opcional, fora de semana de demo)
+
+**Ainda não exercitado em produção.** Provoca uma falha de propósito para ver o script restaurar a revisão anterior. A API fica indisponível por cerca de um minuto na tentativa, e as migrações da release já terão sido aplicadas. Não faça em semana de demo.
+
+1. Crie a branch e o push. Com o job parado na aprovação, quebre só o comando do modelo instalado:
+
+```sh
+sed -i 's|"/app/server.mjs"\]|"/app/rollback-de-proposito.mjs"]|' /etc/aciona-api/compose.yaml
+grep -n 'command:' /etc/aciona-api/compose.yaml
+```
+
+2. Aprove. A publicação deve falhar no passo **Publicar pelo acesso restrito da API**, com `Falha ao validar <SHA>. Restaurando a revisão anterior.` e `Revisão anterior restaurada.` O `/health` deve voltar a mostrar o SHA de antes.
+3. Devolva o modelo correto logo em seguida, com os mesmos comandos `install`, `chown` e `chmod` da instalação, a partir de `$DIR/compose.yaml`. Enquanto ele estiver quebrado, toda publicação falha. Confira que o `command` voltou a `/app/server.mjs`.
+4. No GitHub, **Re-run failed jobs**, com nova aprovação, sem criar outra branch. A publicação deve terminar com o smoke e o CORS aprovados e o `/health` com o SHA novo.
+5. Apague a branch `release/...`.
 
 ### Preparação da publicação de ocorrências (ORB-49)
 
