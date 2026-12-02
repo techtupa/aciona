@@ -285,7 +285,7 @@ Pede à IA a categoria de uma ocorrência e grava a sugestão. O front chama log
   | A IA falhou, demorou, respondeu fora da lista ou ficou em dúvida (`a_classificar`) | `a_classificar` | `null` | sim; o banco registra só a tentativa |
   | IA sem configuração | `a_classificar` | `null` | não; nada é registrado |
   | Já `sugerida`, `confirmada` ou `corrigida` | o atual | o atual | não |
-  | O síndico decidiu enquanto a IA respondia | o da decisão | a sugestão guardada | sim; o banco não sobrescreve a decisão |
+  | O síndico decidiu enquanto a IA respondia | o da decisão | `null` (a sugestão da IA é descartada) | sim; o banco não sobrescreve a decisão |
 
   Se o banco não conseguir registrar só a tentativa, a resposta continua 200 `a_classificar`, e o erro vai para o log.
 - **Erros:**
