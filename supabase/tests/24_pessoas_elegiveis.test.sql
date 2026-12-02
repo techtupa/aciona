@@ -3,6 +3,9 @@
 BEGIN;
 SELECT plan(33);
 
+-- as áreas associadas pelo seed ficam fora: este teste controla exatamente quem é elegível
+DELETE FROM vinculos_areas;
+
 -- a função: STABLE, SECURITY DEFINER com search_path vazio, só para quem está logado
 SELECT has_function('public', 'pessoas_elegiveis', ARRAY['integer', 'text'], 'pessoas_elegiveis existe');
 SELECT is_definer('public', 'pessoas_elegiveis', ARRAY['integer', 'text'], 'é SECURITY DEFINER');
