@@ -23,6 +23,7 @@ function toOccurrence(item) {
         location: item.local,
         status: STATUS_BY_API[item.status],
         createdAt: item.criado_em,
+        classification: item.classificacao,
     }
 }
 

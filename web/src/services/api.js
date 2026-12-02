@@ -43,3 +43,32 @@ export function criarOcorrencia(token, { condominio_id, local, descricao, id_sol
 export function buscarOcorrencias(token, condominioId, pagina = 1) {
   return chamarApi(`/ocorrencias?condominio_id=${condominioId}&pagina=${pagina}`, token)
 }
+
+
+// GET /areas: consulta o catálogo oficial de áreas e categorias.
+export function buscarAreas(token) {
+  return chamarApi('/areas', token)
+}
+
+// POST /ocorrencias/:numero/sugestao-categoria:
+// solicita a sugestão da IA para uma ocorrência.
+export function solicitarSugestaoCategoria(token, numero) {
+  return chamarApi(
+    `/ocorrencias/${numero}/sugestao-categoria`,
+    token,
+    { method: 'POST' },
+  )
+}
+
+// PATCH /ocorrencias/:numero/categoria:
+// confirma ou corrige a categoria escolhida pelo síndico.
+export function classificarOcorrencia(token, numero, categoria) {
+  return chamarApi(
+    `/ocorrencias/${numero}/categoria`,
+    token,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ categoria }),
+    },
+  )
+}
