@@ -2,7 +2,7 @@
 
 O contrato muda no mesmo PR que muda a rota; rota nova chega com a sua seção, escrita por quem faz o card.
 
-O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /meus-condominios` e `GET /areas`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. Em cada seção, "Testes" diz qual arquivo confere o contrato.
+O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /meus-condominios`, `GET /areas`, `POST /ocorrencias/{numero}/sugestao-categoria` e `PATCH /ocorrencias/{numero}/categoria`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. Em cada seção, "Testes" diz qual arquivo confere o contrato.
 
 ## Comum a todas as rotas
 
@@ -17,6 +17,7 @@ O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencia
   | `por_pagina` | inteiro de 1 a 100 | 20 |
 
   Valor fora disso responde 400 `dados_invalidos`, com `campos.pagina` ("Use um número inteiro a partir de 1.") e/ou `campos.por_pagina` ("Use um número de 1 a 100."). O `total` vem do banco e é `null` quando ele não informa. Uma página além da última devolve a lista vazia com o `total`.
+- **Trecho variável no caminho:** um trecho `:nome` na rota (ex.: `/ocorrencias/:numero/categoria`) aceita qualquer valor não vazio ali, e o roteador entrega o valor ao handler pelo nome. O resto do caminho é comparado por inteiro, e o número de trechos tem de ser o mesmo. Quem confere o formato do valor é o serviço: `/ocorrencias/AC-42/categoria` chega ao handler e responde 404 `nao_encontrada`. Com o trecho vazio (`/ocorrencias//categoria`), o caminho não existe.
 - **Caminho que não existe** (também com barra no fim, ou endereço malformado): 404 `{"error":"not_found"}`, sem CORS.
 - **Erro inesperado na API:** 500 `{"error":"erro_interno","recuperavel":true}`.
 - **Supabase sem resposta** em 8 s, com erro que não é de sessão, ou API sem a configuração dele: 503, com o código de cada rota.
@@ -127,7 +128,8 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
         "resumo": "Lâmpada apagada",
         "status": "registrada",
         "origem": "formulario",
-        "criado_em": "2026-11-20T12:00:00Z"
+        "criado_em": "2026-11-20T12:00:00Z",
+        "classificacao": { "estado": "a_classificar", "sugestao": null, "categoria": null }
       }
     ]
   }
@@ -139,6 +141,7 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
   - `status`: `registrada`, `em_andamento` ou `resolvida`.
   - `origem`: `formulario`, `whatsapp`, `portaria` ou `app`.
   - `criado_em`: data e hora no formato do banco.
+  - `classificacao`: o mesmo objeto das rotas de [classificação de categoria](#classificação-de-categoria-orb-87).
 - **Erros:**
 
   | Status | Código | Quando | Corpo |
@@ -151,7 +154,7 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
   | 405 | `method_not_allowed` | `PUT`, `PATCH`, `DELETE` ou `HEAD`. Traz `Allow: GET, POST, OPTIONS` | `{"error":"method_not_allowed"}` |
   | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
 
-- **Testes:** `test/ocorrencias-consulta.test.mjs` (contrato) e `test/ocorrencias-servico.test.mjs` (`validarCondominio` e a regra do vínculo).
+- **Testes:** `test/ocorrencias-consulta.test.mjs` (contrato) e `test/ocorrencias-servico.test.mjs` (`validarCondominio` e a regra do vínculo). A `classificacao` de cada item está em `test/ocorrencias-consulta.test.mjs`.
 
 ## GET /meus-condominios
 
@@ -227,3 +230,107 @@ As áreas de atendimento ativas, cada uma com as suas categorias. As decisões d
   | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
 
 - **Testes:** `test/areas.test.mjs`. O conteúdo da resposta e o acesso com login são testados também no Supabase local, pelo `api/teste-areas.mjs` (ver o [README](README.md#testes)).
+
+## Classificação de categoria (ORB-87)
+
+| Rota | Quem chama | O que faz |
+| --- | --- | --- |
+| `POST /ocorrencias/{numero}/sugestao-categoria` | O front, logo depois do registro, com o token de quem registrou. Sem corpo. | Lê local e descrição do banco, pede a sugestão à IA, valida e grava. Se já houver sugestão ou decisão, devolve o estado atual sem chamar a IA. |
+| `PATCH /ocorrencias/{numero}/categoria` | O síndico do condomínio. Corpo `{ "categoria": "<slug>" }`. | O mesmo slug da sugestão confirma; outro slug corrige. A sugestão original fica guardada. |
+| `GET /ocorrencias?condominio_id=` | Já existia. | Cada item ganha o objeto `classificacao`. |
+
+As três respondem com o mesmo objeto:
+
+```json
+{
+  "numero": "AC-0042",
+  "classificacao": {
+    "estado": "sugerida",
+    "sugestao": { "slug": "hidraulica", "nome": "Vazamentos e hidráulica", "motivo": "Ralo transbordando na rampa." },
+    "categoria": null
+  }
+}
+```
+
+- `estado`: `a_classificar`, `sugerida`, `confirmada` ou `corrigida`. `a_classificar` é diferente da categoria `outros`.
+- **A IA nunca é erro para quem chama.** Sem configuração, com timeout (10 s), erro ou resposta fora da lista: 200 com `a_classificar` e `sugestao: null`.
+- **Tentativa:** com a IA ligada, toda chamada fica registrada no banco, mesmo sem sugestão. Com a IA desligada, não, para a ocorrência ainda poder receber sugestão depois.
+- **Só local e descrição vão para a IA**, entre `<<<` e `>>>`, tratados como dado. Nada de token, nome ou dado de outro condomínio.
+- **Quem não enxerga a ocorrência recebe 404**, igual a um número que não existe. A RLS esconde a linha, e assim a API não revela se o número existe em outro condomínio. No `PATCH`, quem enxerga mas não é síndico recebe 403.
+
+### Erros
+
+| Status | Quando | `error` |
+| --- | --- | --- |
+| 400 | `PATCH` com slug fora do catálogo ou corpo inválido | `dados_invalidos`, com `campos.categoria` |
+| 401 | Sem token / token inválido | `nao_autenticado` / `sessao_invalida` |
+| 403 | `PATCH` de quem enxerga a ocorrência, mas não é síndico do condomínio | `sem_acesso` |
+| 404 | Número fora do formato `AC-0042`, que não existe ou que a pessoa não enxerga | `nao_encontrada` |
+| 405 | Método errado | `method_not_allowed` |
+| 415 | `PATCH` sem `Content-Type: application/json` | `tipo_nao_suportado` |
+| 503 | Banco indisponível | `falha_consulta`, com `recuperavel: true` |
+
+## POST /ocorrencias/{numero}/sugestao-categoria
+
+Pede à IA a categoria de uma ocorrência e grava a sugestão. O front chama logo depois do registro, sem corpo e sem esperar a resposta. As regras gerais e o objeto da resposta estão em [Classificação de categoria](#classificação-de-categoria-orb-87).
+
+- **Autenticação:** Bearer, a mesma de quem registrou a ocorrência (ou a do síndico do condomínio). Sem ele, 401 `nao_autenticado`.
+- **Entrada:** só o `{numero}` no caminho, no formato que o banco gera: `AC-` e pelo menos 4 dígitos, sem zeros a mais à esquerda (`AC-0042`, nunca `AC-42`, `AC-00042` nem `ac-0042`). A API não lê o corpo.
+- **Ordem das conferências:** token, número, estado da ocorrência no banco e, só se ela ainda estiver `a_classificar` e a IA estiver ligada, o relato, o catálogo, a IA e a gravação. Número fora do formato responde 404 sem consultar o banco.
+- **Sucesso:** 200, sempre com o objeto `{ numero, classificacao }`.
+
+  | Situação | `estado` | `sugestao` | A IA é chamada? |
+  | --- | --- | --- | --- |
+  | A IA sugeriu uma categoria do catálogo | `sugerida` | preenchida | sim |
+  | A IA falhou, demorou, respondeu fora da lista ou ficou em dúvida (`a_classificar`) | `a_classificar` | `null` | sim; o banco registra só a tentativa |
+  | IA sem configuração | `a_classificar` | `null` | não; nada é registrado |
+  | Já `sugerida`, `confirmada` ou `corrigida` | o atual | o atual | não |
+  | O síndico decidiu enquanto a IA respondia | o da decisão | a sugestão guardada | sim; o banco não sobrescreve a decisão |
+
+  Se o banco não conseguir registrar só a tentativa, a resposta continua 200 `a_classificar`, e o erro vai para o log.
+- **Erros:**
+
+  | Status | Código | Quando | Corpo |
+  | --- | --- | --- | --- |
+  | 401 | `nao_autenticado` | sem `Authorization: Bearer`, com outro esquema ou com `Bearer` vazio | `{"error":"nao_autenticado","mensagem":"Entre na sua conta."}` |
+  | 401 | `sessao_invalida` | token inválido ou expirado | `{"error":"sessao_invalida","mensagem":"Sua sessão expirou. Entre de novo."}` |
+  | 404 | `nao_encontrada` | número fora do formato, que não existe ou que a pessoa não enxerga | `{"error":"nao_encontrada","mensagem":"Ocorrência não encontrada."}` |
+  | 405 | `method_not_allowed` | qualquer método que não seja `POST` ou `OPTIONS`. Traz `Allow: POST, OPTIONS` | `{"error":"method_not_allowed"}` |
+  | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, falha ao gravar uma sugestão válida, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
+
+  Esta rota não responde 403: quem não enxerga a ocorrência recebe 404.
+- **Testes:** `test/ocorrencias-classificacao.test.mjs` (contrato, com o Supabase e a IA falsos), `test/ocorrencias-classificacao-servico.test.mjs` (regras do serviço), `test/sugestao-categoria.test.mjs` (prompt e validação da resposta da IA) e `test/integracao-ia.test.mjs` (a chamada ao provedor).
+
+## PATCH /ocorrencias/{numero}/categoria
+
+O síndico confirma ou corrige a categoria de uma ocorrência. O mesmo slug da sugestão confirma; outro slug corrige, e a sugestão original fica guardada. Quem decide entre `confirmada` e `corrigida` é o banco.
+
+- **Autenticação:** Bearer. Sem ele, 401 `nao_autenticado`. Só o síndico do condomínio decide; quem enxerga a ocorrência mas não é síndico recebe 403.
+- **Entrada:** o `{numero}` no caminho (mesmo formato da sugestão) e um corpo JSON de até 16 KB (16384 bytes), com `Content-Type: application/json`:
+
+  | Campo | Tipo e limites | Obrigatório |
+  | --- | --- | --- |
+  | `categoria` | texto de `a-z` e `_`, de 1 a 30 caracteres: o `slug` de uma categoria do catálogo (`GET /areas`) | sim |
+
+  Campos a mais são ignorados. Corpo `null`, lista ou sem `categoria` conta como `categoria` ausente.
+- **Ordem das conferências:** token, tipo e tamanho do corpo, JSON, número, campo `categoria`, leitura da ocorrência com o token da pessoa e, por último, a gravação pelo banco. Com corpo inválido, o banco não é chamado.
+- **Leitura antes da gravação:** a função do banco ignora a RLS e responderia 403 também para uma ocorrência de outro condomínio, revelando que o número existe. Por isso a API lê a ocorrência antes, com o token da pessoa: quem não a enxerga recebe 404, igual a um número que não existe.
+- **Sucesso:** 200, com o objeto `{ numero, classificacao }`. `estado` é `confirmada` ou `corrigida`, `categoria` traz o `slug` e o `nome` da decisão e `sugestao` mantém a sugestão original (ou `null`, se a IA não sugeriu nada).
+- **Erros:**
+
+  | Status | Código | Quando | Corpo |
+  | --- | --- | --- | --- |
+  | 401 | `nao_autenticado` | sem `Authorization: Bearer`, com outro esquema ou com `Bearer` vazio | `{"error":"nao_autenticado","mensagem":"Entre na sua conta."}` |
+  | 401 | `sessao_invalida` | token inválido ou expirado | `{"error":"sessao_invalida","mensagem":"Sua sessão expirou. Entre de novo."}` |
+  | 415 | `tipo_nao_suportado` | `Content-Type` que não é JSON, ou ausente | `{"error":"tipo_nao_suportado","mensagem":"Envie os dados em JSON."}` |
+  | 413 | `corpo_grande_demais` | corpo acima de 16 KB | `{"error":"corpo_grande_demais"}` |
+  | 400 | `json_invalido` | corpo que não é JSON, ou vazio | `{"error":"json_invalido","mensagem":"O corpo do pedido não é um JSON válido."}` |
+  | 400 | `dados_invalidos` | `categoria` ausente, que não é texto ou fora de `a-z` e `_` com 1 a 30 caracteres | `{"error":"dados_invalidos","campos":{"categoria":"Escolha uma categoria do catálogo."}}` |
+  | 400 | `dados_invalidos` | o banco não achou o slug no catálogo | `{"error":"dados_invalidos","campos":{"categoria":"Escolha uma categoria do catálogo."}}` |
+  | 403 | `sem_acesso` | a pessoa enxerga a ocorrência, mas não é síndico do condomínio | `{"error":"sem_acesso","mensagem":"Sua conta não tem acesso a este condomínio."}` |
+  | 404 | `nao_encontrada` | número fora do formato, que não existe ou que a pessoa não enxerga | `{"error":"nao_encontrada","mensagem":"Ocorrência não encontrada."}` |
+  | 405 | `method_not_allowed` | qualquer método que não seja `PATCH` ou `OPTIONS`. Traz `Allow: PATCH, OPTIONS` | `{"error":"method_not_allowed"}` |
+  | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro desconhecido do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
+
+  Aqui o 503 é sempre `falha_consulta`, também na gravação, como no contrato do ORB-87.
+- **Testes:** `test/ocorrencias-classificacao.test.mjs` (contrato) e `test/ocorrencias-classificacao-servico.test.mjs` (regras do serviço). As regras do banco (papel e decisão) estão em `supabase/tests/13_decisao_sindico.test.sql`.

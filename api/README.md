@@ -140,42 +140,7 @@ A primeira é a de IA (`src/integracoes/ia.mjs`, ORB-87). A convenção é:
 
 O contrato completo está no ORB-87 ("Contrato — sugestão de categoria"), e as regras do banco no [README do banco](../supabase/README.md). Toda ocorrência nasce em `a_classificar`. A IA sugere, e o síndico confirma ou corrige.
 
-| Rota | Quem chama | O que faz |
-| --- | --- | --- |
-| `POST /ocorrencias/{numero}/sugestao-categoria` | O front, logo depois do registro, com o token de quem registrou. Sem corpo. | Lê local e descrição do banco, pede a sugestão à IA, valida e grava. Se já houver sugestão ou decisão, devolve o estado atual sem chamar a IA. |
-| `PATCH /ocorrencias/{numero}/categoria` | O síndico do condomínio. Corpo `{ "categoria": "<slug>" }`. | O mesmo slug da sugestão confirma; outro slug corrige. A sugestão original fica guardada. |
-| `GET /ocorrencias?condominio_id=` | Já existia. | Cada item ganha o objeto `classificacao`. |
-
-As três respondem com o mesmo objeto:
-
-```json
-{
-  "numero": "AC-0042",
-  "classificacao": {
-    "estado": "sugerida",
-    "sugestao": { "slug": "hidraulica", "nome": "Vazamentos e hidráulica", "motivo": "Ralo transbordando na rampa." },
-    "categoria": null
-  }
-}
-```
-
-- `estado`: `a_classificar`, `sugerida`, `confirmada` ou `corrigida`. `a_classificar` é diferente da categoria `outros`.
-- **A IA nunca é erro para quem chama.** Sem configuração, com timeout (10 s), erro ou resposta fora da lista: 200 com `a_classificar` e `sugestao: null`.
-- **Tentativa:** com a IA ligada, toda chamada fica registrada no banco, mesmo sem sugestão. Com a IA desligada, não, para a ocorrência ainda poder receber sugestão depois.
-- **Só local e descrição vão para a IA**, entre `<<<` e `>>>`, tratados como dado. Nada de token, nome ou dado de outro condomínio.
-- **Quem não enxerga a ocorrência recebe 404**, igual a um número que não existe. A RLS esconde a linha, e assim a API não revela se o número existe em outro condomínio. No `PATCH`, quem enxerga mas não é síndico recebe 403.
-
-### Erros
-
-| Status | Quando | `error` |
-| --- | --- | --- |
-| 400 | `PATCH` com slug fora do catálogo ou corpo inválido | `dados_invalidos`, com `campos.categoria` |
-| 401 | Sem token / token inválido | `nao_autenticado` / `sessao_invalida` |
-| 403 | `PATCH` de quem enxerga a ocorrência, mas não é síndico do condomínio | `sem_acesso` |
-| 404 | Número fora do formato `AC-0042`, que não existe ou que a pessoa não enxerga | `nao_encontrada` |
-| 405 | Método errado | `method_not_allowed` |
-| 415 | `PATCH` sem `Content-Type: application/json` | `tipo_nao_suportado` |
-| 503 | Banco indisponível | `falha_consulta`, com `recuperavel: true` |
+O contrato (as rotas, a resposta, as regras e os erros) está em [CONTRATOS.md](CONTRATOS.md#classificação-de-categoria-orb-87).
 
 ### Telemetria
 
