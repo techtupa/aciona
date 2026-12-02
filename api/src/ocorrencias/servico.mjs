@@ -13,6 +13,9 @@ const SEM_CONDOMINIO = 'Informe o condomínio.';
 const TOPICO_INVALIDO = 'Tópico inválido.';
 const CATEGORIA_INVALIDA = 'Escolha uma categoria do catálogo.';
 
+// ORB-98: até 5 sugestões pendentes por abertura da fila. O banco também recusa mais que isso.
+const LIMITE_LOTE = 5;
+
 // ORB-87: "AC-0042" vira 42. Só vale o formato que o banco gera (formatar_numero):
 // pelo menos 4 dígitos, sem zeros sobrando à esquerda. Fora disso, null.
 export function lerNumero(texto) {
@@ -56,7 +59,8 @@ function interpretarErroDaClassificacao({ status, corpo }) {
 const comoConsulta = (falha) => (falha === 'falha_gravacao' ? 'falha_consulta' : falha);
 
 // Telemetria da sugestão: uma linha por chamada, nunca com o texto do relato.
-function registrarTelemetria({ numero, modelo, chamada, motivoInvalido, resultado }) {
+// "origem" só aparece nas chamadas do lote da fila (ORB-98); as da rota seguem como no ORB-87.
+function registrarTelemetria({ numero, modelo, chamada, motivoInvalido, resultado, origem }) {
   console.log(JSON.stringify({
     evento: 'sugestao_categoria',
     numero,
@@ -67,6 +71,7 @@ function registrarTelemetria({ numero, modelo, chamada, motivoInvalido, resultad
     tokens_saida: chamada.usage?.completion_tokens ?? null,
     duracao_ms: chamada.duracaoMs,
     resultado,
+    ...(origem ? { origem } : {}),
   }));
 }
 
@@ -131,7 +136,11 @@ function interpretarErroDoBanco({ status, corpo }) {
 }
 
 export function criarServicoOcorrencias(repositorio, ia) {
-  return {
+  // ORB-98: condomínios com lote de sugestões em andamento neste processo (no máximo um por condomínio).
+  // A reserva no banco é o que impede chamada duplicada; este controle só evita trabalho repetido.
+  const lotesEmAndamento = new Set();
+
+  const servico = {
     // Síndico recebe a fila inteira; morador recebe só os chamados dele (regra do ORB-18, na RLS).
     async listarFila(token, condominioId, paginacao) {
       // 1. A pessoa tem vínculo com esse condomínio, e o papel dela consulta a fila?
@@ -165,7 +174,8 @@ export function criarServicoOcorrencias(repositorio, ia) {
     },
 
     // ORB-87: sugestão de categoria pela IA. Falha da IA não é erro: a ocorrência fica em a_classificar.
-    async sugerirCategoria(token, numero) {
+    // ORB-98: o lote da fila usa este mesmo caminho, com origem 'lote_fila' só na telemetria.
+    async sugerirCategoria(token, numero, { origem } = {}) {
       const id = lerNumero(numero);
       if (!id) return { falha: 'nao_encontrada' };
 
@@ -223,6 +233,7 @@ export function criarServicoOcorrencias(repositorio, ia) {
       registrarTelemetria({
         numero: linha.numero, modelo: ia.modelo, chamada, motivoInvalido,
         resultado: resultado.resposta?.classificacao.estado ?? resultado.falha,
+        origem,
       });
       return resultado;
     },
@@ -251,5 +262,46 @@ export function criarServicoOcorrencias(repositorio, ia) {
       if (!linha) return { falha: 'falha_consulta' };
       return { resposta: { numero: linha.numero, classificacao: montarClassificacao(linha) } };
     },
+
+    // ORB-98: recupera a sugestão das ocorrências que nunca tiveram tentativa (o morador saiu da página
+    // antes de o front pedir). A rota da fila chama depois de responder, sem esperar: nada daqui muda a fila.
+    // Nunca rejeita: qualquer problema vai só para o log, e as ocorrências seguem para o síndico classificar.
+    async recuperarSugestoes(token, condominioId) {
+      // 1. IA desligada: não reserva nada, para as ocorrências poderem receber sugestão quando ela for ligada.
+      if (!ia?.ativa) return { ignorado: 'ia_desligada' };
+      // 2. Um lote por condomínio por vez neste processo.
+      if (lotesEmAndamento.has(condominioId)) return { ignorado: 'lote_em_andamento' };
+      lotesEmAndamento.add(condominioId);
+      try {
+        // 3. Reserva no banco antes de chamar a IA: outra aba ou outra abertura não pega as mesmas.
+        const reserva = await repositorio.reservarSugestoes(token, condominioId, LIMITE_LOTE);
+        if (!Array.isArray(reserva.dados)) {
+          console.error('Lote de sugestões: a reserva falhou.', condominioId, reserva.falha ?? reserva.erro?.corpo?.code);
+          return { reservadas: 0, processadas: 0 };
+        }
+        const numeros = reserva.dados.map((linha) => linha.numero);
+
+        // 4. Uma de cada vez, pelo mesmo caminho da rota da sugestão.
+        let processadas = 0;
+        for (const numero of numeros) {
+          const resultado = await servico.sugerirCategoria(token, numero, { origem: 'lote_fila' });
+          if (resultado.falha === 'sessao_invalida') {
+            // As seguintes falhariam igual. As reservadas ficam em a_classificar para o síndico.
+            console.error(`Lote de sugestões: a sessão expirou; ${numeros.length - processadas} reservada(s) ficam sem sugestão.`, condominioId);
+            return { reservadas: numeros.length, processadas, interrompido: 'sessao_invalida' };
+          }
+          processadas += 1;
+          if (resultado.falha) console.error('Lote de sugestões: falha em', numero, resultado.falha);
+        }
+        return { reservadas: numeros.length, processadas };
+      } catch (erro) {
+        console.error('Lote de sugestões: erro inesperado.', condominioId, erro?.message);
+        return { reservadas: 0, processadas: 0 };
+      } finally {
+        lotesEmAndamento.delete(condominioId);
+      }
+    },
   };
+
+  return servico;
 }

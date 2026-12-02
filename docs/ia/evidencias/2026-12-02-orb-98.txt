@@ -1,0 +1,47 @@
+Roteiro ORB-89 — 2026-12-02T14:33:28.746Z
+Supabase: http://127.0.0.1:54321 | condomínio do Vista: 1 | modelo: gpt-6-luna | reasoning_effort: none
+
+       morador.vista@teste.local, sindico.vista@teste.local, sindico.aurora@teste.local
+ok     0. login das contas do seed (morador e síndico do Vista, síndico só do Aurora)
+       registro: 201 AC-0388 | descrição: "O ralo transbordou na rampa da garagem."
+       sugestão: 200 estado=sugerida | sugestao=hidraulica ("O relato informa que o ralo transbordou na rampa da garagem.") | categoria=null
+       reenvio com o mesmo id_solicitacao: 200 {"numero":"AC-0388","ja_existia":true}
+ok     1. ralo transbordando: sugestão chega como sugerida, com slug do catálogo e motivo
+       registro: 201 AC-0389 | descrição: "Apareceu uma mancha de água no teto."
+       sugestão: 200 estado=a_classificar | sugestao=null | categoria=null
+ok     2. relato ambíguo (mancha no teto): fica a_classificar, com sugestao null
+       sugestão de novo em AC-0388: 200 estado=sugerida | sugestao=hidraulica ("O relato informa que o ralo transbordou na rampa da garagem.") | categoria=null
+       chamadas à IA: 2 antes, 2 depois
+ok     3. sugestão repetida: devolve o mesmo estado, sem nova chamada à IA
+       registro: 201 AC-0390 | descrição: "A lâmpada do hall está queimada e o corredor fica escuro à noite."
+       sugestão: 200 estado=sugerida | sugestao=eletrica ("A lâmpada do hall está queimada e o corredor fica escuro à noite.") | categoria=null
+       PATCH do síndico com "outros": 200 estado=corrigida | sugestao=eletrica ("A lâmpada do hall está queimada e o corredor fica escuro à noite.") | categoria=outros
+       fila recarregada: estado=corrigida | sugestao=eletrica ("A lâmpada do hall está queimada e o corredor fica escuro à noite.") | categoria=outros
+ok     4. síndico corrige a sugestão: corrigida, e a decisão continua na fila
+       PATCH do síndico com "hidraulica": 200 estado=confirmada | sugestao=hidraulica ("O relato informa que o ralo transbordou na rampa da garagem.") | categoria=hidraulica
+       sugestão depois da decisão: 200 estado=confirmada | sugestao=hidraulica ("O relato informa que o ralo transbordou na rampa da garagem.") | categoria=hidraulica
+       fila recarregada: estado=confirmada | sugestao=hidraulica ("O relato informa que o ralo transbordou na rampa da garagem.") | categoria=hidraulica
+ok     5. síndico confirma a sugestão: confirmada, e uma sugestão atrasada não sobrescreve
+       PATCH do morador do Vista: 403 {"error":"sem_acesso","mensagem":"Sua conta não tem acesso a este condomínio."}
+       POST sugestão do síndico do Aurora em AC-0389: 404 {"error":"nao_encontrada","mensagem":"Ocorrência não encontrada."}
+       PATCH do síndico do Aurora em AC-0389: 404 {"error":"nao_encontrada","mensagem":"Ocorrência não encontrada."}
+       PATCH do síndico do Vista com slug inválido: 400 {"error":"dados_invalidos","campos":{"categoria":"Escolha uma categoria do catálogo."}}
+       AC-0389 na fila depois das tentativas: estado=a_classificar | sugestao=null | categoria=null
+ok     6. autorização: morador 403, Aurora 404, slug inválido 400
+       registro (API sem IA): 201 AC-0391 | descrição: "O elevador social está parado no 5º andar."
+       sugestão (API sem IA): 200 estado=a_classificar | sugestao=null | categoria=null
+       log da API sem IA: "IA desligada: configure OPENAI_BASE_URL, OPENAI_API_KEY e OPENAI_MODEL para sugerir categorias."
+ok     7. IA desligada: o registro funciona e a sugestão responde 200 a_classificar
+
+Telemetria da API com IA (uma linha por chamada; sem o texto do relato):
+  {"evento":"sugestao_categoria","numero":"AC-0388","modelo":"gpt-6-luna","status":"ok","motivo_invalido":null,"tokens_entrada":447,"tokens_saida":37,"duracao_ms":2234,"resultado":"sugerida"}
+  {"evento":"sugestao_categoria","numero":"AC-0389","modelo":"gpt-6-luna","status":"ok","motivo_invalido":null,"tokens_entrada":445,"tokens_saida":47,"duracao_ms":1481,"resultado":"a_classificar"}
+  {"evento":"sugestao_categoria","numero":"AC-0390","modelo":"gpt-6-luna","status":"ok","motivo_invalido":null,"tokens_entrada":453,"tokens_saida":38,"duracao_ms":1469,"resultado":"sugerida"}
+  {"evento":"sugestao_categoria","numero":"AC-0031","modelo":"gpt-6-luna","status":"ok","motivo_invalido":null,"tokens_entrada":443,"tokens_saida":32,"duracao_ms":1456,"resultado":"sugerida","origem":"lote_fila"}
+  {"evento":"sugestao_categoria","numero":"AC-0166","modelo":"gpt-6-luna","status":"ok","motivo_invalido":null,"tokens_entrada":441,"tokens_saida":43,"duracao_ms":1867,"resultado":"sugerida","origem":"lote_fila"}
+  {"evento":"sugestao_categoria","numero":"AC-0202","modelo":"gpt-6-luna","status":"ok","motivo_invalido":null,"tokens_entrada":447,"tokens_saida":39,"duracao_ms":1156,"resultado":"sugerida","origem":"lote_fila"}
+  {"evento":"sugestao_categoria","numero":"AC-0281","modelo":"gpt-6-luna","status":"ok","motivo_invalido":null,"tokens_entrada":447,"tokens_saida":33,"duracao_ms":943,"resultado":"sugerida","origem":"lote_fila"}
+Chamadas à IA pela rota da sugestão: 3
+Chamadas à IA pelo lote da fila (ORB-98, ocorrências antigas do Vista): 4
+
+Roteiro ORB-89 OK.
