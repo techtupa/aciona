@@ -140,42 +140,7 @@ A primeira é a de IA (`src/integracoes/ia.mjs`, ORB-87). A convenção é:
 
 O contrato completo está no ORB-87 ("Contrato — sugestão de categoria"), e as regras do banco no [README do banco](../supabase/README.md). Toda ocorrência nasce em `a_classificar`. A IA sugere, e o síndico confirma ou corrige.
 
-| Rota | Quem chama | O que faz |
-| --- | --- | --- |
-| `POST /ocorrencias/{numero}/sugestao-categoria` | O front, logo depois do registro, com o token de quem registrou. Sem corpo. | Lê local e descrição do banco, pede a sugestão à IA, valida e grava. Se já houver sugestão ou decisão, devolve o estado atual sem chamar a IA. |
-| `PATCH /ocorrencias/{numero}/categoria` | O síndico do condomínio. Corpo `{ "categoria": "<slug>" }`. | O mesmo slug da sugestão confirma; outro slug corrige. A sugestão original fica guardada. |
-| `GET /ocorrencias?condominio_id=` | Já existia. | Cada item ganha o objeto `classificacao`. |
-
-As três respondem com o mesmo objeto:
-
-```json
-{
-  "numero": "AC-0042",
-  "classificacao": {
-    "estado": "sugerida",
-    "sugestao": { "slug": "hidraulica", "nome": "Vazamentos e hidráulica", "motivo": "Ralo transbordando na rampa." },
-    "categoria": null
-  }
-}
-```
-
-- `estado`: `a_classificar`, `sugerida`, `confirmada` ou `corrigida`. `a_classificar` é diferente da categoria `outros`.
-- **A IA nunca é erro para quem chama.** Sem configuração, com timeout (10 s), erro ou resposta fora da lista: 200 com `a_classificar` e `sugestao: null`.
-- **Tentativa:** com a IA ligada, toda chamada fica registrada no banco, mesmo sem sugestão. Com a IA desligada, não, para a ocorrência ainda poder receber sugestão depois.
-- **Só local e descrição vão para a IA**, entre `<<<` e `>>>`, tratados como dado. Nada de token, nome ou dado de outro condomínio.
-- **Quem não enxerga a ocorrência recebe 404**, igual a um número que não existe. A RLS esconde a linha, e assim a API não revela se o número existe em outro condomínio. No `PATCH`, quem enxerga mas não é síndico recebe 403.
-
-### Erros
-
-| Status | Quando | `error` |
-| --- | --- | --- |
-| 400 | `PATCH` com slug fora do catálogo ou corpo inválido | `dados_invalidos`, com `campos.categoria` |
-| 401 | Sem token / token inválido | `nao_autenticado` / `sessao_invalida` |
-| 403 | `PATCH` de quem enxerga a ocorrência, mas não é síndico do condomínio | `sem_acesso` |
-| 404 | Número fora do formato `AC-0042`, que não existe ou que a pessoa não enxerga | `nao_encontrada` |
-| 405 | Método errado | `method_not_allowed` |
-| 415 | `PATCH` sem `Content-Type: application/json` | `tipo_nao_suportado` |
-| 503 | Banco indisponível | `falha_consulta`, com `recuperavel: true` |
+O contrato (as rotas, a resposta, as regras e os erros) está em [CONTRATOS.md](CONTRATOS.md#classificação-de-categoria-orb-87).
 
 ### Telemetria
 
@@ -241,45 +206,7 @@ Quando o morador sai da página antes de o front pedir a sugestão, a ocorrênci
 
 `GET /areas` devolve as áreas de atendimento ativas, cada uma com as suas categorias. É a consulta prevista para os consumidores do ORB-19 e do ORB-57. As decisões de modelagem estão no [README do banco](../supabase/README.md#catálogo-de-áreas-de-atendimento-orb-55).
 
-### Contrato
-
-- Método: `GET`, sem parâmetros. O `OPTIONS` do navegador (pré-voo) responde 204.
-- Autenticação: `Authorization: Bearer <access_token>`, com o token da sessão do Supabase Auth. A API consulta o banco com esse token e a RLS decide. A chave `service_role` não é usada.
-- Só áreas ativas, sem paginação, mesma resposta para morador e síndico. O catálogo é pequeno e fixo, por isso vem inteiro numa resposta só.
-- As áreas vêm em ordem de nome. As categorias de cada área seguem a coluna `ordem` do banco, que não aparece na resposta.
-- `total` é o número de áreas devolvidas. Área sem categoria vem com `"categorias": []`. Área inativa fica de fora, junto com as categorias dela.
-- Não existe rota de escrita: manutenção só por migração/acesso administrativo ao banco.
-
-Resposta 200, com o catálogo cadastrado pelas migrações (não há dado pessoal):
-
-```json
-{
-  "total": 11,
-  "areas": [
-    { "id": 9, "slug": "convivencia-e-administracao", "nome": "Convivência e administração", "categorias": [{ "nome": "Barulho e convivência", "slug": "barulho" }, { "nome": "Garagem e vagas", "slug": "garagem" }] },
-    { "id": 1, "slug": "eletrica", "nome": "Elétrica", "categorias": [{ "nome": "Elétrica e iluminação", "slug": "eletrica" }] },
-    { "id": 4, "slug": "elevadores", "nome": "Elevadores", "categorias": [{ "nome": "Elevadores", "slug": "elevador" }] },
-    { "id": 11, "slug": "gas-e-instalacoes", "nome": "Gás e instalações", "categorias": [{ "nome": "Gás", "slug": "gas" }] },
-    { "id": 10, "slug": "geral-e-triagem", "nome": "Geral e triagem", "categorias": [{ "nome": "Outros", "slug": "outros" }] },
-    { "id": 2, "slug": "hidraulica", "nome": "Hidráulica", "categorias": [{ "nome": "Vazamentos e hidráulica", "slug": "hidraulica" }] },
-    { "id": 7, "slug": "jardinagem-e-areas-externas", "nome": "Jardinagem e áreas externas", "categorias": [{ "nome": "Jardinagem", "slug": "jardim" }] },
-    { "id": 6, "slug": "limpeza-e-conservacao", "nome": "Limpeza e conservação", "categorias": [{ "nome": "Limpeza e lixo", "slug": "limpeza" }] },
-    { "id": 3, "slug": "manutencao-predial", "nome": "Manutenção predial", "categorias": [{ "nome": "Estrutura (trincas e infiltração)", "slug": "estrutura" }, { "nome": "Áreas de lazer", "slug": "lazer" }] },
-    { "id": 8, "slug": "residuos-e-saneamento", "nome": "Resíduos e saneamento", "categorias": [] },
-    { "id": 5, "slug": "seguranca-e-acesso", "nome": "Segurança e acesso", "categorias": [{ "nome": "Portaria e acesso", "slug": "portaria" }, { "nome": "Segurança e câmeras", "slug": "seguranca" }] }
-  ]
-}
-```
-
-### Erros
-
-| Status | Quando | Corpo |
-| --- | --- | --- |
-| 401 | Pedido sem `Authorization: Bearer` | `{"error":"nao_autenticado","mensagem":"Entre na sua conta."}` |
-| 401 | Token inválido ou expirado | `{"error":"sessao_invalida","mensagem":"Sua sessão expirou. Entre de novo."}` |
-| 405 | Método diferente de `GET` e `OPTIONS`; a resposta traz `Allow: GET, OPTIONS` | `{"error":"method_not_allowed"}` |
-| 500 | Erro inesperado na API | `{"error":"erro_interno","recuperavel":true}` |
-| 503 | O Supabase não respondeu ou devolveu um erro que não é de sessão, ou a API está sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
+O contrato (autenticação, resposta, exemplo e erros) está em [CONTRATOS.md](CONTRATOS.md#get-areas).
 
 ### Testes
 
