@@ -39,6 +39,12 @@ export const repositorioOcorrencias = {
     p_numero: numero, p_slug: slug, p_motivo: motivo, p_modelo: modelo,
   }, token),
 
+  // ORB-98: reserva, numa operação só, o lote de ocorrências que nunca tiveram tentativa de sugestão.
+  // O banco confere se quem chama é síndico do condomínio e devolve os números reservados, das mais antigas.
+  reservarSugestoes: (token, condominioId, limite) => gravarPorRpc('reservar_sugestoes_pendentes', {
+    p_condominio_id: condominioId, p_limite: limite,
+  }, token),
+
   // ORB-87: decisão do síndico. O banco confere o papel e decide entre confirmada e corrigida.
   classificar: (token, numero, slug) => gravarPorRpc('classificar_ocorrencia', {
     p_numero: numero, p_slug: slug,

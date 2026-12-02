@@ -73,7 +73,7 @@ Definida em `migrations/20261201012026_sugestao_categoria.sql`. O contrato das r
   - `classificar_ocorrencia(numero, slug)`: só o síndico do condomínio. O mesmo slug da sugestão confirma; outro slug, ou nenhuma sugestão, corrige. O síndico pode rever a própria decisão; a sugestão original não muda.
   - Erros: `P0002` = número não encontrado (404), `42501` = sem acesso (403), `23503` = categoria fora do catálogo (400), `22023` = sugestão sem motivo (400).
 - **Sugestão nunca sobrescreve a decisão humana**, em três camadas: (1) a função trava a linha (`FOR UPDATE`) e só grava com `classificacao = 'a_classificar'`, de modo que uma decisão chegando ao mesmo tempo faz a sugestão esperar e depois desistir; (2) o trigger `proteger_classificacao` recusa, em qualquer `UPDATE`, trocar uma sugestão já gravada ou voltar uma decisão para `a_classificar`/`sugerida`; (3) o `CHECK` de coerência. O pgTAP roda numa transação só e não simula duas sessões; a concorrência real foi conferida à mão com duas sessões `psql` (a sugestão esperou a decisão e devolveu `corrigida` sem gravar nada).
-- **Rede de segurança (futura).** Não implementada. `sugestao_tentada_em` nulo marca as pendentes que nunca foram tentadas, e o índice parcial `idx_ocorrencias_a_classificar` acelera essa busca.
+- **Rede de segurança na abertura da fila.** Implementada no ORB-98 (seção abaixo). `sugestao_tentada_em` nulo marca as pendentes que nunca foram tentadas, e o índice parcial `idx_ocorrencias_a_classificar` acelera essa busca.
 - **Configuração de categorias por condomínio.** Ainda não existe. Quando existir, a validação do slug nas duas funções é o lugar de aplicá-la.
 
 ### Risco aceito: sugestão gravada sem passar pela IA
@@ -99,3 +99,38 @@ Se o time decidir fechar esse caminho, o papel próprio no Postgres é a opção
 | `12_sugestao_categoria` | Categoria válida (estado, nome e motivo) e inválida; sugestão sem motivo; ausência de sugestão (tentativas registradas); repetição não sobrescreve; número inexistente ou malformado; outro morador do Vista, síndico e morador do Aurora e `anon` bloqueados; síndico do condomínio pode sugerir; fila mostra a sugestão; nenhuma ocorrência duplicada |
 | `13_decisao_sindico` | Morador tentando confirmar; síndico do Aurora no Vista; confirmar (mesmo slug) e corrigir (outro slug) guardando a sugestão; classificação à mão sem sugestão; slug inválido ou vazio; sugestão atrasada depois da decisão (com e sem slug) não muda nada; síndico revê a decisão; fila mostra a decisão; quem decidiu e quando |
 | `14_classificacao_bloqueios` | Bloqueio de escrita direta (morador e síndico) no estado, na categoria e na sugestão; síndico continua mudando o `status`; função auxiliar não executável; trigger protege a decisão e a sugestão mesmo num `UPDATE` do dono da tabela |
+
+## Recuperação das sugestões pendentes ao abrir a fila (ORB-98)
+
+Definida em `migrations/20261202135455_reserva_sugestoes_pendentes.sql`. Recupera a primeira sugestão das ocorrências que nunca tiveram tentativa, quando o morador saiu da página antes de o front pedir a sugestão. É o primeiro processamento em segundo plano do Aciona e não usa fila de trabalho, worker nem cron: quando um síndico abre a primeira página da fila, a API reserva aqui um lote pequeno e chama a IA depois de responder. A parte da API está no [README da API](../api/README.md#recuperação-das-sugestões-pendentes-orb-98).
+
+### Decisões de modelagem
+
+- **`reservar_sugestoes_pendentes(condominio_id, limite = 5)`**, `SECURITY DEFINER` com `SET search_path = ''`, como as do ORB-87. Só o síndico do condomínio executa (conferido por dentro; `42501` para os outros). `anon` e `PUBLIC` não executam. Devolve os números reservados, das mais antigas para as mais novas.
+- **Elegível:** do condomínio pedido, em `a_classificar`, com `sugestao_tentada_em` nulo e criada há mais de 2 minutos. A janela evita a corrida com a chamada que o front faz logo depois do registro, porque a rota do ORB-87 só registra a tentativa depois da resposta da IA. A rota do ORB-87 não mudou.
+- **Reserva antes de chamar a IA, numa operação só.** A função escolhe as linhas com `FOR UPDATE SKIP LOCKED` e preenche `sugestao_tentada_em` no mesmo comando. Duas abas, ou duas aberturas, não pegam a mesma ocorrência: uma reserva ao mesmo tempo pula as linhas que a outra está reservando, e a seguinte já as encontra com data.
+- **A reserva marca a data, não soma tentativa.** O contador `sugestao_tentativas` continua sendo somado só pela `registrar_sugestao_categoria`, depois da resposta da IA, e fica em 1. A função do ORB-87 não mudou.
+
+  | Situação | `sugestao_tentativas` | `sugestao_tentada_em` |
+  | --- | --- | --- |
+  | Nunca tentada (elegível) | 0 | nulo |
+  | Reservada, e a IA respondeu ou falhou | 1 | hora da gravação |
+  | Reservada, mas a API caiu no meio | 0 | hora da reserva |
+  | Reservada, e o síndico decidiu antes da gravação | 0 | hora da reserva; a decisão fica (a função do ORB-87 só grava em `a_classificar`) |
+
+  Data preenchida com contador 0 quer dizer "reservada, mas sem gravação". Essa ocorrência não volta ao lote e fica para o síndico classificar.
+- **Limite de 1 a 5, conferido também no banco** (`22023` fora disso). Sem o teto, um síndico chamando a função direto poderia marcar todas as pendentes de uma vez, e elas perderiam a sugestão.
+
+### Fica de fora
+
+- **Nova tentativa** para ocorrências que já tiveram tentativa, por exemplo quando a IA falhou na chamada do morador. A tentativa já fica registrada, então essa ocorrência não entra no lote. Seria outro card.
+- **Configuração de IA por condomínio (ORB-63):** vale a global. Com a IA desligada, a API não reserva nada.
+- **Risco aceito:** o síndico pode chamar a função direto, com a chave publishable, sem a API chamar a IA depois. Cada chamada marca até 5 ocorrências do próprio condomínio como reservadas, e elas ficam para ele classificar. Não afeta outro condomínio nem a decisão humana.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `15_reserva_sugestoes` | `anon`, morador e síndico de outro condomínio não reservam; limite 0 e 6 recusados; o lote traz até 5 elegíveis, das mais antigas; a segunda reserva não repete nenhuma; criada há menos de 2 minutos, já tentada, sugerida e decidida ficam fora; cada condomínio reserva só as próprias; a reserva marca a data sem somar tentativa; depois da gravação a contagem é 1, com ou sem sugestão; decisão do síndico entre a reserva e a gravação é preservada |
+
+O pgTAP roda numa sessão só. A concorrência real foi conferida à mão com duas sessões `psql` ao mesmo tempo: a primeira reservou 2 e esperou 3 s antes do `COMMIT`; a segunda não esperou e reservou outras 2, sem repetir nenhuma.
