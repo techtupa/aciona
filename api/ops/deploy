@@ -15,14 +15,21 @@ compose=$project/docker-compose.yml
 env_file=$project/.env
 template=/etc/aciona-api/compose.yaml
 repository=https://github.com/techtupa/aciona.git
-release_ref=refs/heads/deploy/aciona-api
 
 exec 9>"$state/deploy.lock"
 flock -w 60 9
 
+# A revisão só vale se for a ponta de uma branch release/* no GitHub; quem chama não escolhe a branch.
+remote_refs=$(git ls-remote --heads "$repository" 'refs/heads/release/*')
+release_ref=$(awk -v sha="$revision" '$1 == sha && $2 ~ /^refs\/heads\/release\/[A-Za-z0-9._\/-]+$/ { print $2; exit }' <<<"$remote_refs")
+if [[ -z $release_ref ]]; then
+  printf 'A revisão solicitada não é a ponta de nenhuma branch release/*.\n' >&2
+  exit 65
+fi
+
 git --git-dir="$state/git" fetch --quiet --no-tags --depth=1 "$repository" "$release_ref"
 if [[ $(git --git-dir="$state/git" rev-parse FETCH_HEAD) != "$revision" ]]; then
-  printf 'A revisão solicitada deixou de ser a ponta da branch de publicação.\n' >&2
+  printf 'A revisão solicitada deixou de ser a ponta da branch %s.\n' "$release_ref" >&2
   exit 65
 fi
 
