@@ -68,6 +68,22 @@ describe('serviço de ocorrências: fila', () => {
     assert.deepEqual(repositorio.chamadas, [['buscarVinculo', 'token', 1]]);
   });
 
+  test('prestador não consulta a fila', async () => {
+    const repositorio = repositorioFalso({ buscarVinculo: { dados: [{ papel: 'prestador' }] } });
+    const resultado = await criarServicoOcorrencias(repositorio).listarFila('token', 1, { pagina: 1, porPagina: 20 });
+    assert.deepEqual(resultado, { falha: 'sem_acesso' });
+    assert.deepEqual(repositorio.chamadas, [['buscarVinculo', 'token', 1]]);
+  });
+
+  test('morador consulta a fila e recebe o papel dele', async () => {
+    const repositorio = repositorioFalso({
+      buscarVinculo: { dados: [{ papel: 'morador' }] },
+      listarFila: { dados: [], total: 0 },
+    });
+    const resultado = await criarServicoOcorrencias(repositorio).listarFila('token', 1, { pagina: 1, porPagina: 20 });
+    assert.deepEqual(resultado, { papel: 'morador', total: 0, ocorrencias: [] });
+  });
+
   test('com vínculo, devolve o papel, o total e as ocorrências', async () => {
     const paginacao = { pagina: 1, porPagina: 20 };
     const repositorio = repositorioFalso({

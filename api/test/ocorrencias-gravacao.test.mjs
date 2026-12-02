@@ -169,6 +169,13 @@ describe('POST /ocorrencias', () => {
     });
   }
 
+  test('prestador: o banco recusa o registro (42501) e a resposta é 403', async () => {
+    cenario.supabase.responder({ status: 403, corpo: { code: '42501' } });
+    await conferirJson(await enviar(ENVIO), 403, SEM_ACESSO);
+    assert.equal(cenario.supabase.pedidos.length, 1);
+    conferirPedido(cenario.supabase.pedidos[0], 'rpc/registrar_ocorrencia', { metodo: 'POST' });
+  });
+
   for (const [nome, retorno, status, corpo] of [
     ['status 401', { status: 401, corpo: {} }, 401, SESSAO_INVALIDA],
     ['PGRST301', { status: 400, corpo: { code: 'PGRST301' } }, 401, SESSAO_INVALIDA],

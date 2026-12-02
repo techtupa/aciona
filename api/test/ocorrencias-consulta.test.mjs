@@ -93,6 +93,13 @@ describe('GET /ocorrencias', () => {
     });
   }
 
+  test('prestador responde 403 e não consulta a fila', async () => {
+    cenario.supabase.responder({ corpo: [{ papel: 'prestador' }] });
+    await conferirJson(await pedirFila(), 403, SEM_ACESSO);
+    assert.equal(cenario.supabase.pedidos.length, 1);
+    conferirPedido(cenario.supabase.pedidos[0], VINCULO);
+  });
+
   test('sem vínculo com o condomínio responde 403 e não consulta a fila', async () => {
     cenario.supabase.responder({ corpo: [] });
     await conferirJson(await pedirFila(), 403, SEM_ACESSO);
