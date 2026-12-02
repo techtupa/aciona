@@ -181,6 +181,26 @@ As três respondem com o mesmo objeto:
 
 Uma linha JSON no log por sugestão: `evento`, `numero`, `modelo`, `status` (`ok`, `timeout`, `erro_http`, `resposta_invalida`), `motivo_invalido`, tokens de entrada e saída, `duracao_ms` e o `resultado`. O texto do relato e a chave nunca vão para o log. O `numero` permite cruzar com a sugestão gravada no banco.
 
+### Roteiro ponta a ponta (ORB-89)
+
+O `api/teste-classificacao.mjs` demonstra os critérios do ORB-86 no Supabase local, com as contas do seed. Ele não roda no CI.
+
+- **Casos cobertos:**
+  - o ralo recebe sugestão;
+  - o relato ambíguo fica `a_classificar`;
+  - a sugestão repetida não chama a IA;
+  - o síndico corrige e confirma, e a decisão continua na fila;
+  - o morador recebe 403 e quem é só do Aurora recebe 404;
+  - com a IA desligada, a sugestão responde 200 `a_classificar`.
+- **API própria:** o script sobe a API duas vezes, uma com a IA do `api/.env` e outra sem ela. A API não precisa estar rodando. Ele conta as linhas de telemetria para mostrar quando a IA foi chamada.
+- **Custo:** 3 chamadas à IA por execução.
+- **Variáveis:** além das contas de `TESTE_EMAIL` e `TESTE_EMAIL_SINDICO`, preencha `TESTE_EMAIL_AURORA` e `TESTE_SENHA_AURORA`. Use o `sindico.aurora@teste.local`, porque o síndico do Vista também administra o Aurora no seed.
+- **Saída:** se algum caso falhar, o script termina com código 1. A saída de uma execução fica em `docs/ia/evidencias/`.
+
+```sh
+node --env-file=api/.env api/teste-classificacao.mjs
+```
+
 ### Avaliação dos modelos
 
 O prompt, o schema e a validação ficam em [src/ocorrencias/sugestao-categoria.mjs](src/ocorrencias/sugestao-categoria.mjs). O script `ia/avaliar-modelos.mjs`, na raiz, usa esse mesmo módulo e a mesma integração para comparar modelos com os relatos fictícios de `docs/ia/casos-categoria.json`. Os resultados ficam em `docs/ia/resultados/`. Modelo recomendado: `gpt-6-luna`, com `OPENAI_REASONING_EFFORT=none`.
