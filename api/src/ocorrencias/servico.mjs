@@ -1,9 +1,79 @@
+import { SEM_CATEGORIA, formatoResposta, montarMensagens, validarResposta } from './sugestao-categoria.mjs';
+
 const FORMATO_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FORMATO_CATEGORIA = /^[a-z_]{1,30}$/;
 const FORMATO_ID = /^[1-9][0-9]{0,8}$/;
 
+const FORMATO_NUMERO = /^AC-(\d{4,9})$/;
+
+// Quem consulta a fila: morador e síndico. O prestador tem vínculo, mas não vê ocorrências (ORB-60).
+const PAPEIS_DA_FILA = ['morador', 'sindico'];
+
 const SEM_CONDOMINIO = 'Informe o condomínio.';
 const TOPICO_INVALIDO = 'Tópico inválido.';
+const CATEGORIA_INVALIDA = 'Escolha uma categoria do catálogo.';
+
+// ORB-98: até 5 sugestões pendentes por abertura da fila. O banco também recusa mais que isso.
+const LIMITE_LOTE = 5;
+
+// ORB-87: "AC-0042" vira 42. Só vale o formato que o banco gera (formatar_numero):
+// pelo menos 4 dígitos, sem zeros sobrando à esquerda. Fora disso, null.
+export function lerNumero(texto) {
+  const id = Number(FORMATO_NUMERO.exec(texto ?? '')?.[1]);
+  if (!id) return null;
+  return `AC-${String(id).padStart(4, '0')}` === texto ? id : null;
+}
+
+// ORB-87: a classificação no formato do contrato, a partir da fila (categoria = nome)
+// ou das funções do banco (categoria_nome).
+function montarClassificacao(linha) {
+  return {
+    estado: linha.classificacao,
+    sugestao: linha.sugestao_slug
+      ? { slug: linha.sugestao_slug, nome: linha.sugestao_nome, motivo: linha.sugestao_motivo }
+      : null,
+    categoria: linha.categoria_slug
+      ? { slug: linha.categoria_slug, nome: linha.categoria_nome ?? linha.categoria }
+      : null,
+  };
+}
+
+function itemDaFila({ classificacao, categoria_slug, sugestao_slug, sugestao_nome, sugestao_motivo, ...item }) {
+  return {
+    ...item,
+    classificacao: montarClassificacao({ classificacao, categoria: item.categoria, categoria_slug, sugestao_slug, sugestao_nome, sugestao_motivo }),
+  };
+}
+
+// Recusa do banco na decisão do síndico, no formato do contrato.
+function interpretarErroDaClassificacao({ status, corpo }) {
+  const codigo = corpo?.code;
+  if (codigo === 'P0002') return { falha: 'nao_encontrada' };
+  if (codigo === '42501') return { falha: 'sem_acesso' };
+  if (codigo === '23503') return { falha: 'dados_invalidos', campos: { categoria: CATEGORIA_INVALIDA } };
+  console.error('Erro do banco ao classificar:', status, corpo);
+  return { falha: 'falha_consulta' };
+}
+
+// O contrato do ORB-87 tem um 503 só para o banco indisponível: falha_consulta, também na gravação.
+const comoConsulta = (falha) => (falha === 'falha_gravacao' ? 'falha_consulta' : falha);
+
+// Telemetria da sugestão: uma linha por chamada, nunca com o texto do relato.
+// "origem" só aparece nas chamadas do lote da fila (ORB-98); as da rota seguem como no ORB-87.
+function registrarTelemetria({ numero, modelo, chamada, motivoInvalido, resultado, origem }) {
+  console.log(JSON.stringify({
+    evento: 'sugestao_categoria',
+    numero,
+    modelo,
+    status: motivoInvalido ? 'resposta_invalida' : chamada.status,
+    motivo_invalido: motivoInvalido ?? null,
+    tokens_entrada: chamada.usage?.prompt_tokens ?? null,
+    tokens_saida: chamada.usage?.completion_tokens ?? null,
+    duracao_ms: chamada.duracaoMs,
+    resultado,
+    ...(origem ? { origem } : {}),
+  }));
+}
 
 // Confere o condomínio pedido na consulta da fila.
 export function validarCondominio(texto) {
@@ -65,19 +135,25 @@ function interpretarErroDoBanco({ status, corpo }) {
   return { falha: 'falha_gravacao' };
 }
 
-export function criarServicoOcorrencias(repositorio) {
-  return {
+export function criarServicoOcorrencias(repositorio, ia) {
+  // ORB-98: condomínios com lote de sugestões em andamento neste processo (no máximo um por condomínio).
+  // A reserva no banco é o que impede chamada duplicada; este controle só evita trabalho repetido.
+  const lotesEmAndamento = new Set();
+
+  const servico = {
     // Síndico recebe a fila inteira; morador recebe só os chamados dele (regra do ORB-18, na RLS).
     async listarFila(token, condominioId, paginacao) {
-      // 1. A pessoa tem vínculo com esse condomínio?
+      // 1. A pessoa tem vínculo com esse condomínio, e o papel dela consulta a fila?
       const vinculo = await repositorio.buscarVinculo(token, condominioId);
       if (vinculo.falha) return vinculo;
       if (vinculo.dados.length === 0) return { falha: 'sem_acesso' };
+      const { papel } = vinculo.dados[0];
+      if (!PAPEIS_DA_FILA.includes(papel)) return { falha: 'sem_acesso' };
 
       // 2. A fila
       const fila = await repositorio.listarFila(token, condominioId, paginacao);
       if (fila.falha) return fila;
-      return { papel: vinculo.dados[0].papel, total: fila.total, ocorrencias: fila.dados };
+      return { papel, total: fila.total, ocorrencias: fila.dados.map(itemDaFila) };
     },
 
     async registrar(token, dados) {
@@ -96,5 +172,136 @@ export function criarServicoOcorrencias(repositorio) {
       if (!registro?.numero) return { falha: 'conflito' };
       return { registro: { numero: registro.numero, ja_existia: registro.ja_existia } };
     },
+
+    // ORB-87: sugestão de categoria pela IA. Falha da IA não é erro: a ocorrência fica em a_classificar.
+    // ORB-98: o lote da fila usa este mesmo caminho, com origem 'lote_fila' só na telemetria.
+    async sugerirCategoria(token, numero, { origem } = {}) {
+      const id = lerNumero(numero);
+      if (!id) return { falha: 'nao_encontrada' };
+
+      // 1. O estado atual. A RLS só mostra a ocorrência a quem a registrou e ao síndico do condomínio;
+      // para quem não a enxerga, a resposta é a mesma de um número que não existe.
+      const atual = await repositorio.buscarClassificacao(token, id);
+      if (atual.falha) return atual;
+      if (atual.dados.length === 0) return { falha: 'nao_encontrada' };
+      const linha = atual.dados[0];
+      const responder = (dados) => ({ resposta: { numero: linha.numero, classificacao: montarClassificacao(dados) } });
+
+      // 2. Já sugerida ou decidida: devolve como está, sem chamar a IA de novo.
+      if (linha.classificacao !== SEM_CATEGORIA) return responder(linha);
+
+      // 3. Sem configuração, não há o que tentar. A tentativa não é registrada,
+      // para a ocorrência ainda poder receber sugestão quando a IA for ligada.
+      if (!ia?.ativa) {
+        console.warn('IA desligada: configure OPENAI_BASE_URL, OPENAI_API_KEY e OPENAI_MODEL para sugerir categorias.');
+        return responder(linha);
+      }
+
+      // 4. Só local e descrição vão para a IA, com as categorias do catálogo.
+      const relato = await repositorio.buscarRelato(token, id);
+      if (relato.falha) return relato;
+      if (relato.dados.length === 0) return { falha: 'nao_encontrada' };
+      const catalogo = await repositorio.listarCategorias(token);
+      if (catalogo.falha) return catalogo;
+      const categorias = catalogo.dados;
+
+      const chamada = await ia.completar({
+        mensagens: montarMensagens({ ...relato.dados[0], categorias }),
+        formato: formatoResposta(categorias),
+      });
+      const validada = chamada.status === 'ok' ? validarResposta(chamada.conteudo, categorias) : null;
+      const motivoInvalido = validada && !validada.ok ? validada.motivo_invalido : null;
+      const slug = validada?.ok && validada.categoria !== SEM_CATEGORIA ? validada.categoria : null;
+
+      // 5. Grava pelo banco, que nunca sobrescreve uma decisão do síndico tomada no meio tempo.
+      // Sem sugestão válida, a chamada só registra a tentativa.
+      const gravacao = await repositorio.registrarSugestao(token, {
+        numero: linha.numero, slug, motivo: slug ? validada.motivo : null, modelo: ia.modelo,
+      });
+      const gravada = gravacao.dados?.[0];
+      let resultado;
+      if (gravada) {
+        resultado = responder(gravada);
+      } else if (slug) {
+        if (gravacao.erro) console.error('Erro do banco ao gravar a sugestão:', gravacao.erro.status, gravacao.erro.corpo);
+        resultado = { falha: comoConsulta(gravacao.falha ?? 'falha_consulta') };
+      } else {
+        console.error('Sugestão de categoria: o banco não registrou a tentativa.', gravacao.falha ?? gravacao.erro?.corpo?.code);
+        resultado = responder(linha);
+      }
+
+      registrarTelemetria({
+        numero: linha.numero, modelo: ia.modelo, chamada, motivoInvalido,
+        resultado: resultado.resposta?.classificacao.estado ?? resultado.falha,
+        origem,
+      });
+      return resultado;
+    },
+
+    // ORB-87: o síndico confirma (mesmo slug da sugestão) ou corrige (outro slug). O banco decide qual.
+    async classificar(token, numero, dados) {
+      const id = lerNumero(numero);
+      if (!id) return { falha: 'nao_encontrada' };
+      const slug = dados?.categoria;
+      if (typeof slug !== 'string' || !FORMATO_CATEGORIA.test(slug)) {
+        return { falha: 'dados_invalidos', campos: { categoria: CATEGORIA_INVALIDA } };
+      }
+
+      // A função do banco ignora a RLS e responderia "não é síndico" (403) para uma ocorrência
+      // de outro condomínio, revelando que o número existe. Lendo antes com o token da pessoa,
+      // quem não enxerga recebe 404, como no POST da sugestão. O 403 fica para quem enxerga,
+      // mas não é síndico (o morador que registrou).
+      const atual = await repositorio.buscarClassificacao(token, id);
+      if (atual.falha) return atual;
+      if (atual.dados.length === 0) return { falha: 'nao_encontrada' };
+
+      const gravacao = await repositorio.classificar(token, numero, slug);
+      if (gravacao.falha) return { falha: comoConsulta(gravacao.falha) };
+      if (gravacao.erro) return interpretarErroDaClassificacao(gravacao.erro);
+      const linha = gravacao.dados?.[0];
+      if (!linha) return { falha: 'falha_consulta' };
+      return { resposta: { numero: linha.numero, classificacao: montarClassificacao(linha) } };
+    },
+
+    // ORB-98: recupera a sugestão das ocorrências que nunca tiveram tentativa (o morador saiu da página
+    // antes de o front pedir). A rota da fila chama depois de responder, sem esperar: nada daqui muda a fila.
+    // Nunca rejeita: qualquer problema vai só para o log, e as ocorrências seguem para o síndico classificar.
+    async recuperarSugestoes(token, condominioId) {
+      // 1. IA desligada: não reserva nada, para as ocorrências poderem receber sugestão quando ela for ligada.
+      if (!ia?.ativa) return { ignorado: 'ia_desligada' };
+      // 2. Um lote por condomínio por vez neste processo.
+      if (lotesEmAndamento.has(condominioId)) return { ignorado: 'lote_em_andamento' };
+      lotesEmAndamento.add(condominioId);
+      try {
+        // 3. Reserva no banco antes de chamar a IA: outra aba ou outra abertura não pega as mesmas.
+        const reserva = await repositorio.reservarSugestoes(token, condominioId, LIMITE_LOTE);
+        if (!Array.isArray(reserva.dados)) {
+          console.error('Lote de sugestões: a reserva falhou.', condominioId, reserva.falha ?? reserva.erro?.corpo?.code);
+          return { reservadas: 0, processadas: 0 };
+        }
+        const numeros = reserva.dados.map((linha) => linha.numero);
+
+        // 4. Uma de cada vez, pelo mesmo caminho da rota da sugestão.
+        let processadas = 0;
+        for (const numero of numeros) {
+          const resultado = await servico.sugerirCategoria(token, numero, { origem: 'lote_fila' });
+          if (resultado.falha === 'sessao_invalida') {
+            // As seguintes falhariam igual. As reservadas ficam em a_classificar para o síndico.
+            console.error(`Lote de sugestões: a sessão expirou; ${numeros.length - processadas} reservada(s) ficam sem sugestão.`, condominioId);
+            return { reservadas: numeros.length, processadas, interrompido: 'sessao_invalida' };
+          }
+          processadas += 1;
+          if (resultado.falha) console.error('Lote de sugestões: falha em', numero, resultado.falha);
+        }
+        return { reservadas: numeros.length, processadas };
+      } catch (erro) {
+        console.error('Lote de sugestões: erro inesperado.', condominioId, erro?.message);
+        return { reservadas: 0, processadas: 0 };
+      } finally {
+        lotesEmAndamento.delete(condominioId);
+      }
+    },
   };
+
+  return servico;
 }

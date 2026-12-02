@@ -14,6 +14,12 @@ describe('rota desconhecida', () => {
     ['GET', '/rota-inexistente'],
     ['GET', '/areas/'],
     ['GET', '/ocorrencias/1'],
+    ['GET', '/ocorrencias/AC-0001'],
+    ['POST', '/ocorrencias//sugestao-categoria'],
+    ['PATCH', '/ocorrencias//categoria'],
+    ['PATCH', '/ocorrencias/AC-0001/categoria/'],
+    ['PATCH', '/ocorrencias/AC-0001/outra'],
+    ['PATCH', '/ocorrencias/AC-0001/x/categoria'],
     ['GET', '/health/'],
     ['GET', '/toString'],
     ['POST', '/rota-inexistente'],
@@ -29,8 +35,11 @@ describe('rota desconhecida', () => {
 
 const ROTAS = [
   { caminho: '/meus-condominios', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
+  { caminho: '/condominios/1/pessoas-elegiveis', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
   { caminho: '/areas', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
   { caminho: '/ocorrencias', metodos: 'GET, POST, OPTIONS', recusados: ['PUT', 'PATCH', 'DELETE'] },
+  { caminho: '/ocorrencias/AC-0001/sugestao-categoria', metodos: 'POST, OPTIONS', recusados: ['GET', 'PUT', 'PATCH', 'DELETE'] },
+  { caminho: '/ocorrencias/AC-0001/categoria', metodos: 'PATCH, OPTIONS', recusados: ['GET', 'POST', 'PUT', 'DELETE'] },
 ];
 
 for (const { caminho, metodos, recusados } of ROTAS) {
@@ -87,6 +96,8 @@ describe('pedido sem token', () => {
     ['GET', '/ocorrencias?condominio_id=1', consulta],
     ['GET', '/ocorrencias?condominio_id=abc&pagina=0', consulta],
     ['POST', '/ocorrencias', gravacao],
+    ['POST', '/ocorrencias/AC-0001/sugestao-categoria', consulta],
+    ['PATCH', '/ocorrencias/AC-0001/categoria', consulta],
   ]) {
     for (const [nome, headers] of [
       ['sem Authorization', {}],

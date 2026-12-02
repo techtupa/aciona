@@ -7,7 +7,7 @@ import Input from '../components/Input'
 import PageHeader from '../components/PageHeader'
 import Textarea from '../components/Textarea'
 import { lerToken, supabase } from '../lib/supabase'
-import { buscarMeusCondominios, criarOcorrencia } from '../services/api'
+import { buscarMeusCondominios, criarOcorrencia, sugerirCategoria } from '../services/api'
 import './NovaOcorrencia.css'
 
 const LIMITE_LOCAL = 120
@@ -255,6 +255,10 @@ function NovaOcorrencia() {
                 : ''
 
             if (resposta.ok && numero) {
+                // ORB-89: pede a sugestão de categoria sem esperar a resposta. Falha não aparece para o morador:
+                // a ocorrência fica "a classificar" e o síndico escolhe. Vale também para o reenvio (ja_existia),
+                // porque a primeira resposta pode ter se perdido antes deste pedido.
+                sugerirCategoria(token, numero)
                 idSolicitacaoRef.current = null
                 setNumeroConfirmado(numero)
                 setErroEnvio(null)

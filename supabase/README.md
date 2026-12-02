@@ -73,7 +73,7 @@ Definida em `migrations/20261201012026_sugestao_categoria.sql`. O contrato das r
   - `classificar_ocorrencia(numero, slug)`: só o síndico do condomínio. O mesmo slug da sugestão confirma; outro slug, ou nenhuma sugestão, corrige. O síndico pode rever a própria decisão; a sugestão original não muda.
   - Erros: `P0002` = número não encontrado (404), `42501` = sem acesso (403), `23503` = categoria fora do catálogo (400), `22023` = sugestão sem motivo (400).
 - **Sugestão nunca sobrescreve a decisão humana**, em três camadas: (1) a função trava a linha (`FOR UPDATE`) e só grava com `classificacao = 'a_classificar'`, de modo que uma decisão chegando ao mesmo tempo faz a sugestão esperar e depois desistir; (2) o trigger `proteger_classificacao` recusa, em qualquer `UPDATE`, trocar uma sugestão já gravada ou voltar uma decisão para `a_classificar`/`sugerida`; (3) o `CHECK` de coerência. O pgTAP roda numa transação só e não simula duas sessões; a concorrência real foi conferida à mão com duas sessões `psql` (a sugestão esperou a decisão e devolveu `corrigida` sem gravar nada).
-- **Rede de segurança (futura).** Não implementada. `sugestao_tentada_em` nulo marca as pendentes que nunca foram tentadas, e o índice parcial `idx_ocorrencias_a_classificar` acelera essa busca.
+- **Rede de segurança na abertura da fila.** Implementada no ORB-98 (seção abaixo). `sugestao_tentada_em` nulo marca as pendentes que nunca foram tentadas, e o índice parcial `idx_ocorrencias_a_classificar` acelera essa busca.
 - **Configuração de categorias por condomínio.** Ainda não existe. Quando existir, a validação do slug nas duas funções é o lugar de aplicá-la.
 
 ### Risco aceito: sugestão gravada sem passar pela IA
@@ -99,3 +99,81 @@ Se o time decidir fechar esse caminho, o papel próprio no Postgres é a opção
 | `12_sugestao_categoria` | Categoria válida (estado, nome e motivo) e inválida; sugestão sem motivo; ausência de sugestão (tentativas registradas); repetição não sobrescreve; número inexistente ou malformado; outro morador do Vista, síndico e morador do Aurora e `anon` bloqueados; síndico do condomínio pode sugerir; fila mostra a sugestão; nenhuma ocorrência duplicada |
 | `13_decisao_sindico` | Morador tentando confirmar; síndico do Aurora no Vista; confirmar (mesmo slug) e corrigir (outro slug) guardando a sugestão; classificação à mão sem sugestão; slug inválido ou vazio; sugestão atrasada depois da decisão (com e sem slug) não muda nada; síndico revê a decisão; fila mostra a decisão; quem decidiu e quando |
 | `14_classificacao_bloqueios` | Bloqueio de escrita direta (morador e síndico) no estado, na categoria e na sugestão; síndico continua mudando o `status`; função auxiliar não executável; trigger protege a decisão e a sugestão mesmo num `UPDATE` do dono da tabela |
+
+## Recuperação das sugestões pendentes ao abrir a fila (ORB-98)
+
+Definida em `migrations/20261202135455_reserva_sugestoes_pendentes.sql`. Recupera a primeira sugestão das ocorrências que nunca tiveram tentativa, quando o morador saiu da página antes de o front pedir a sugestão. É o primeiro processamento em segundo plano do Aciona e não usa fila de trabalho, worker nem cron: quando um síndico abre a primeira página da fila, a API reserva aqui um lote pequeno e chama a IA depois de responder. A parte da API está no [README da API](../api/README.md#recuperação-das-sugestões-pendentes-orb-98).
+
+### Decisões de modelagem
+
+- **`reservar_sugestoes_pendentes(condominio_id, limite = 5)`**, `SECURITY DEFINER` com `SET search_path = ''`, como as do ORB-87. Só o síndico do condomínio executa (conferido por dentro; `42501` para os outros). `anon` e `PUBLIC` não executam. Devolve os números reservados, das mais antigas para as mais novas.
+- **Elegível:** do condomínio pedido, em `a_classificar`, com `sugestao_tentada_em` nulo e criada há mais de 2 minutos. A janela evita a corrida com a chamada que o front faz logo depois do registro, porque a rota do ORB-87 só registra a tentativa depois da resposta da IA. A rota do ORB-87 não mudou.
+- **Reserva antes de chamar a IA, numa operação só.** A função escolhe as linhas com `FOR UPDATE SKIP LOCKED` e preenche `sugestao_tentada_em` no mesmo comando. Duas abas, ou duas aberturas, não pegam a mesma ocorrência: uma reserva ao mesmo tempo pula as linhas que a outra está reservando, e a seguinte já as encontra com data.
+- **A reserva marca a data, não soma tentativa.** O contador `sugestao_tentativas` continua sendo somado só pela `registrar_sugestao_categoria`, depois da resposta da IA, e fica em 1. A função do ORB-87 não mudou.
+
+  | Situação | `sugestao_tentativas` | `sugestao_tentada_em` |
+  | --- | --- | --- |
+  | Nunca tentada (elegível) | 0 | nulo |
+  | Reservada, e a IA respondeu ou falhou | 1 | hora da gravação |
+  | Reservada, mas a API caiu no meio | 0 | hora da reserva |
+  | Reservada, e o síndico decidiu antes da gravação | 0 | hora da reserva; a decisão fica (a função do ORB-87 só grava em `a_classificar`) |
+
+  Data preenchida com contador 0 quer dizer "reservada, mas sem gravação". Essa ocorrência não volta ao lote e fica para o síndico classificar.
+- **Limite de 1 a 5, conferido também no banco** (`22023` fora disso). Sem o teto, um síndico chamando a função direto poderia marcar todas as pendentes de uma vez, e elas perderiam a sugestão.
+
+### Fica de fora
+
+- **Nova tentativa** para ocorrências que já tiveram tentativa, por exemplo quando a IA falhou na chamada do morador. A tentativa já fica registrada, então essa ocorrência não entra no lote. Seria outro card.
+- **Configuração de IA por condomínio (ORB-63):** vale a global. Com a IA desligada, a API não reserva nada.
+- **Risco aceito:** o síndico pode chamar a função direto, com a chave publishable, sem a API chamar a IA depois. Cada chamada marca até 5 ocorrências do próprio condomínio como reservadas, e elas ficam para ele classificar. Não afeta outro condomínio nem a decisão humana.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `15_reserva_sugestoes` | `anon`, morador e síndico de outro condomínio não reservam; limite 0 e 6 recusados; o lote traz até 5 elegíveis, das mais antigas; a segunda reserva não repete nenhuma; criada há menos de 2 minutos, já tentada, sugerida e decidida ficam fora; cada condomínio reserva só as próprias; a reserva marca a data sem somar tentativa; depois da gravação a contagem é 1, com ou sem sugestão; decisão do síndico entre a reserva e a gravação é preservada |
+
+O pgTAP roda numa sessão só. A concorrência real foi conferida à mão com duas sessões `psql` ao mesmo tempo: a primeira reservou 2 e esperou 3 s antes do `COMMIT`; a segunda não esperou e reservou outras 2, sem repetir nenhuma.
+
+## Perfis, contas bloqueadas, áreas do vínculo e papel prestador (ORB-60)
+
+Migrações `20261202164935_criar_perfis.sql`, `20261202170500_conta_ativa.sql`, `20261202180000_classificacao_exige_conta_ativa.sql`, `20261202190000_papel_prestador.sql`, `20261202200000_sugestao_recusa_prestador.sql`, `20261202210000_reserva_exige_conta_ativa.sql`, `20261202220000_vinculos_areas.sql` e `20261202230000_pessoas_elegiveis.sql`. A decisão sobre as funções que dão acesso a dados está na [decisão 0001](../docs/decisoes/0001-acesso-ao-banco.md). A rota que lê as pessoas elegíveis está em [CONTRATOS.md](../api/CONTRATOS.md#get-condominioscondominio_idpessoas-elegiveis).
+
+### Decisões de modelagem
+
+- **Perfil (`perfis`)**: uma linha por conta do Supabase Auth (`id` é a chave de `auth.users`, apagada junto com ela), com `nome_completo` e `telefone` opcional. Cada pessoa lê só o próprio perfil; ninguém grava pela API (a equipe grava por SQL). Não há `atualizado_em`, de propósito. O nome de quem é elegível chega ao síndico só pela função `pessoas_elegiveis`; telefone e e-mail nunca saem dela.
+- **Um papel de acesso por pessoa em cada condomínio**: `morador`, `sindico` ou `prestador` (`vinculos.papel`). Quem mora e presta serviço no mesmo condomínio fica como `morador`; a habilidade de prestar serviço é a área (abaixo), não o papel.
+- **Papel `prestador`**: não lê nem registra ocorrências, no banco (as políticas de `ocorrencias` aceitam só `morador` e `sindico`, e `registrar_sugestao_categoria` recusa o prestador) e na API (`GET /ocorrencias` responde 403 `sem_acesso`). As políticas do síndico não mudaram. O prestador continua lendo o próprio vínculo e o próprio condomínio, porque a API precisa do papel; o front ainda não trata esse papel (a jornada é do ORB-99).
+- **Áreas do vínculo (`vinculos_areas`)**: associam áreas do catálogo (ORB-55) ao vínculo, pela chave `(usuario_id, condominio_id, area_id)`. Chave composta para `vinculos` com `ON DELETE CASCADE` (apagar o vínculo apaga as áreas) e para `areas_atendimento` com `RESTRICT` (área em uso não se apaga). Uma pessoa pode ter várias áreas num vínculo e áreas diferentes em condomínios diferentes. A associação vale para qualquer papel e não muda o papel de acesso. RLS ligada e sem nenhum acesso direto para `authenticated`: a leitura é pela função `pessoas_elegiveis`, e a escrita é da equipe, por SQL.
+- **Só áreas ativas contam.** Uma área inativa não recebe associação nova (gatilho `impedir_area_inativa_no_vinculo`), não aparece na lista de áreas de ninguém e, se for a única da pessoa, tira a pessoa da lista de elegíveis. As associações que já existiam ficam gravadas, e a área reativada volta. A regra vem do ORB-54 (área inativa sai de uso). O gatilho é separado do `impedir_area_inativa` do ORB-55 só porque a mensagem é outra: reaproveitá-lo exigiria trocar uma função já publicada.
+- **Elegível** é quem tem pelo menos uma área ativa no vínculo daquele condomínio e tem perfil, em qualquer papel e mesmo com a conta bloqueada (a elegibilidade não depende do login).
+- **`pessoas_elegiveis(condominio_id, busca = NULL)`**: `SECURITY DEFINER` com `SET search_path = ''`, `STABLE`, só `authenticated` executa. Confere por dentro que quem chama é síndico daquele condomínio e que a conta está ativa; `42501` para os outros, inclusive para condomínio que não existe. Devolve `usuario_id`, `nome_completo`, `papel` e `areas` (id e nome), em ordem de nome, com a busca por parte do nome. A paginação e o total vêm do PostgREST (`limit`, `offset`, `Content-Range`).
+
+### Conta bloqueada
+
+- **Login**: bloquear uma conta é preencher `auth.users.banned_until`. O Supabase recusa o login (`user_banned`) e a renovação da sessão.
+- **Dados**: o `banned_until` não derruba o token que já foi emitido, que continua valendo no PostgREST até expirar. Por isso o banco confere por conta própria: `conta_ativa()` (`SECURITY DEFINER`, `STABLE`, `search_path` vazio, só `authenticated`) diz se `banned_until` é nulo ou já passou, e uma política `RESTRICTIVE` em `vinculos` (`"vinculos: conta ativa"`) esconde os vínculos de quem está bloqueado. As políticas que consultam `vinculos` herdam o bloqueio. As funções `SECURITY DEFINER` não herdam, então cada uma chama `public.conta_ativa()` depois de conferir o vínculo (`registrar_sugestao_categoria`, `classificar_ocorrencia`, `reservar_sugestoes_pendentes` e `pessoas_elegiveis`). A regra está na decisão 0001.
+- **Cadastro público desligado** (`enable_signup = false` em `config.toml`): só a equipe cria contas. Isso vale para o banco local; na nuvem o ajuste é do painel (Authentication, Sign In / Providers), e o teste de acesso se repete depois de publicar.
+
+### Procedimento da equipe
+
+1. **Criar a conta**: no painel do Supabase, Authentication, Users, Add user, com e-mail e senha e a opção de confirmação automática (Auto Confirm User) marcada. Não há cadastro pela API.
+2. **Criar o perfil**: `INSERT INTO perfis (id, nome_completo, telefone)`, com o `id` da conta criada. Sem perfil a pessoa não aparece como elegível.
+3. **Criar o vínculo**: `INSERT INTO vinculos (usuario_id, condominio_id, papel)` com `morador`, `sindico` ou `prestador`.
+4. **Associar as áreas** (se a pessoa pode ser responsável): `INSERT INTO vinculos_areas (usuario_id, condominio_id, area_id)`, só com áreas ativas.
+5. **Bloquear**: no painel, na conta, Ban user. Os dados dela somem para a API (vínculos e funções) e o login é recusado. A pessoa continua elegível.
+6. **Liberar**: Unban user, que zera `banned_until`.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `16_perfis` | Estrutura e restrições do perfil (nome obrigatório, telefone opcional, sem e-mail nem nascimento); RLS ligada; cada pessoa lê só o próprio; sem criar, mudar nem apagar pela API; `anon` não lê; apagar a conta apaga o perfil |
+| `17_conta_ativa` | `conta_ativa()` só para `authenticated`; conta bloqueada com token válido não lê vínculo, condomínio nem fila, não registra e não muda status; bloqueio vencido vale como ativo; desbloqueada volta ao normal; conta que não existe no Auth não é ativa |
+| `18_classificacao_conta_ativa` | `registrar_sugestao_categoria` e `classificar_ocorrencia` recusam conta bloqueada |
+| `19_seed_perfis` | O seed traz perfil de cada conta, a conta provisionada bloqueada e sem vínculo, o prestador bloqueado do Vista com Elétrica e Hidráulica, e a moradora com uma área; o síndico vê as duas pessoas |
+| `20_papel_prestador` | O prestador não lê nem registra ocorrências, mesmo com conta ativa; morador e síndico seguem iguais |
+| `21_sugestao_recusa_prestador` | A sugestão de categoria recusa o prestador, inclusive no caminho de quem registrou o relato |
+| `22_reserva_conta_ativa` | `reservar_sugestoes_pendentes` recusa conta bloqueada; o prestador não a alcança |
+| `23_vinculos_areas` | Várias áreas por vínculo e áreas diferentes por condomínio; qualquer papel; cascata ao apagar o vínculo; área repetida, inexistente ou sem vínculo recusadas; área inativa não recebe associação nova; sem acesso direto |
+| `24_pessoas_elegiveis` | O síndico vê só o próprio condomínio; morador, prestador, conta bloqueada, outro condomínio, condomínio inexistente e nulo, e `anon` são recusados; pessoa bloqueada aparece e quem não tem área não; busca e ordem; só áreas ativas contam; a moradora com área aparece e mantém o acesso de morador |

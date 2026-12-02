@@ -7,7 +7,8 @@ import {
 } from './apoio/conferir.mjs';
 
 const VINCULO = 'vinculos?select=papel&condominio_id=eq.1';
-const FILA = 'fila_ocorrencias?select=numero,categoria,local,resumo,status,origem,criado_em'
+const FILA = 'fila_ocorrencias?select=numero,categoria,local,resumo,status,origem,criado_em,'
+  + 'classificacao,categoria_slug,sugestao_slug,sugestao_nome,sugestao_motivo'
   + '&condominio_id=eq.1&order=criado_em.desc,id.desc';
 
 describe('GET /ocorrencias', () => {
@@ -18,13 +19,33 @@ describe('GET /ocorrencias', () => {
 
   const pedirFila = (consulta = 'condominio_id=1') => cenario.api.pedir(`/ocorrencias?${consulta}`);
   const vinculado = { corpo: [{ papel: 'sindico' }] };
-  const ocorrencias = [{
-    numero: 'AC-0002', categoria: 'eletrica', local: 'Hall', resumo: 'Lâmpada apagada',
+  // Linhas como a view devolve; na resposta, as colunas da classificação viram o objeto do contrato (ORB-87).
+  const linhas = [{
+    numero: 'AC-0002', categoria: 'Elétrica e iluminação', local: 'Hall', resumo: 'Lâmpada apagada',
     status: 'registrada', origem: 'formulario', criado_em: '2026-11-20T12:00:00Z',
+    classificacao: 'confirmada', categoria_slug: 'eletrica', sugestao_slug: 'eletrica',
+    sugestao_nome: 'Elétrica e iluminação', sugestao_motivo: 'Lâmpada apagada no hall.',
+  }, {
+    numero: 'AC-0001', categoria: null, local: 'Teto', resumo: 'Mancha de água',
+    status: 'registrada', origem: 'formulario', criado_em: '2026-11-19T12:00:00Z',
+    classificacao: 'a_classificar', categoria_slug: null, sugestao_slug: null, sugestao_nome: null, sugestao_motivo: null,
+  }];
+  const ocorrencias = [{
+    numero: 'AC-0002', categoria: 'Elétrica e iluminação', local: 'Hall', resumo: 'Lâmpada apagada',
+    status: 'registrada', origem: 'formulario', criado_em: '2026-11-20T12:00:00Z',
+    classificacao: {
+      estado: 'confirmada',
+      sugestao: { slug: 'eletrica', nome: 'Elétrica e iluminação', motivo: 'Lâmpada apagada no hall.' },
+      categoria: { slug: 'eletrica', nome: 'Elétrica e iluminação' },
+    },
+  }, {
+    numero: 'AC-0001', categoria: null, local: 'Teto', resumo: 'Mancha de água',
+    status: 'registrada', origem: 'formulario', criado_em: '2026-11-19T12:00:00Z',
+    classificacao: { estado: 'a_classificar', sugestao: null, categoria: null },
   }];
 
   test('devolve a fila com o papel e o total do Content-Range', async () => {
-    cenario.supabase.responder(vinculado, { cabecalhos: { 'Content-Range': '0-19/359' }, corpo: ocorrencias });
+    cenario.supabase.responder(vinculado, { cabecalhos: { 'Content-Range': '0-19/359' }, corpo: linhas });
     await conferirJson(await pedirFila(), 200, {
       condominio_id: 1, papel: 'sindico', pagina: 1, por_pagina: 20, total: 359, ocorrencias,
     });
@@ -34,7 +55,7 @@ describe('GET /ocorrencias', () => {
   });
 
   test('repassa a paginação pedida ao banco', async () => {
-    cenario.supabase.responder(vinculado, { cabecalhos: { 'Content-Range': '5-9/12' }, corpo: ocorrencias });
+    cenario.supabase.responder(vinculado, { cabecalhos: { 'Content-Range': '5-9/12' }, corpo: linhas });
     await conferirJson(await pedirFila('condominio_id=1&pagina=2&por_pagina=5'), 200, {
       condominio_id: 1, papel: 'sindico', pagina: 2, por_pagina: 5, total: 12, ocorrencias,
     });
@@ -71,6 +92,13 @@ describe('GET /ocorrencias', () => {
       assert.equal(cenario.supabase.pedidos.length, 0);
     });
   }
+
+  test('prestador responde 403 e não consulta a fila', async () => {
+    cenario.supabase.responder({ corpo: [{ papel: 'prestador' }] });
+    await conferirJson(await pedirFila(), 403, SEM_ACESSO);
+    assert.equal(cenario.supabase.pedidos.length, 1);
+    conferirPedido(cenario.supabase.pedidos[0], VINCULO);
+  });
 
   test('sem vínculo com o condomínio responde 403 e não consulta a fila', async () => {
     cenario.supabase.responder({ corpo: [] });

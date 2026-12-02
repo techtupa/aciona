@@ -9,6 +9,27 @@ const ENVIO = {
   id_solicitacao: '3f2b8c1a-9d4e-4f6a-8b2c-1a2b3c4d5e6f',
 };
 
+// O que o repositório recebe quando o ENVIO é aceito.
+const OCORRENCIA = {
+  condominioId: 1,
+  local: 'Hall',
+  descricao: 'Lâmpada apagada',
+  categoria: null,
+  origem: 'formulario',
+  idSolicitacao: ENVIO.id_solicitacao,
+};
+
+const GRAVADO = { dados: [{ numero: 'AC-0001', ja_existia: false }] };
+
+// Mensagem de cada campo, na ordem do formulário.
+const CAMPOS = {
+  condominio_id: 'Informe o condomínio.',
+  local: 'Informe o local do problema.',
+  descricao: 'Descreva o problema.',
+  categoria: 'Tópico inválido.',
+  id_solicitacao: 'Identificador de envio ausente ou inválido.',
+};
+
 // Repositório falso: anota cada chamada e devolve o que o teste definiu.
 function repositorioFalso(retornos) {
   const chamadas = [];
@@ -24,13 +45,21 @@ function repositorioFalso(retornos) {
   };
 }
 
+// A recusa do banco, como o repositório a entrega ao serviço.
+const recusaDoBanco = (status, corpo) => ({ erro: { status, corpo } });
+
 describe('serviço de ocorrências: fila', () => {
-  test('valida o identificador do condomínio', () => {
-    assert.deepEqual(validarCondominio('12'), { condominioId: 12 });
-    for (const texto of [null, '', '0', 'abc']) {
-      assert.deepEqual(validarCondominio(texto), { campos: { condominio_id: 'Informe o condomínio.' } });
-    }
-  });
+  for (const [texto, condominioId] of [['12', 12], ['999999999', 999999999]]) {
+    test(`aceita o condomínio ${JSON.stringify(texto)}`, () => {
+      assert.deepEqual(validarCondominio(texto), { condominioId });
+    });
+  }
+
+  for (const texto of [null, '', 'abc', '0', '-1', '1.5', '1 or 1', '01', '1000000000']) {
+    test(`recusa o condomínio ${JSON.stringify(texto)}`, () => {
+      assert.deepEqual(validarCondominio(texto), { campos: { condominio_id: CAMPOS.condominio_id } });
+    });
+  }
 
   test('sem vínculo, não consulta a fila', async () => {
     const repositorio = repositorioFalso({ buscarVinculo: { dados: [] } });
@@ -39,49 +68,154 @@ describe('serviço de ocorrências: fila', () => {
     assert.deepEqual(repositorio.chamadas, [['buscarVinculo', 'token', 1]]);
   });
 
+  test('prestador não consulta a fila', async () => {
+    const repositorio = repositorioFalso({ buscarVinculo: { dados: [{ papel: 'prestador' }] } });
+    const resultado = await criarServicoOcorrencias(repositorio).listarFila('token', 1, { pagina: 1, porPagina: 20 });
+    assert.deepEqual(resultado, { falha: 'sem_acesso' });
+    assert.deepEqual(repositorio.chamadas, [['buscarVinculo', 'token', 1]]);
+  });
+
+  test('morador consulta a fila e recebe o papel dele', async () => {
+    const repositorio = repositorioFalso({
+      buscarVinculo: { dados: [{ papel: 'morador' }] },
+      listarFila: { dados: [], total: 0 },
+    });
+    const resultado = await criarServicoOcorrencias(repositorio).listarFila('token', 1, { pagina: 1, porPagina: 20 });
+    assert.deepEqual(resultado, { papel: 'morador', total: 0, ocorrencias: [] });
+  });
+
   test('com vínculo, devolve o papel, o total e as ocorrências', async () => {
     const paginacao = { pagina: 1, porPagina: 20 };
     const repositorio = repositorioFalso({
       buscarVinculo: { dados: [{ papel: 'sindico' }] },
-      listarFila: { dados: [{ numero: 'AC-0001' }], total: 1 },
+      listarFila: {
+        dados: [{
+          numero: 'AC-0001', categoria: null, classificacao: 'sugerida', categoria_slug: null,
+          sugestao_slug: 'gas', sugestao_nome: 'Gás', sugestao_motivo: 'Cheiro de gás.',
+        }],
+        total: 1,
+      },
     });
     const resultado = await criarServicoOcorrencias(repositorio).listarFila('token', 1, paginacao);
-    assert.deepEqual(resultado, { papel: 'sindico', total: 1, ocorrencias: [{ numero: 'AC-0001' }] });
+    assert.deepEqual(resultado, {
+      papel: 'sindico',
+      total: 1,
+      ocorrencias: [{
+        numero: 'AC-0001',
+        categoria: null,
+        classificacao: { estado: 'sugerida', sugestao: { slug: 'gas', nome: 'Gás', motivo: 'Cheiro de gás.' }, categoria: null },
+      }],
+    });
     assert.deepEqual(repositorio.chamadas[1], ['listarFila', 'token', 1, paginacao]);
   });
 });
 
 describe('serviço de ocorrências: registro', () => {
-  test('com campos inválidos, não chega ao repositório', async () => {
-    const repositorio = repositorioFalso({});
-    const resultado = await criarServicoOcorrencias(repositorio).registrar('token', {});
-    assert.equal(resultado.falha, 'dados_invalidos');
-    assert.ok(resultado.campos.local);
-    assert.deepEqual(repositorio.chamadas, []);
+  for (const [campo, nome, valor, mensagem = CAMPOS[campo]] of [
+    ['condominio_id', 'ausente', undefined],
+    ['condominio_id', 'em texto', '1'],
+    ['condominio_id', 'zero', 0],
+    ['condominio_id', 'negativo', -1],
+    ['condominio_id', 'fracionado', 1.5],
+    ['local', 'vazio', ''],
+    ['local', 'só com espaços', '   '],
+    ['local', 'com 121 caracteres', 'a'.repeat(121), 'Use no máximo 120 caracteres.'],
+    ['descricao', 'vazia', ''],
+    ['descricao', 'só com espaços', ' \n '],
+    ['descricao', 'com 2001 caracteres', 'a'.repeat(2001), 'Use no máximo 2000 caracteres.'],
+    ['categoria', 'vazia', ''],
+    ['categoria', 'com maiúsculas', 'Eletrica'],
+    ['categoria', 'com 31 caracteres', 'a'.repeat(31)],
+    ['categoria', 'que não é texto', 3],
+    ['id_solicitacao', 'ausente', undefined],
+    ['id_solicitacao', 'fora do formato', 'abc'],
+    ['id_solicitacao', 'que não é texto', 123],
+  ]) {
+    test(`recusa ${campo} ${nome}, sem chegar ao repositório`, async () => {
+      const repositorio = repositorioFalso({ registrar: GRAVADO });
+      const resultado = await criarServicoOcorrencias(repositorio).registrar('token', { ...ENVIO, [campo]: valor });
+      assert.deepEqual(resultado, { falha: 'dados_invalidos', campos: { [campo]: mensagem } });
+      assert.deepEqual(repositorio.chamadas, []);
+    });
+  }
+
+  const { categoria, ...obrigatorios } = CAMPOS;
+  for (const [nome, dados, campos] of [
+    // chaves na ordem inversa: a ordem das mensagens não pode depender da ordem do envio
+    ['com todos os campos errados',
+      { id_solicitacao: 'abc', categoria: 1, descricao: '', local: '', condominio_id: 0 }, CAMPOS],
+    ['com objeto vazio', {}, obrigatorios],
+    ['nulo', null, obrigatorios],
+    ['em lista', [], obrigatorios],
+  ]) {
+    test(`envio ${nome} devolve um erro por campo, na ordem do formulário`, async () => {
+      const repositorio = repositorioFalso({ registrar: GRAVADO });
+      const resultado = await criarServicoOcorrencias(repositorio).registrar('token', dados);
+      assert.equal(resultado.falha, 'dados_invalidos');
+      // em pares, porque o deepEqual de objetos não compara a ordem das chaves
+      assert.deepEqual(Object.entries(resultado.campos), Object.entries(campos));
+      assert.deepEqual(repositorio.chamadas, []);
+    });
+  }
+
+  for (const [nome, dados] of [
+    ['local com 120 caracteres', { local: 'a'.repeat(120) }],
+    ['descrição com 2000 caracteres', { descricao: 'a'.repeat(2000) }],
+  ]) {
+    test(`aceita ${nome} e grava o texto sem os espaços sobrando`, async () => {
+      const repositorio = repositorioFalso({ registrar: GRAVADO });
+      const comEspacos = Object.fromEntries(Object.entries(dados).map(([campo, texto]) => [campo, `  ${texto} \n`]));
+      await criarServicoOcorrencias(repositorio).registrar('token', { ...ENVIO, ...comEspacos });
+      assert.deepEqual(repositorio.chamadas, [['registrar', 'token', { ...OCORRENCIA, ...dados }]]);
+    });
+  }
+
+  test('aceita categoria nula', async () => {
+    const repositorio = repositorioFalso({ registrar: GRAVADO });
+    await criarServicoOcorrencias(repositorio).registrar('token', { ...ENVIO, categoria: null });
+    assert.deepEqual(repositorio.chamadas, [['registrar', 'token', OCORRENCIA]]);
   });
 
   test('grava os dados conferidos, com origem formulário, e devolve o número', async () => {
-    const repositorio = repositorioFalso({ registrar: { dados: [{ numero: 'AC-0001', ja_existia: false }] } });
+    const repositorio = repositorioFalso({ registrar: GRAVADO });
     const resultado = await criarServicoOcorrencias(repositorio).registrar('token', ENVIO);
     assert.deepEqual(resultado, { registro: { numero: 'AC-0001', ja_existia: false } });
-    assert.deepEqual(repositorio.chamadas, [['registrar', 'token', {
-      condominioId: 1,
-      local: 'Hall',
-      descricao: 'Lâmpada apagada',
-      categoria: null,
-      origem: 'formulario',
-      idSolicitacao: ENVIO.id_solicitacao,
-    }]]);
+    assert.deepEqual(repositorio.chamadas, [['registrar', 'token', OCORRENCIA]]);
   });
 
+  const categoriaRecusada = { falha: 'dados_invalidos', campos: { categoria: CAMPOS.categoria } };
+  const condominioRecusado = { falha: 'dados_invalidos', campos: { condominio_id: 'Condomínio não encontrado.' } };
+  const textoRecusado = { falha: 'dados_invalidos', mensagem: 'Confira o local e a descrição.' };
   for (const [nome, retorno, esperado] of [
-    ['recusa de acesso', { erro: { status: 403, corpo: { code: '42501' } } }, { falha: 'sem_acesso' }],
+    ['recusa de acesso', recusaDoBanco(403, { code: '42501' }), { falha: 'sem_acesso' }],
+    ['categoria inexistente, citada nos detalhes',
+      recusaDoBanco(409, { code: '23503', details: 'Key (categoria)=(x) is not present.' }), categoriaRecusada],
+    ['categoria inexistente, citada só na mensagem',
+      recusaDoBanco(409, { code: '23503', message: 'violates foreign key constraint on categoria' }), categoriaRecusada],
+    ['condomínio inexistente',
+      recusaDoBanco(409, { code: '23503', details: 'Key (condominio_id)=(99) is not present.' }), condominioRecusado],
+    ['chave estrangeira sem detalhes', recusaDoBanco(409, { code: '23503' }), condominioRecusado],
+    ['violação de check (23514)', recusaDoBanco(400, { code: '23514' }), textoRecusado],
+    ['texto longo demais (22001)', recusaDoBanco(400, { code: '22001' }), textoRecusado],
     ['sessão expirada', { falha: 'sessao_invalida' }, { falha: 'sessao_invalida' }],
     ['registro sem número', { dados: [] }, { falha: 'conflito' }],
   ]) {
     test(`traduz ${nome}`, async () => {
       const servico = criarServicoOcorrencias(repositorioFalso({ registrar: retorno }));
       assert.deepEqual(await servico.registrar('token', ENVIO), esperado);
+    });
+  }
+
+  for (const [nome, status, corpo] of [
+    ['código desconhecido', 400, { code: 'P0001' }],
+    ['erro sem corpo em JSON', 500, null],
+  ]) {
+    test(`traduz ${nome} como falha_gravacao e registra no log`, async (t) => {
+      // a função vazia no lugar do console.error mantém a saída dos testes limpa
+      const log = t.mock.method(console, 'error', () => {});
+      const servico = criarServicoOcorrencias(repositorioFalso({ registrar: recusaDoBanco(status, corpo) }));
+      assert.deepEqual(await servico.registrar('token', ENVIO), { falha: 'falha_gravacao' });
+      assert.deepEqual(log.mock.calls.map((chamada) => chamada.arguments), [['Erro do banco ao gravar:', status, corpo]]);
     });
   }
 });

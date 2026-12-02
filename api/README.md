@@ -24,7 +24,8 @@ api/
     supabase.mjs        consultas e RPCs com a chave pública e o token da pessoa
     http/               roteador, CORS, respostas, falhas, corpo JSON, paginação e token
     saude/              GET /health
-    ocorrencias/        rotas.mjs, servico.mjs, repositorio.mjs
+    ocorrencias/        rotas.mjs, servico.mjs, repositorio.mjs e sugestao-categoria.mjs (prompt da IA)
+    integracoes/        ia.mjs: chamada ao provedor de IA
     condominios/        rotas.mjs, servico.mjs, repositorio.mjs
     areas/              rotas.mjs, repositorio.mjs
   test/                 testes com node --test
@@ -53,6 +54,15 @@ npm test
 ```
 
 Eles sobem a API como processo filho e usam um Supabase falso local ([test/apoio](test/apoio)). Os testes de serviço trocam o repositório por um falso. Nenhum teste chama serviço externo, e no CI eles rodam sem rede.
+
+### Onde escrever um teste novo
+
+- **Função simples**, sem servidor nem repositório: `test/<assunto>.test.mjs`. O exemplo mais curto é [token.test.mjs](test/token.test.mjs).
+- **Regra de um serviço**: `test/<dominio>-servico.test.mjs`, com o repositório falso. Exemplo: [ocorrencias-servico.test.mjs](test/ocorrencias-servico.test.mjs).
+- **Contrato HTTP** (status, corpo e cabeçalhos): `test/<dominio>.test.mjs`, ou `test/<dominio>-<assunto>.test.mjs` quando há mais de um, com o Supabase falso de [test/apoio](test/apoio). Exemplo: [ocorrencias-gravacao.test.mjs](test/ocorrencias-gravacao.test.mjs).
+- O nome do arquivo termina em `.test.mjs`; sem isso o `npm test` não o encontra.
+- Regra com vários limites: um caso por linha de uma tabela, lida por um `for`, como nos testes do registro em [ocorrencias-servico.test.mjs](test/ocorrencias-servico.test.mjs).
+- O teste vem antes do código: veja [AGENTS.md](AGENTS.md#testes).
 
 ## Como criar uma rota
 
@@ -93,13 +103,13 @@ async function listarAvisos(request, response) {
 export const rotaAvisos = { caminho: '/avisos', metodos: { GET: listarAvisos } };
 ```
 
-Por fim, importe `rotaAvisos` no `server.mjs` e inclua na lista do `criarRoteador`. O roteador cuida do CORS, do pré-voo (`OPTIONS`), do 405 com `Allow`, do 404 e do 500. O terceiro argumento do handler traz os parâmetros da URL. O caminho é comparado por inteiro, sem trechos variáveis.
+Por fim, importe `rotaAvisos` no `server.mjs` e inclua na lista do `criarRoteador`. O roteador cuida do CORS, do pré-voo (`OPTIONS`), do 405 com `Allow`, do 404 e do 500. O terceiro argumento do handler traz os parâmetros da URL. Um trecho do caminho com `:nome` aceita qualquer valor não vazio (ex.: `/ocorrencias/:numero/categoria`), e o quarto argumento traz esses valores (`{ numero }`). O caminho sem `:` é comparado por inteiro.
 
 Quando houver validação ou regra, crie o `servico.mjs` com uma fábrica que recebe o repositório (`criarServicoAvisos(repositorio)`), como em [src/condominios](src/condominios).
 
 ## Integrações externas
 
-Ainda não há integração externa, e a pasta só é criada junto com a primeira. A convenção é:
+A primeira é a de IA (`src/integracoes/ia.mjs`, ORB-87). A convenção é:
 
 - um arquivo por integração em `src/integracoes/<provedor>.mjs`;
 - o serviço recebe a integração por parâmetro, como recebe o repositório;
@@ -126,49 +136,77 @@ Ainda não há integração externa, e a pasta só é criada junto com a primeir
 - Erro, demora, resposta que não seja de sucesso ou valor fora da lista significam "sem sugestão". A integração nunca bloqueia o fluxo principal.
 - Os testes injetam uma integração falsa no serviço e nunca chamam o provedor real.
 
+## Classificação de categoria (ORB-87)
+
+O contrato completo está no ORB-87 ("Contrato — sugestão de categoria"), e as regras do banco no [README do banco](../supabase/README.md). Toda ocorrência nasce em `a_classificar`. A IA sugere, e o síndico confirma ou corrige.
+
+O contrato (as rotas, a resposta, as regras e os erros) está em [CONTRATOS.md](CONTRATOS.md#classificação-de-categoria-orb-87).
+
+### Telemetria
+
+Uma linha JSON no log por sugestão: `evento`, `numero`, `modelo`, `status` (`ok`, `timeout`, `erro_http`, `resposta_invalida`), `motivo_invalido`, tokens de entrada e saída, `duracao_ms` e o `resultado`. O texto do relato e a chave nunca vão para o log. O `numero` permite cruzar com a sugestão gravada no banco. As chamadas do lote da fila (ORB-98) trazem também `"origem": "lote_fila"`.
+
+### Roteiro ponta a ponta (ORB-89)
+
+O `api/teste-classificacao.mjs` demonstra os critérios do ORB-86 no Supabase local, com as contas do seed. Ele não roda no CI.
+
+- **Casos cobertos:**
+  - o ralo recebe sugestão;
+  - o relato ambíguo fica `a_classificar`;
+  - a sugestão repetida não chama a IA;
+  - o síndico corrige e confirma, e a decisão continua na fila;
+  - o morador recebe 403 e quem é só do Aurora recebe 404;
+  - com a IA desligada, a sugestão responde 200 `a_classificar`.
+- **API própria:** o script sobe a API duas vezes, uma com a IA do `api/.env` e outra sem ela. A API não precisa estar rodando. Ele conta as linhas de telemetria para mostrar quando a IA foi chamada.
+- **Custo:** 3 chamadas à IA por execução pela rota da sugestão. Com o ORB-98, cada abertura da fila pelo síndico também pode recuperar até 5 ocorrências antigas do Vista sem tentativa. Essas chamadas aparecem à parte, e o script espera o lote terminar antes de encerrar.
+- **Variáveis:** além das contas de `TESTE_EMAIL` e `TESTE_EMAIL_SINDICO`, preencha `TESTE_EMAIL_AURORA` e `TESTE_SENHA_AURORA`. Use o `sindico.aurora@teste.local`, porque o síndico do Vista também administra o Aurora no seed.
+- **Saída:** se algum caso falhar, o script termina com código 1. A saída de uma execução fica em `docs/ia/evidencias/`.
+
+```sh
+node --env-file=api/.env api/teste-classificacao.mjs
+```
+
+### Avaliação dos modelos
+
+O prompt, o schema e a validação ficam em [src/ocorrencias/sugestao-categoria.mjs](src/ocorrencias/sugestao-categoria.mjs). O script `ia/avaliar-modelos.mjs`, na raiz, usa esse mesmo módulo e a mesma integração para comparar modelos com os relatos fictícios de `docs/ia/casos-categoria.json`. Os resultados ficam em `docs/ia/resultados/`. Modelo recomendado: `gpt-6-luna`, com `OPENAI_REASONING_EFFORT=none`.
+
+## Recuperação das sugestões pendentes (ORB-98)
+
+Quando o morador sai da página antes de o front pedir a sugestão, a ocorrência fica em `a_classificar` sem nenhuma tentativa. Ao abrir a fila, a API recupera essas ocorrências com o mesmo fluxo da sugestão. É o primeiro processamento em segundo plano do Aciona, sem fila de trabalho, worker nem cron. A reserva no banco está no [README do banco](../supabase/README.md#recuperação-das-sugestões-pendentes-ao-abrir-a-fila-orb-98).
+
+- **Disparo:** só quando um **síndico** abre a **primeira página** da fila (`GET /ocorrencias`). A rota responde primeiro e chama `servico.recuperarSugestoes` sem esperar. **A resposta da fila nunca espera a IA nem muda por causa dela.**
+- **IA desligada:** não reserva nada e não registra tentativa.
+- **Um lote por condomínio por vez**, controlado em memória no processo. A reserva no banco é o que impede chamada duplicada; este controle só evita trabalho repetido.
+- **Lote:** o banco reserva até **5** ocorrências elegíveis, das mais antigas, numa operação só e antes de chamar a IA. Elegíveis são as que estão em `a_classificar`, sem tentativa e criadas há mais de 2 minutos.
+- **Uma de cada vez**, pelo mesmo `sugerirCategoria` da rota do ORB-87: relato do banco, IA, validação e gravação. Uma decisão do síndico tomada depois da reserva é preservada: a ocorrência é pulada sem chamar a IA, ou a gravação não muda nada.
+- **Erros só vão para o log.** O método nunca rejeita.
+  - Se a sessão do síndico expirar no meio, o lote para. As reservadas que faltam ficam em `a_classificar`, para ele classificar à mão.
+  - A falha de uma ocorrência não impede as outras.
+- **Telemetria:** a mesma linha da sugestão, com `"origem": "lote_fila"`. As linhas da rota do ORB-87 não mudaram.
+- **Fica de fora:** nova tentativa para ocorrências que já tiveram tentativa, como quando a IA falhou na chamada do morador. Configuração de IA por condomínio (ORB-63) e reserva na rota do ORB-87 também ficam de fora.
+
+**Como foi testado:**
+
+- `test/ocorrencias-lote-servico.test.mjs`, com repositório e IA falsos:
+  - limite de 5 enviado ao banco;
+  - uma chamada à IA por vez, na ordem da reserva;
+  - IA desligada sem reserva;
+  - um lote por condomínio, com outro condomínio em paralelo;
+  - sessão expirada no meio;
+  - decisão do síndico no meio;
+  - falhas da reserva e de uma ocorrência.
+- `test/ocorrencias-lote.test.mjs`, pelo HTTP, com Supabase e IA falsos:
+  - a fila responde igual com a IA lenta, com erro e desligada, antes da IA;
+  - morador e página 2 não abrem lote;
+  - duas aberturas seguidas abrem um lote só;
+  - sessão recusada no meio não derruba a API.
+- pgTAP `15_reserva_sugestoes`, mais duas sessões `psql` ao mesmo tempo (detalhes no README do banco).
+
 ## Consulta de áreas (ORB-55)
 
 `GET /areas` devolve as áreas de atendimento ativas, cada uma com as suas categorias. É a consulta prevista para os consumidores do ORB-19 e do ORB-57. As decisões de modelagem estão no [README do banco](../supabase/README.md#catálogo-de-áreas-de-atendimento-orb-55).
 
-### Contrato
-
-- Método: `GET`, sem parâmetros. O `OPTIONS` do navegador (pré-voo) responde 204.
-- Autenticação: `Authorization: Bearer <access_token>`, com o token da sessão do Supabase Auth. A API consulta o banco com esse token e a RLS decide. A chave `service_role` não é usada.
-- Só áreas ativas, sem paginação, mesma resposta para morador e síndico. O catálogo é pequeno e fixo, por isso vem inteiro numa resposta só.
-- As áreas vêm em ordem de nome. As categorias de cada área seguem a coluna `ordem` do banco, que não aparece na resposta.
-- `total` é o número de áreas devolvidas. Área sem categoria vem com `"categorias": []`. Área inativa fica de fora, junto com as categorias dela.
-- Não existe rota de escrita: manutenção só por migração/acesso administrativo ao banco.
-
-Resposta 200, com o catálogo cadastrado pelas migrações (não há dado pessoal):
-
-```json
-{
-  "total": 11,
-  "areas": [
-    { "id": 9, "slug": "convivencia-e-administracao", "nome": "Convivência e administração", "categorias": [{ "nome": "Barulho e convivência", "slug": "barulho" }, { "nome": "Garagem e vagas", "slug": "garagem" }] },
-    { "id": 1, "slug": "eletrica", "nome": "Elétrica", "categorias": [{ "nome": "Elétrica e iluminação", "slug": "eletrica" }] },
-    { "id": 4, "slug": "elevadores", "nome": "Elevadores", "categorias": [{ "nome": "Elevadores", "slug": "elevador" }] },
-    { "id": 11, "slug": "gas-e-instalacoes", "nome": "Gás e instalações", "categorias": [{ "nome": "Gás", "slug": "gas" }] },
-    { "id": 10, "slug": "geral-e-triagem", "nome": "Geral e triagem", "categorias": [{ "nome": "Outros", "slug": "outros" }] },
-    { "id": 2, "slug": "hidraulica", "nome": "Hidráulica", "categorias": [{ "nome": "Vazamentos e hidráulica", "slug": "hidraulica" }] },
-    { "id": 7, "slug": "jardinagem-e-areas-externas", "nome": "Jardinagem e áreas externas", "categorias": [{ "nome": "Jardinagem", "slug": "jardim" }] },
-    { "id": 6, "slug": "limpeza-e-conservacao", "nome": "Limpeza e conservação", "categorias": [{ "nome": "Limpeza e lixo", "slug": "limpeza" }] },
-    { "id": 3, "slug": "manutencao-predial", "nome": "Manutenção predial", "categorias": [{ "nome": "Estrutura (trincas e infiltração)", "slug": "estrutura" }, { "nome": "Áreas de lazer", "slug": "lazer" }] },
-    { "id": 8, "slug": "residuos-e-saneamento", "nome": "Resíduos e saneamento", "categorias": [] },
-    { "id": 5, "slug": "seguranca-e-acesso", "nome": "Segurança e acesso", "categorias": [{ "nome": "Portaria e acesso", "slug": "portaria" }, { "nome": "Segurança e câmeras", "slug": "seguranca" }] }
-  ]
-}
-```
-
-### Erros
-
-| Status | Quando | Corpo |
-| --- | --- | --- |
-| 401 | Pedido sem `Authorization: Bearer` | `{"error":"nao_autenticado","mensagem":"Entre na sua conta."}` |
-| 401 | Token inválido ou expirado | `{"error":"sessao_invalida","mensagem":"Sua sessão expirou. Entre de novo."}` |
-| 405 | Método diferente de `GET` e `OPTIONS`; a resposta traz `Allow: GET, OPTIONS` | `{"error":"method_not_allowed"}` |
-| 500 | Erro inesperado na API | `{"error":"erro_interno","recuperavel":true}` |
-| 503 | O Supabase não respondeu ou devolveu um erro que não é de sessão, ou a API está sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
+O contrato (autenticação, resposta, exemplo e erros) está em [CONTRATOS.md](CONTRATOS.md#get-areas).
 
 ### Testes
 
