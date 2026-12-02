@@ -1,5 +1,5 @@
 -- ORB-60: áreas do catálogo (ORB-55) associadas ao vínculo da pessoa com o condomínio.
--- Quem tem pelo menos uma área no vínculo é elegível a responsável daquele condomínio, em qualquer papel
+-- Quem tem pelo menos uma área ativa no vínculo é elegível a responsável daquele condomínio, em qualquer papel
 -- e mesmo com a conta bloqueada. A associação não muda o papel de acesso do vínculo.
 -- A equipe grava por SQL; a API lê pela função pessoas_elegiveis. Nenhuma leitura nem escrita direta pela API.
 

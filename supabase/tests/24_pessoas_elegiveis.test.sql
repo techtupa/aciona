@@ -1,7 +1,7 @@
 -- ORB-60: pessoas_elegiveis. O síndico do condomínio consulta quem tem pelo menos uma área no vínculo,
 -- em qualquer papel e mesmo com a conta bloqueada. Nome, papel e áreas; nunca telefone nem e-mail.
 BEGIN;
-SELECT plan(29);
+SELECT plan(33);
 
 -- a função: STABLE, SECURITY DEFINER com search_path vazio, só para quem está logado
 SELECT has_function('public', 'pessoas_elegiveis', ARRAY['integer', 'text'], 'pessoas_elegiveis existe');
@@ -199,6 +199,48 @@ SELECT is(
   (SELECT count(*) FROM pessoas_elegiveis(current_setting('teste.vista')::int)),
   3::bigint,
   'depois do unban, o síndico volta a consultar'
+);
+
+-- só áreas ativas contam: uma área inativa sai da lista, e quem só tem áreas inativas não é elegível
+RESET ROLE;
+INSERT INTO auth.users (id) VALUES ('00000000-0000-0000-0000-000000002410');
+INSERT INTO vinculos (usuario_id, condominio_id, papel)
+VALUES ('00000000-0000-0000-0000-000000002410', current_setting('teste.vista')::int, 'prestador');
+INSERT INTO perfis (id, nome_completo) VALUES ('00000000-0000-0000-0000-000000002410', 'Gabi do Gás');
+INSERT INTO vinculos_areas (usuario_id, condominio_id, area_id)
+SELECT '00000000-0000-0000-0000-000000002410', current_setting('teste.vista')::int, a.id
+FROM areas_atendimento a WHERE a.slug = 'gas-e-instalacoes';
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000002401","role":"authenticated"}';
+SELECT is(
+  (SELECT count(*) FROM pessoas_elegiveis(current_setting('teste.vista')::int) WHERE nome_completo = 'Gabi do Gás'),
+  1::bigint,
+  'com uma área ativa, a pessoa aparece'
+);
+RESET ROLE;
+UPDATE areas_atendimento SET ativo = FALSE WHERE slug IN ('gas-e-instalacoes', 'hidraulica');
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000002401","role":"authenticated"}';
+SELECT is(
+  (SELECT count(*) FROM pessoas_elegiveis(current_setting('teste.vista')::int) WHERE nome_completo = 'Gabi do Gás'),
+  0::bigint,
+  'quem só tem áreas inativas não é elegível'
+);
+SELECT results_eq(
+  $$ SELECT x ->> 'nome' FROM pessoas_elegiveis(current_setting('teste.vista')::int) AS p,
+            jsonb_array_elements(p.areas) AS x WHERE p.nome_completo = 'Ana Eletricista' $$,
+  $$ VALUES ('Elétrica') $$,
+  'a área inativa sai da lista de áreas de quem ainda tem outra ativa'
+);
+RESET ROLE;
+UPDATE areas_atendimento SET ativo = TRUE WHERE slug IN ('gas-e-instalacoes', 'hidraulica');
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000002401","role":"authenticated"}';
+SELECT is(
+  (SELECT jsonb_array_length(areas) FROM pessoas_elegiveis(current_setting('teste.vista')::int)
+   WHERE nome_completo = 'Ana Eletricista'),
+  2,
+  'reativada, a área volta para a lista'
 );
 
 SELECT * FROM finish();

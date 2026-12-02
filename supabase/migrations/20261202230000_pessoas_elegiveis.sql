@@ -1,6 +1,7 @@
 -- ORB-60: pessoas elegíveis a responsável de um condomínio (consulta do síndico, para o ORB-57).
--- Elegível é quem tem pelo menos uma área no vínculo daquele condomínio (vinculos_areas), em qualquer papel,
--- mesmo com a conta bloqueada, e tem perfil (o nome vem de lá). A área não muda o papel de acesso.
+-- Elegível é quem tem pelo menos uma área ATIVA no vínculo daquele condomínio (vinculos_areas), em qualquer papel,
+-- mesmo com a conta bloqueada, e tem perfil (o nome vem de lá). Área inativa sai de uso (ORB-54): não aparece na lista
+-- de áreas, e quem só tem áreas inativas não é elegível. A área não muda o papel de acesso.
 -- SECURITY DEFINER porque lê os vínculos, os perfis e as áreas de outras pessoas, que a RLS não libera para ninguém.
 -- Confere por dentro: quem chama é síndico do condomínio (auth.uid() e vinculos) e está com a conta ativa (public.conta_ativa()).
 -- Devolve só id, nome, papel e áreas; nunca telefone nem e-mail. Condomínio que não existe recusa como quem não é síndico.
@@ -31,7 +32,7 @@ BEGIN
   FROM public.vinculos v
   JOIN public.perfis p ON p.id = v.usuario_id
   JOIN public.vinculos_areas va ON va.usuario_id = v.usuario_id AND va.condominio_id = v.condominio_id
-  JOIN public.areas_atendimento a ON a.id = va.area_id
+  JOIN public.areas_atendimento a ON a.id = va.area_id AND a.ativo
   WHERE v.condominio_id = p_condominio_id
     AND (v_busca IS NULL OR v_busca = '' OR position(v_busca IN lower(p.nome_completo)) > 0)
   GROUP BY v.usuario_id, p.nome_completo, v.papel
