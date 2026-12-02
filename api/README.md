@@ -232,53 +232,29 @@ node --env-file=api/.env api/teste-areas.mjs
 
 O projeto Docker `aciona-api` usa o proxy HTTPS existente na VPS. O contêiner entra em uma rede dedicada, publica sem abrir uma porta no host e monta em `/app`, em modo somente leitura, a pasta da release, com o `server.mjs` e o `src/` da revisão. O modelo [compose.vps.yaml](compose.vps.yaml) e o script [ops/deploy](ops/deploy) são mantidos na VPS por um administrador: o merge sozinho não os atualiza. A imagem do Node.js fica fixada por digest.
 
-Abra um pull request de `develop` para `deploy/aciona-api` quando a API estiver pronta para publicação. O merge dispara **Publicar API do Aciona**, que usa uma chave exclusiva do ambiente `aciona-api` no GitHub. O servidor só aceita a revisão que estiver na ponta dessa branch. A publicação aplica somente o serviço `api` no projeto `aciona-api` e restaura a configuração anterior se a verificação falhar.
+A publicação sai de uma branch `release/AAAA-MM-DD`, criada a partir da `develop`. O push dispara **Publicar API do Aciona**, que espera a aprovação no ambiente `aciona-api`, aplica as migrações, publica pelo acesso restrito (`ops/ssh-deploy`) e confere o `/health` e o CORS. O script da VPS só aceita o SHA que for a ponta de uma branch `release/*` no GitHub, conferida por ele mesmo, e restaura a configuração anterior se a verificação falhar. A publicação do front segue separada, pela branch `deploy/aciona`.
 
-Para validar a revisão em execução:
+### Configuração do GitHub (administrador)
 
-```sh
-node api/smoke.mjs https://api-aciona.techtupa.com.br SHA_COMPLETO
-```
+- Ambiente `aciona-api`: revisor obrigatório, com **Prevent self-review**, e branches do ambiente limitadas a `release/*`. Os segredos `ACIONA_DEPLOY_KEY` e `ACIONASUPABASEDB_URL` e a variável `ACIONA_SSH_HOST_KEY` ficam nele.
+- Ruleset para `release/**`: só administrador cria e apaga, sem force-push.
+- O nome da release tem **um nível só** (`release/2026-12-04`). O ambiente com `release/*` recusa nomes com barra a mais, como `release/2026/12`: o workflow dispararia e o job seria barrado. Para uma segunda release no mesmo dia, use `release/2026-12-04-2`.
 
-Para reverter uma publicação, abra um PR com a reversão e publique a nova revisão pela mesma branch. A checagem dos PRs para `develop` roda sem a chave de deploy. O frontend continua na branch `deploy/aciona`.
+### Instalação na VPS (administrador)
 
-### Primeira publicação com a pasta `src` (ORB-73)
-
-Siga a ordem. O passo 3 só pode acontecer depois dos passos 1 e 2. **Se a ordem não for seguida, a publicação falha e a API volta para a versão anterior, mas as migrações do workflow já terão sido aplicadas.**
-
-Os comandos rodam na VPS, como root, na mesma sessão (`sudo -i`), sem publicação em andamento.
-
-#### 1. Instalar o script e o modelo novos, os dois
-
-Use o SHA completo do commit da `develop` que contém o ORB-73:
+O comando roda como root (`sudo -i`), sem publicação em andamento. Use o SHA completo do commit da `develop` com a mudança. Ele valida o script e o modelo, guarda os atuais em `/root`, instala os novos mantendo dono e permissões, e mostra as diferenças:
 
 ```sh
+( set -euo pipefail
 COMMIT=SHA_COMPLETO_DO_COMMIT
-DIR=$(mktemp -d)
-BASE=https://raw.githubusercontent.com/techtupa/aciona/$COMMIT/api
+DIR=$(mktemp -d); BASE=https://raw.githubusercontent.com/techtupa/aciona/$COMMIT/api
 curl -fsSL "$BASE/ops/deploy" -o "$DIR/deploy"
 curl -fsSL "$BASE/compose.vps.yaml" -o "$DIR/compose.yaml"
-```
-
-Valide antes de instalar:
-
-```sh
 bash -n "$DIR/deploy" && echo 'script ok'
 NO_AR=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' aciona-api-api-1 | sed -n 's/^ACIONA_REVISION=//p')
 ACIONA_REVISION=$NO_AR docker compose --project-name aciona-api --project-directory /docker/aciona-api --file "$DIR/compose.yaml" config --quiet && echo 'modelo ok'
-diff -u /usr/local/libexec/aciona-api/deploy "$DIR/deploy"
-diff -u /etc/aciona-api/compose.yaml "$DIR/compose.yaml"
-```
-
-Use sempre `config --quiet`: sem ele, o comando imprime as variáveis do `runtime.env`. Nas diferenças, espere no script só o trecho que extrai a release (`git archive`) e, no modelo, só `source` e `target` do volume. Se aparecer outra diferença, como um ajuste feito direto na VPS, pare e combine com o time.
-
-Guarde os arquivos atuais e instale os novos, mantendo dono e permissões:
-
-```sh
-BACKUP=/root/aciona-api-anterior-$(date +%Y%m%d%H%M%S)
-install -d -m 0700 "$BACKUP"
+BACKUP=/root/aciona-api-anterior-$(date +%Y%m%d%H%M%S); install -d -m 0700 "$BACKUP"
 cp -a /usr/local/libexec/aciona-api/deploy /etc/aciona-api/compose.yaml "$BACKUP/"
-
 install "$DIR/deploy" /usr/local/libexec/aciona-api/deploy
 chown --reference="$BACKUP/deploy" /usr/local/libexec/aciona-api/deploy
 chmod --reference="$BACKUP/deploy" /usr/local/libexec/aciona-api/deploy
@@ -286,63 +262,72 @@ install "$DIR/compose.yaml" /etc/aciona-api/compose.yaml
 chown --reference="$BACKUP/compose.yaml" /etc/aciona-api/compose.yaml
 chmod --reference="$BACKUP/compose.yaml" /etc/aciona-api/compose.yaml
 stat -c '%a %U:%G %n' /usr/local/libexec/aciona-api/deploy /etc/aciona-api/compose.yaml
+echo '== diff do script'; diff -u "$BACKUP/deploy" /usr/local/libexec/aciona-api/deploy || true
+echo '== diff do modelo'; diff -u "$BACKUP/compose.yaml" /etc/aciona-api/compose.yaml || true
+echo "cópia dos arquivos anteriores em $BACKUP" )
 ```
 
-#### 2. Republicar a revisão que já está no ar
+Use sempre `config --quiet`: sem ele, o comando imprime as variáveis do `runtime.env`.
 
-Isso prova que o script e o modelo novos publicam uma revisão no formato antigo. O script só aceita a ponta da branch de publicação, então os dois valores abaixo precisam ser iguais:
+Na primeira instalação, a produção ainda roda a revisão anterior à pasta `src`, e os dois diffs **não são vazios**:
+- **Modelo:** só o volume muda, de arquivo para pasta. `source` deixa de terminar em `/server.mjs` e `target` deixa de ser `/app/server.mjs`: passam a ser a pasta da release e `/app`. O `command` continua `node /app/server.mjs`.
+- **Script:** só a extração da release (`api/server.mjs` e `api/src`) e a conferência da branch `release/*`.
+
+Qualquer outra diferença, como um ajuste feito direto na VPS: pare e combine com o time. Para desfazer, copie os arquivos de `$BACKUP` de volta com `cp -a`. As publicações seguintes não mudam o modelo, e o diff dele sai vazio.
+
+As funções de IA (ORB-87 e ORB-89) só ligam com as variáveis abaixo no `/etc/aciona-api/runtime.env`. O comando mostra quais já estão preenchidas, sem imprimir os valores:
 
 ```sh
-PONTA=$(git ls-remote https://github.com/techtupa/aciona.git refs/heads/deploy/aciona-api | cut -f1)
-printf 'no ar:  %s\nbranch: %s\n' "$NO_AR" "$PONTA"
+for v in OPENAI_API_KEY OPENAI_BASE_URL OPENAI_MODEL OPENAI_REASONING_EFFORT; do
+  grep -q "^$v=." /etc/aciona-api/runtime.env && echo "$v: preenchida" || echo "$v: ausente"
+done
 ```
 
-Se forem diferentes (por exemplo, depois de uma publicação que falhou), pare e combine com o time. Se forem iguais:
+`OPENAI_REASONING_EFFORT` é opcional. Sem `OPENAI_BASE_URL`, `OPENAI_API_KEY` ou `OPENAI_MODEL`, a integração fica desligada e a API segue sem sugestão. Acrescente o que faltar antes da primeira release: o contêiner só lê o arquivo quando é recriado.
 
-```sh
-/usr/local/libexec/aciona-api/deploy "$NO_AR"
-curl -fsS https://api-aciona.techtupa.com.br/health; echo
-docker inspect --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{end}}' aciona-api-api-1
-```
+### Publicar uma release
 
-O esperado é `Aciona API publicada em <SHA>.`, o mesmo SHA no `/health` e a montagem `/var/lib/aciona-api/releases/<SHA> -> /app`. O contêiner é recriado, com uma interrupção curta.
+1. Quem tem permissão cria `release/AAAA-MM-DD` a partir da `develop` já com os PRs que vão para produção, e faz o push da branch.
+2. No GitHub, o job aguarda a aprovação no ambiente `aciona-api`. Outra pessoa revisa o que vai sair e aprova.
+3. Depois do job, confira o SHA publicado: `node api/smoke.mjs https://api-aciona.techtupa.com.br SHA_COMPLETO` e `curl -fsS https://api-aciona.techtupa.com.br/health`.
+4. Um administrador apaga a branch `release/...`. Isso impede reexecutar uma release antiga: o script passa a recusar o SHA.
 
-Se falhar, o script restaura o contêiner anterior. Devolva os arquivos instalados e avise o time:
+A checagem dos PRs para `develop` roda sem a chave de deploy.
 
-```sh
-cp -a "$BACKUP/deploy" /usr/local/libexec/aciona-api/deploy
-cp -a "$BACKUP/compose.yaml" /etc/aciona-api/compose.yaml
-```
+### Primeira release (ORB-73)
 
-#### 3. Promover o ORB-73
+A produção ainda está na revisão `29941be`, anterior à pasta `src`. A primeira release troca o formato (de arquivo para pasta) e aplica as 10 migrações que faltam no banco. Faça antes: a configuração do GitHub, a instalação na VPS e a conferência das variáveis `OPENAI_*`.
 
-Com o passo 2 confirmado, o time abre o PR de `develop` para `deploy/aciona-api`. Para testar o rollback nesta primeira publicação, faça antes o passo 4.
+**A migração do ORB-87 apaga a categoria de todas as ocorrências existentes, sem volta.** Todas passam a `a_classificar`, inclusive as categorias que os moradores escolheram no formulário, e o síndico classifica de novo. Se a categoria atual interessa, faça a cópia **antes** de criar a release, por exemplo com um backup do projeto no Supabase ou um dump da tabela `ocorrencias`. Depois das migrações, uma falha da publicação não as desfaz: a API anterior continua funcionando com o banco novo.
 
-#### 4. Testar o rollback de propósito
-
-**Antes do merge do PR de promoção**, o administrador quebra só o comando do modelo instalado:
+Para conferir o rollback na primeira release:
+1. Crie a branch e o push. Com o job parado na aprovação, quebre só o comando do modelo instalado:
 
 ```sh
 sed -i 's|"/app/server.mjs"\]|"/app/rollback-de-proposito.mjs"]|' /etc/aciona-api/compose.yaml
 grep -n 'command:' /etc/aciona-api/compose.yaml
 ```
 
-Só então a promoção pode ser feita. A publicação deve falhar no passo **Publicar pelo acesso restrito da API**, com `Falha ao validar <SHA>. Restaurando a revisão anterior.` e `Revisão anterior restaurada.` A API fica indisponível durante a tentativa, que pode levar cerca de um minuto. Na VPS, o `/health` deve mostrar de novo o SHA de antes:
+2. Aprove. A publicação deve falhar no passo **Publicar pelo acesso restrito da API**, com `Falha ao validar <SHA>. Restaurando a revisão anterior.` e `Revisão anterior restaurada.` As migrações já foram aplicadas. A API fica indisponível por cerca de um minuto, e o `/health` deve voltar a mostrar o SHA de antes (`29941be...`).
+3. Devolva o modelo correto logo em seguida, com os mesmos comandos `install`, `chown` e `chmod` da instalação, a partir de `$DIR/compose.yaml`. Enquanto ele estiver quebrado, toda publicação falha. Confira que o `command` voltou a `/app/server.mjs`.
+4. No GitHub, **Re-run failed jobs**, com nova aprovação, sem criar outra branch. A publicação deve terminar com o smoke e o CORS aprovados e o `/health` com o SHA novo.
+5. Apague a branch `release/...`.
+
+### Rollback
+
+A reversão é um commit na `develop` e uma nova release, que mantém as migrações já aplicadas. Nunca publique um commit mais antigo do que as migrações já aplicadas: o `db push` recusa e a publicação para no meio. As migrações não têm volta; corrija o banco com uma migração compatível.
+
+Em emergência, o administrador pode apontar para a pasta da release anterior, guardada na VPS pelo SHA em `/var/lib/aciona-api/releases/`. Confirme que a pasta existe e recrie só o serviço `api`:
 
 ```sh
+SHA=SHA_COMPLETO_ANTERIOR
+ls -d /var/lib/aciona-api/releases/$SHA
+sed -i "s/^ACIONA_REVISION=.*/ACIONA_REVISION=$SHA/" /docker/aciona-api/.env
+docker compose --project-name aciona-api --project-directory /docker/aciona-api --env-file /docker/aciona-api/.env --file /docker/aciona-api/docker-compose.yml up -d --no-deps --wait --wait-timeout 45 api
 curl -fsS https://api-aciona.techtupa.com.br/health; echo
 ```
 
-Devolva o modelo correto logo em seguida. Enquanto ele estiver quebrado, toda publicação falha.
-
-```sh
-install "$DIR/compose.yaml" /etc/aciona-api/compose.yaml
-chown --reference="$BACKUP/compose.yaml" /etc/aciona-api/compose.yaml
-chmod --reference="$BACKUP/compose.yaml" /etc/aciona-api/compose.yaml
-grep -n 'command:' /etc/aciona-api/compose.yaml
-```
-
-O `command` deve voltar a apontar para `/app/server.mjs`. Com o modelo devolvido, a mesma execução é repetida no GitHub com **Re-run failed jobs**, sem novo merge. A publicação deve terminar com o smoke e a verificação de CORS aprovados, e o `/health` com o SHA novo.
+Isso não passa pelo script nem pelo GitHub: avise o time e corrija depois pelo caminho normal.
 
 ### Preparação da publicação de ocorrências (ORB-49)
 
