@@ -224,11 +224,21 @@ export function criarServicoOcorrencias(repositorio, ia) {
 
     // ORB-87: o síndico confirma (mesmo slug da sugestão) ou corrige (outro slug). O banco decide qual.
     async classificar(token, numero, dados) {
-      if (!lerNumero(numero)) return { falha: 'nao_encontrada' };
+      const id = lerNumero(numero);
+      if (!id) return { falha: 'nao_encontrada' };
       const slug = dados?.categoria;
       if (typeof slug !== 'string' || !FORMATO_CATEGORIA.test(slug)) {
         return { falha: 'dados_invalidos', campos: { categoria: CATEGORIA_INVALIDA } };
       }
+
+      // A função do banco ignora a RLS e responderia "não é síndico" (403) para uma ocorrência
+      // de outro condomínio, revelando que o número existe. Lendo antes com o token da pessoa,
+      // quem não enxerga recebe 404, como no POST da sugestão. O 403 fica para quem enxerga,
+      // mas não é síndico (o morador que registrou).
+      const atual = await repositorio.buscarClassificacao(token, id);
+      if (atual.falha) return atual;
+      if (atual.dados.length === 0) return { falha: 'nao_encontrada' };
+
       const gravacao = await repositorio.classificar(token, numero, slug);
       if (gravacao.falha) return { falha: comoConsulta(gravacao.falha) };
       if (gravacao.erro) return interpretarErroDaClassificacao(gravacao.erro);

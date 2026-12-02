@@ -171,7 +171,7 @@ As três respondem com o mesmo objeto:
 | --- | --- | --- |
 | 400 | `PATCH` com slug fora do catálogo ou corpo inválido | `dados_invalidos`, com `campos.categoria` |
 | 401 | Sem token / token inválido | `nao_autenticado` / `sessao_invalida` |
-| 403 | `PATCH` de quem não é síndico do condomínio | `sem_acesso` |
+| 403 | `PATCH` de quem enxerga a ocorrência, mas não é síndico do condomínio | `sem_acesso` |
 | 404 | Número fora do formato `AC-0042`, que não existe ou que a pessoa não enxerga | `nao_encontrada` |
 | 405 | Método errado | `method_not_allowed` |
 | 415 | `PATCH` sem `Content-Type: application/json` | `tipo_nao_suportado` |
