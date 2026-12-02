@@ -2,7 +2,7 @@ name: Publicar API do Aciona
 
 on:
   push:
-    branches: [deploy/aciona-api]
+    branches: ['release/**']
 
 permissions:
   contents: read
@@ -36,9 +36,9 @@ jobs:
             echo 'Esta revisão não contém migrations do Aciona.' >&2
             exit 1
           fi
-          release_sha=$(git ls-remote --exit-code origin refs/heads/deploy/aciona-api | cut -f1)
+          release_sha=$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)
           if [[ "$release_sha" != "$GITHUB_SHA" ]]; then
-            echo 'Esta revisão já foi substituída na branch de publicação.' >&2
+            echo 'Esta revisão já foi substituída na branch da release.' >&2
             exit 1
           fi
           npm exec --yes --package=supabase@2.122.0 -- supabase db push \
