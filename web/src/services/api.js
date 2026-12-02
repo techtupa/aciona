@@ -43,3 +43,13 @@ export function criarOcorrencia(token, { condominio_id, local, descricao, id_sol
 export function buscarOcorrencias(token, condominioId, pagina = 1) {
   return chamarApi(`/ocorrencias?condominio_id=${condominioId}&pagina=${pagina}`, token)
 }
+
+// POST /ocorrencias/{numero}/sugestao-categoria: pede à API a sugestão de categoria (ORB-87). Sem corpo.
+// keepalive: o pedido segue mesmo se a pessoa sair da página logo depois de ver o protocolo.
+// A rota é idempotente: se já houver sugestão ou decisão do síndico, devolve o estado atual sem chamar a IA.
+export function sugerirCategoria(token, numero) {
+  return chamarApi(`/ocorrencias/${encodeURIComponent(numero)}/sugestao-categoria`, token, {
+    method: 'POST',
+    keepalive: true,
+  })
+}

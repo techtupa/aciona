@@ -4,6 +4,7 @@ import { sendJson } from './respostas.mjs';
 const FALHAS = {
   dados_invalidos: [400, { error: 'dados_invalidos' }],
   sessao_invalida: [401, { error: 'sessao_invalida', mensagem: 'Sua sessão expirou. Entre de novo.' }],
+  nao_encontrada: [404, { error: 'nao_encontrada', mensagem: 'Ocorrência não encontrada.' }],
   sem_acesso: [403, { error: 'sem_acesso', mensagem: 'Sua conta não tem acesso a este condomínio.' }],
   conflito: [409, { error: 'conflito', mensagem: 'Gere um novo envio e tente de novo.' }],
   falha_consulta: [503, { error: 'falha_consulta', mensagem: 'Não foi possível carregar agora. Tente de novo.', recuperavel: true }],

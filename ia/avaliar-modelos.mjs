@@ -8,14 +8,18 @@
 //                 daquele modelo; "modelo:-" não envia o campo; sem ":" usa OPENAI_REASONING_EFFORT.
 //   --sondar      1 chamada por modelo, só para ver quais parâmetros cada um aceita. Não grava relatório.
 //
-// As chamadas são em sequência. Se um modelo recusar temperature ou reasoning_effort, a recusa
-// fica registrada no relatório e a chamada é refeita sem o parâmetro. Se recusar json_schema,
-// o modelo sai da comparação (também registrado).
+// Usa o mesmo prompt, schema, validação e integração da API, para medir exatamente o que ela envia
+// (temperature não vai, como manda a convenção da API). Como na API, OPENAI_BASE_URL é obrigatória.
+//
+// As chamadas são em sequência. Se um modelo recusar reasoning_effort, a recusa fica registrada
+// no relatório e a chamada é refeita sem o parâmetro. Se recusar json_schema, o modelo sai da
+// comparação (também registrado).
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
-import { CATEGORIAS } from './catalogo.mjs';
+import { criarIntegracaoIa } from '../api/src/integracoes/ia.mjs';
 import {
-  montarMensagens, formatoResposta, validarResposta, chamarModelo, SEM_CATEGORIA,
-} from './classificacao-categoria.mjs';
+  montarMensagens, formatoResposta, validarResposta, SEM_CATEGORIA,
+} from '../api/src/ocorrencias/sugestao-categoria.mjs';
+import { CATEGORIAS } from './catalogo.mjs';
 
 // Preços Standard em US$ por 1M de tokens, conferidos em developers.openai.com/api/docs/pricing.
 const PRECOS = {
@@ -28,7 +32,6 @@ const PRECOS = {
   },
 };
 
-const TEMPERATURA = 0;
 const CASOS = new URL('../docs/ia/casos-categoria.json', import.meta.url);
 const PASTA_RESULTADOS = new URL('../docs/ia/resultados/', import.meta.url);
 
@@ -48,13 +51,14 @@ function sair(mensagem) {
 
 const args = lerArgs(process.argv.slice(2));
 const chave = process.env.OPENAI_API_KEY;
-const baseUrl = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
+const baseUrl = process.env.OPENAI_BASE_URL;
 const esforcoPadrao = process.env.OPENAI_REASONING_EFFORT || null;
 const repeticoes = Number(args.repeticoes ?? 1);
 const timeoutMs = Number(args.timeout ?? 8000);
 const sondar = Boolean(args.sondar);
 
 if (!chave) sair('OPENAI_API_KEY ausente. Rode com --env-file apontando para o .env local.');
+if (!baseUrl) sair('OPENAI_BASE_URL ausente (ex.: https://api.openai.com/v1). Rode com --env-file apontando para o .env local.');
 if (!Number.isInteger(repeticoes) || repeticoes < 1) sair('--repeticoes precisa ser um inteiro >= 1.');
 if (!Number.isInteger(timeoutMs) || timeoutMs < 1) sair('--timeout precisa ser um inteiro em ms.');
 
@@ -73,14 +77,17 @@ const formato = formatoResposta(CATEGORIAS);
 function paramRecusado(erro) {
   if (!erro || erro.http !== 400) return null;
   const texto = `${erro.param ?? ''} ${erro.mensagem ?? ''}`;
-  if (/temperature/.test(texto)) return 'temperature';
   if (/reasoning/.test(texto)) return 'reasoning_effort';
   if (/response_format|json_schema/.test(texto)) return 'response_format';
   return null;
 }
 
 async function avaliarModelo(modelo) {
-  const config = { temperatura: TEMPERATURA, esforco: modelo.esforco };
+  const config = { esforco: modelo.esforco };
+  const integracao = () => criarIntegracaoIa({
+    baseUrl, chave, modelo: modelo.nome, reasoningEffort: config.esforco, timeoutMs,
+  });
+  let ia = integracao();
   const recusas = [];
   const chamadas = [];
   let chamadasFeitas = 0;
@@ -93,20 +100,15 @@ async function avaliarModelo(modelo) {
       // Refaz só quando o modelo recusa um parâmetro opcional; cada recusa acontece no máximo uma vez.
       for (;;) {
         chamadasFeitas++;
-        r = await chamarModelo({
-          baseUrl, chave, modelo: modelo.nome, reasoningEffort: config.esforco,
+        r = await ia.completar({
           mensagens: montarMensagens({ local: caso.local, descricao: caso.descricao, categorias: CATEGORIAS }),
-          formato, timeoutMs, temperatura: config.temperatura,
+          formato,
         });
         const param = r.status === 'erro_http' ? paramRecusado(r.erro) : null;
-        if (param === 'temperature' && config.temperatura !== null) {
-          recusas.push({ param, mensagem: r.erro.mensagem });
-          config.temperatura = null;
-          continue;
-        }
         if (param === 'reasoning_effort' && config.esforco) {
           recusas.push({ param, mensagem: r.erro.mensagem });
           config.esforco = null;
+          ia = integracao();
           continue;
         }
         if (param === 'response_format') {
@@ -196,16 +198,16 @@ function montarRelatorio(resultados, data) {
   linhas.push(`- Casos: ${casosDaRodada.length} (${casosDaRodada.filter((x) => x.esperado === SEM_CATEGORIA).length} esperam \`a_classificar\`)`);
   linhas.push(`- Repetições: ${repeticoes}`);
   linhas.push(`- Timeout por chamada: ${timeoutMs} ms`);
-  linhas.push(`- temperature pedida: ${TEMPERATURA}`);
+  linhas.push('- temperature: não enviada (convenção da API)');
   linhas.push(`- Formato: \`json_schema\` strict, com enum dos 13 slugs + \`a_classificar\``);
   linhas.push(`- Preços (US$ por 1M de tokens, Standard) conferidos em ${PRECOS.conferidoEm}: ${PRECOS.fonte}`, '');
 
   linhas.push('## Parâmetros por modelo', '');
-  linhas.push('| Modelo | reasoning_effort pedido | Enviado no fim | temperature enviada no fim | Recusas | Chamadas feitas |');
-  linhas.push('| -- | -- | -- | -- | -- | -- |');
+  linhas.push('| Modelo | reasoning_effort pedido | Enviado no fim | Recusas | Chamadas feitas |');
+  linhas.push('| -- | -- | -- | -- | -- |');
   for (const r of resultados) {
     const recusas = r.recusas.length ? r.recusas.map((x) => `${x.param}: ${celula(x.mensagem)}`).join('<br>') : 'nenhuma';
-    linhas.push(`| ${r.modelo.nome} | ${esforcoTxt(r.modelo.esforco)} | ${esforcoTxt(r.configFinal.esforco)} | ${r.configFinal.temperatura ?? 'não enviada'} | ${recusas} | ${r.chamadasFeitas} |`);
+    linhas.push(`| ${r.modelo.nome} | ${esforcoTxt(r.modelo.esforco)} | ${esforcoTxt(r.configFinal.esforco)} | ${recusas} | ${r.chamadasFeitas} |`);
   }
   const excluidos = resultados.filter((r) => r.excluido);
   if (excluidos.length) {
@@ -255,7 +257,6 @@ if (sondar) {
     const x = r.chamadas[0];
     console.log(`\n${r.modelo.nome}`);
     console.log(`  reasoning_effort: pedido ${esforcoTxt(r.modelo.esforco)}, enviado no fim ${esforcoTxt(r.configFinal.esforco)}`);
-    console.log(`  temperature: enviada no fim ${r.configFinal.temperatura ?? 'não'}`);
     for (const rec of r.recusas) console.log(`  recusou ${rec.param}: ${rec.mensagem}`);
     if (r.excluido) console.log(`  fora da comparação: ${r.excluido}`);
     if (x) console.log(`  resultado: ${x.status} ${x.categoria ?? x.detalhe ?? ''} (esperado ${x.esperado}), ${x.duracaoMs} ms, tokens ${x.usage?.prompt_tokens ?? '—'}/${x.usage?.completion_tokens ?? '—'}`);
