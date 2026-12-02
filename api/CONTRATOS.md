@@ -176,6 +176,7 @@ Os condomínios da pessoa logada e o papel dela em cada um. O front usa para pre
   ```
 
   A lista vem em ordem de `id` do condomínio. O `total` conta os vínculos da pessoa. Todo vínculo traz o seu condomínio, porque a política de `condominios` libera os condomínios em que a pessoa tem vínculo; por isso o `total` é o número de itens de `condominios` (no exemplo, 2). A API descarta um vínculo que chegue sem condomínio, o que o banco de hoje não produz. `papel`: `sindico`, `morador` ou `prestador`.
+- **Conta bloqueada** (`banned_until` no futuro) **com um token ainda válido:** responde 200 com `"total": 0` e `"condominios": []`, e não 403. A política restritiva `"vinculos: conta ativa"` esconde os vínculos da conta, então a consulta volta vazia, sem erro. O login novo e a renovação da sessão são recusados pelo Auth. Quando a conta é liberada, o mesmo token volta a listar os condomínios. Conferido no pgTAP (`supabase/tests/17_conta_ativa.test.sql`: "banida: o síndico não lê vínculo" e "banida: o síndico não lê condomínio") e no banco local, com o token do síndico do seed antes e depois do bloqueio e do desbloqueio.
 - **Erros:**
 
   | Status | Código | Quando | Corpo |
