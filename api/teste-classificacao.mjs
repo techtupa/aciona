@@ -7,6 +7,9 @@
 //   - com a IA do api/.env: faz 3 chamadas à IA por execução (ralo, mancha e lâmpada);
 //   - sem OPENAI_BASE_URL e sem chave: para o caso da IA desligada.
 // Ele lê o log dessas APIs e conta as linhas de telemetria, para mostrar quando a IA foi chamada.
+// ORB-98: quando o síndico abre a fila, a API com IA também recupera em segundo plano até 5 ocorrências
+// antigas do Vista que nunca tiveram tentativa (linhas com origem "lote_fila"). Essas chamadas aparecem
+// à parte e não entram na contagem dos passos. No fim, o script espera o lote terminar.
 //
 // Uso (Supabase local ligado; a API não precisa estar rodando):
 //   node --env-file=api/.env api/teste-classificacao.mjs
@@ -144,7 +147,9 @@ console.log(`Supabase: ${SUPABASE_URL} | condomínio do Vista: ${condominioId} |
 
 const comIa = await subirApi('com IA', {});
 const semIa = await subirApi('sem IA', { OPENAI_BASE_URL: '', OPENAI_API_KEY: '' });
-const chamadasIa = () => comIa.telemetria().length;
+// Só as chamadas da rota da sugestão; as do lote da fila (ORB-98) são contadas à parte.
+const chamadasIa = () => comIa.telemetria().filter((l) => l.origem !== 'lote_fila').length;
+const chamadasLote = () => comIa.telemetria().filter((l) => l.origem === 'lote_fila');
 
 const tokens = {};
 const estado = {};
@@ -303,9 +308,21 @@ await caso('7. IA desligada: o registro funciona e a sugestão responde 200 a_cl
   detalhe(`log da API sem IA: "${aviso}"`);
 });
 
+// O lote do ORB-98 pode estar no meio de uma chamada: espera até 12 s sem linha nova (prazo da IA: 10 s).
+let linhasVistas = comIa.linhas.length;
+let quietoDesde = Date.now();
+while (Date.now() - quietoDesde < 12000) {
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  if (comIa.linhas.length !== linhasVistas) {
+    linhasVistas = comIa.linhas.length;
+    quietoDesde = Date.now();
+  }
+}
+
 console.log('\nTelemetria da API com IA (uma linha por chamada; sem o texto do relato):');
 for (const linha of comIa.telemetria()) console.log(`  ${JSON.stringify(linha)}`);
-console.log(`Chamadas à IA nesta execução: ${chamadasIa()}`);
+console.log(`Chamadas à IA pela rota da sugestão: ${chamadasIa()}`);
+console.log(`Chamadas à IA pelo lote da fila (ORB-98, ocorrências antigas do Vista): ${chamadasLote().length}`);
 
 comIa.encerrar();
 semIa.encerrar();
