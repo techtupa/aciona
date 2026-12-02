@@ -1,0 +1,46 @@
+ORB-73 — API em produção (29941befaf804b78204dc87de1f8f6a13bd263ca) sobre o banco local com as 19 migrações da develop (adaaadc) — 2026-12-02
+
+Objetivo: mostrar que, se a publicação falhar depois das migrações, a revisão anterior continua funcionando sobre o banco novo.
+
+Como foi feito (só no Supabase local, 127.0.0.1:54322):
+  1. npx --yes supabase@3.4.0 db reset            (aplica as 19 migrações e o seed.sql da develop)
+  2. git archive 29941be api                      (o server.mjs idêntico ao que roda na VPS; sem pasta src)
+  3. PORT=3100 node server.mjs                    (com SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY do stack local)
+  4. smoke.mjs, verificar-cors.mjs, teste-gravacao.mjs, teste-fila.mjs e teste-areas.mjs da própria 29941be,
+     com as contas do seed (morador e síndico do Vista).
+
+Resultado esperado e observado:
+  - Tudo passa: registro de ocorrência (registrar_ocorrencia, com a assinatura de antes), repetição do mesmo envio,
+    meus-condominios, fila e áreas.
+  - Diferença visível: a ocorrência nova nasce em a_classificar e a fila antiga mostra a categoria como null
+    (o front que ler esse campo precisa tratar o nulo). Nenhuma rota da revisão antiga chama as funções novas.
+
+Saída:
+
+### smoke
+Aciona API OK em http://127.0.0.1:3100 (29941befaf804b78204dc87de1f8f6a13bd263ca)
+### verificar-cors
+Preflight do registro de ocorrência e da consulta de áreas validado.
+### teste-gravacao
+Login OK como morador.vista@teste.local
+1º envio → 201 {"numero":"AC-0360","ja_existia":false}
+2º envio (repetido) → 200 {"numero":"AC-0360","ja_existia":true}
+saida=0
+### teste-fila
+Login OK como morador.vista@teste.local
+Meus condomínios → 200 {"pagina":1,"por_pagina":20,"total":1,"condominios":[{"id":1,"nome":"Vista","sigla":"VIS","papel":"morador"}]}
+Fila do condomínio 1 → 200 | papel: morador | total: 1
+  AC-0360  registrada    null — Hall da Torre A, térreo
+Fila (pagina=2&por_pagina=5) → 200 | itens: 0 | total: 1
+Fila (pagina=999) → 200 | itens: 0 | total: 1
+saida=0
+### teste-areas
+ok     1. sem token: 401 nao_autenticado
+ok     2. token inválido: mesma resposta que /ocorrencias
+ok     3. POST logado: 405 com Allow: GET, OPTIONS
+ok     4. OPTIONS da origem permitida: 204 com Access-Control-Allow-Origin
+ok     5. morador logado: 11 áreas e 13 categorias, cada uma na área certa
+ok     6. síndico logado: mesmo conteúdo do morador
+
+GET /areas OK em http://127.0.0.1:3100
+saida=0
