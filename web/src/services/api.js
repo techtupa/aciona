@@ -44,12 +44,30 @@ export function buscarOcorrencias(token, condominioId, pagina = 1) {
   return chamarApi(`/ocorrencias?condominio_id=${condominioId}&pagina=${pagina}`, token)
 }
 
-// POST /ocorrencias/{numero}/sugestao-categoria: pede à API a sugestão de categoria (ORB-87). Sem corpo.
-// keepalive: o pedido segue mesmo se a pessoa sair da página logo depois de ver o protocolo.
+// GET /areas: consulta o catálogo oficial de áreas e categorias.
+export function buscarAreas(token) {
+  return chamarApi('/areas', token)
+}
+
+// POST /ocorrencias/{numero}/sugestao-categoria: pede à API a sugestão de categoria (ORB-87).
+// Sem corpo. O pedido segue mesmo se a pessoa sair da página logo depois de ver o protocolo.
 // A rota é idempotente: se já houver sugestão ou decisão do síndico, devolve o estado atual sem chamar a IA.
 export function sugerirCategoria(token, numero) {
   return chamarApi(`/ocorrencias/${encodeURIComponent(numero)}/sugestao-categoria`, token, {
     method: 'POST',
     keepalive: true,
   })
+}
+
+// PATCH /ocorrencias/:numero/categoria:
+// confirma ou corrige a categoria escolhida pelo síndico.
+export function classificarOcorrencia(token, numero, categoria) {
+  return chamarApi(
+    `/ocorrencias/${numero}/categoria`,
+    token,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ categoria }),
+    },
+  )
 }
