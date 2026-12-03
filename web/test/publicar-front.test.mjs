@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -300,7 +300,7 @@ describe('web/ops/publicar-front: espelhamento por FTPS', { skip: pular }, () =>
     )
     assert.equal(cert.status, 0, cert.stderr)
     const junto = join(tmpGeral, 'pure-ftpd.pem')
-    writeFileSync(junto, spawnSync('cat', [chave, ca], { encoding: 'utf8' }).stdout)
+    writeFileSync(junto, readFileSync(chave, 'utf8') + readFileSync(ca, 'utf8'))
     const sufixo = `${process.pid}-${Date.now()}`
     tls = await iniciarServidor({ nome: `aciona-ftps-tls-${sufixo}`, tls: true, certificado: junto })
     plano = await iniciarServidor({ nome: `aciona-ftps-plano-${sufixo}`, tls: false })
