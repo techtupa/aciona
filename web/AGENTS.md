@@ -16,6 +16,7 @@ Valem para qualquer alteração em `web/`. Como rodar e a organização do códi
 
 - Variáveis `VITE_*` num arquivo `.env` da pasta `web/`, que o git ignora, seguindo o `.env.example`; variável nova entra também no `.env.example`.
 - Toda variável `VITE_*` vai para o navegador: só valor público, como a chave publicável do Supabase. Segredo (chave de IA, `service_role`) nunca entra no front.
+- O `.htaccess` fica em `public/` e entra no build. O `versao.json` não existe no repositório: a release o gera ao publicar, e a `deploy/aciona` só é escrita por ela ([como publicar](../api/README.md#publicar-uma-release)).
 
 ## Antes do PR
 
