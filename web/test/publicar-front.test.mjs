@@ -8,7 +8,7 @@ import { after, afterEach, before, beforeEach, describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'ops', 'publicar-front')
-const RELEASE = 'release/2026-12-04'
+const BRANCH = 'stage'
 const PASTA = '/public_html'
 const USUARIO = 'aciona'
 const SENHA = 'senha-so-de-teste'
@@ -47,7 +47,7 @@ function escrever(base, arquivos) {
   }
 }
 
-// O repositório só serve para a conferência da ponta da release.
+// O repositório só serve para a conferência da ponta da stage.
 function criarRepositorio(tmp) {
   const bare = join(tmp, 'origem.git')
   git(tmp, 'init', '--quiet', '--bare', '-b', 'main', bare)
@@ -56,7 +56,7 @@ function criarRepositorio(tmp) {
   escrever(semente, { 'LEIA.md': 'develop\n' })
   git(semente, 'add', 'LEIA.md')
   git(semente, 'commit', '--quiet', '-m', 'Commit da develop')
-  git(semente, 'push', '--quiet', 'origin', `HEAD:refs/heads/${RELEASE}`)
+  git(semente, 'push', '--quiet', 'origin', `HEAD:refs/heads/${BRANCH}`)
   return { url: `file://${bare}`, sha: git(semente, 'rev-parse', 'HEAD'), semente }
 }
 
@@ -88,24 +88,25 @@ describe('web/ops/publicar-front: conferências que não precisam de servidor', 
     LFTP_PASSWORD: SENHA,
   }
 
-  const publicar = ({ sha = repo.sha, release = RELEASE, pasta = dist, extra = {}, sem = [] } = {}) => {
+  const publicar = ({ sha = repo.sha, branch = BRANCH, pasta = dist, extra = {}, sem = [] } = {}) => {
     const env = { ...ambiente, ...configuracao, ...extra }
     for (const nome of sem) delete env[nome]
-    return spawnSync(SCRIPT, [pasta, repo.url, release, sha], { env, encoding: 'utf8' })
+    return spawnSync(SCRIPT, [pasta, repo.url, branch, sha], { env, encoding: 'utf8' })
   }
 
-  test('recusa um SHA que não é a ponta da release, antes de conectar', () => {
+  test('recusa um SHA que não é a ponta da stage, antes de conectar', () => {
     escrever(repo.semente, { 'LEIA.md': 'mais um commit\n' })
-    git(repo.semente, 'commit', '--quiet', '-am', 'Outro commit da release')
-    git(repo.semente, 'push', '--quiet', 'origin', `HEAD:refs/heads/${RELEASE}`)
+    git(repo.semente, 'commit', '--quiet', '-am', 'Outro commit da stage')
+    git(repo.semente, 'push', '--quiet', 'origin', `HEAD:refs/heads/${BRANCH}`)
     const r = publicar()
     assert.equal(r.status, 65)
     assert.match(r.stderr, /não é a ponta/)
   })
 
-  test('recusa um SHA inexistente, a release com mais de um nível e um SHA mal formado', () => {
+  test('recusa um SHA inexistente, uma branch que não é a stage e um SHA mal formado', () => {
     assert.equal(publicar({ sha: '0'.repeat(40) }).status, 65)
-    assert.equal(publicar({ release: 'release/2026/12-04' }).status, 64)
+    for (const outra of ['release/2026-12-04', 'main', 'develop', 'stage/outra', 'stagee', 'stage;x'])
+      assert.equal(publicar({ branch: outra }).status, 64, outra)
     assert.equal(publicar({ sha: 'abc123' }).status, 64)
   })
 
@@ -352,7 +353,7 @@ describe('web/ops/publicar-front: espelhamento por FTPS', { skip: pular }, () =>
       ...extra,
     }
     for (const nome of sem) delete env[nome]
-    return spawnSync(SCRIPT, [dist, repo.url, RELEASE, repo.sha], { env, encoding: 'utf8' })
+    return spawnSync(SCRIPT, [dist, repo.url, BRANCH, repo.sha], { env, encoding: 'utf8' })
   }
 
   const intocado = () => {
@@ -385,11 +386,10 @@ describe('web/ops/publicar-front: espelhamento por FTPS', { skip: pular }, () =>
     assert.equal(remoto.ler(tls, 'outro-site/index.html'), 'não é do Aciona\n')
   })
 
-  test('versao.json leva o SHA e o nome da release', () => {
+  test('versao.json leva só o SHA', () => {
     assert.equal(publicar().status, 0)
     assert.deepEqual(JSON.parse(remoto.ler(tls, 'public_html/versao.json')), {
       sha: repo.sha,
-      release: RELEASE,
     })
   })
 

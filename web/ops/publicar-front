@@ -1,6 +1,6 @@
 #!/bin/bash
 # Publica o build do front na hospedagem, por FTPS (ou SFTP), espelhando a pasta do site.
-# Uso: publicar-front DIST REPOSITORIO RELEASE SHA
+# Uso: publicar-front DIST REPOSITORIO BRANCH SHA   (BRANCH é sempre stage)
 #
 # Configuração, pelo ambiente aciona-front:
 #   ACIONA_FTP_URL      servidor, protocolo e porta: ftp://host (FTPS explícito), ftps://host ou sftp://host:porta
@@ -21,18 +21,18 @@ falta() {
 }
 
 if [[ $# != 4 ]]; then
-  printf 'Uso: publicar-front DIST REPOSITORIO RELEASE SHA\n' >&2
+  printf 'Uso: publicar-front DIST REPOSITORIO stage SHA\n' >&2
   exit 64
 fi
 
 dist=$1
 repository=$2
-release=$3
+branch=$3
 revision=$4
 
-# A release tem um nível só, como o ambiente exige: release/2026-12-04.
-if [[ ! $release =~ ^release/[A-Za-z0-9._-]+$ ]]; then
-  printf 'Release inválida: %s\n' "$release" >&2
+# O front só sai da stage.
+if [[ $branch != stage ]]; then
+  printf 'Branch inválida: %s. O front só é publicado a partir da stage.\n' "$branch" >&2
   exit 64
 fi
 if [[ ! $revision =~ ^[0-9a-f]{40}$ ]]; then
@@ -77,10 +77,10 @@ if [[ $ftp_url == sftp://* ]]; then
   fi
 fi
 
-# A revisão só vale se ainda for a ponta da branch da release.
-tip=$(git ls-remote --heads "$repository" "refs/heads/$release" | cut -f1)
+# A revisão só vale se ainda for a ponta da stage.
+tip=$(git ls-remote --heads "$repository" "refs/heads/$branch" | cut -f1)
 if [[ $tip != "$revision" ]]; then
-  printf 'A revisão %s não é a ponta de %s.\n' "$revision" "$release" >&2
+  printf 'A revisão %s não é a ponta de %s.\n' "$revision" "$branch" >&2
   exit 65
 fi
 
@@ -98,7 +98,7 @@ trap 'rm -rf -- "$work"' EXIT
 stage=$work/site
 mkdir -- "$stage"
 cp -a -- "$dist/." "$stage/"
-printf '{"sha":"%s","release":"%s"}\n' "$revision" "$release" >"$stage/versao.json"
+printf '{"sha":"%s"}\n' "$revision" >"$stage/versao.json"
 
 {
   printf 'set net:max-retries 2\nset net:timeout 20\nset net:reconnect-interval-base 3\n'
@@ -154,7 +154,7 @@ EOF
 } >"$work/publicar.lftp"
 
 if ! lftp -f "$work/publicar.lftp" </dev/null; then
-  printf 'A publicação falhou no meio: o site pode estar parcialmente atualizado. Rode a release de novo.\n' >&2
+  printf 'A publicação falhou no meio: o site pode estar parcialmente atualizado. Rode a publicação de novo.\n' >&2
   exit 1
 fi
 printf 'Front publicado em %s (origem %s).\n' "$ftp_folder" "$revision"
