@@ -312,7 +312,7 @@ describe('web/ops/publicar-front: espelhamento por FTPS', { skip: pular }, () =>
     const cert = spawnSync(
       'openssl',
       ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', chave, '-out', ca, '-days', '2',
-        '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'],
+        '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost'],
       { encoding: 'utf8' },
     )
     assert.equal(cert.status, 0, cert.stderr)
@@ -454,8 +454,11 @@ describe('web/ops/publicar-front: espelhamento por FTPS', { skip: pular }, () =>
     intocado()
   })
 
-  test('ACIONA_FTP_CERTIFICADO com a impressão do certificado do servidor: publica sem a CA', () => {
-    const r = publicar({ sem: ['ACIONA_FTP_CA'], extra: { ACIONA_FTP_CERTIFICADO: impressao } })
+  // O certificado de teste só vale para o nome localhost: pelo IP, o nome não bate, como no caso real.
+  const pelaIp = () => ({ ACIONA_FTP_URL: `ftp://127.0.0.1:${tls.porta}` })
+
+  test('ACIONA_FTP_CERTIFICADO com a impressão do certificado do servidor: publica sem a CA, mesmo com o nome que não bate', () => {
+    const r = publicar({ sem: ['ACIONA_FTP_CA'], extra: { ...pelaIp(), ACIONA_FTP_CERTIFICADO: impressao } })
     assert.equal(r.status, 0, r.stdout + r.stderr)
     assert.equal(remoto.ler(tls, 'public_html/index.html'), '<title>Aciona</title>\n')
     assert.ok(remoto.envios(tls).some((e) => e.metodo === 'PUT'))
@@ -463,7 +466,15 @@ describe('web/ops/publicar-front: espelhamento por FTPS', { skip: pular }, () =>
 
   test('ACIONA_FTP_CERTIFICADO com outra impressão: recusa antes de enviar qualquer arquivo', () => {
     const outra = impressao.replace(/^../, (par) => (par === 'AA' ? 'BB' : 'AA'))
-    const r = publicar({ sem: ['ACIONA_FTP_CA'], extra: { ACIONA_FTP_CERTIFICADO: outra } })
+    const r = publicar({ sem: ['ACIONA_FTP_CA'], extra: { ...pelaIp(), ACIONA_FTP_CERTIFICADO: outra } })
+    assert.notEqual(r.status, 0)
+    assert.match(r.stderr, /Certificate verification/)
+    assert.deepEqual(remoto.envios(tls), [])
+    intocado()
+  })
+
+  test('nome que não bate com o certificado, com a CA e sem a impressão: recusa, então só a impressão libera', () => {
+    const r = publicar({ extra: pelaIp() })
     assert.notEqual(r.status, 0)
     assert.match(r.stderr, /Certificate verification/)
     assert.deepEqual(remoto.envios(tls), [])
