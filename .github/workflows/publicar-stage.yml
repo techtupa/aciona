@@ -1,8 +1,8 @@
-name: Publicar release do Aciona
+name: Publicar a stage do Aciona
 
 on:
   push:
-    branches: ['release/**']
+    branches: [stage]
 
 permissions:
   contents: read
@@ -37,7 +37,7 @@ jobs:
           fi
           release_sha=$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)
           if [[ "$release_sha" != "$GITHUB_SHA" ]]; then
-            echo 'Esta revisão já foi substituída na branch da release.' >&2
+            echo 'Esta revisão já foi substituída na ponta da stage.' >&2
             exit 1
           fi
           npm exec --yes --package=supabase@2.122.0 -- supabase db push \
@@ -65,7 +65,9 @@ jobs:
       - name: Verificar a origem do frontend publicado
         run: node api/verificar-cors.mjs https://api-aciona.techtupa.com.br https://aciona.techtupa.com.br
 
-  front:
+  # A prévia e o envio rodam no mesmo ambiente, cada um com a sua aprovação: a prévia gera o build e mostra
+  # o que o espelho enviaria e apagaria, sem enviar nem apagar nada; o envio publica o mesmo build.
+  front-previa:
     runs-on: ubuntu-latest
     environment: aciona-front
     timeout-minutes: 12
@@ -78,13 +80,13 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - name: Conferir a ponta da release
+      - name: Conferir a ponta da stage
         shell: bash
         run: |
           set -euo pipefail
-          release_sha=$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)
-          if [[ "$release_sha" != "$GITHUB_SHA" ]]; then
-            echo 'Esta revisão já foi substituída na branch da release.' >&2
+          stage_sha=$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)
+          if [[ "$stage_sha" != "$GITHUB_SHA" ]]; then
+            echo 'Esta revisão já foi substituída na ponta da stage.' >&2
             exit 1
           fi
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -119,8 +121,65 @@ jobs:
             fi
           done
           npm run build
-      # Só este passo recebe o usuário e a senha do FTP; a senha segue pelo ambiente (LFTP_PASSWORD),
-      # nunca pela linha de comando. A publicação espelha o build na pasta do site (web/ops/publicar-front).
+      # O .htaccess é um arquivo oculto: sem include-hidden-files ele ficaria fora do artifact.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: front-dist
+          path: web/dist
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+      # Só este passo e o do envio recebem o usuário e a senha do FTP; a senha segue pelo ambiente
+      # (LFTP_PASSWORD), nunca pela linha de comando. Com --previa, nada é enviado nem apagado.
+      - name: Prévia do que será enviado e apagado
+        shell: bash
+        env:
+          ACIONA_FTP_URL: ${{ vars.ACIONA_FTP_URL }}
+          ACIONA_FTP_PASTA: ${{ vars.ACIONA_FTP_PASTA }}
+          ACIONA_FTP_HOST_KEY: ${{ vars.ACIONA_FTP_HOST_KEY }}
+          ACIONA_FTP_CERTIFICADO: ${{ vars.ACIONA_FTP_CERTIFICADO }}
+          ACIONA_FTP_USUARIO: ${{ secrets.ACIONA_FTP_USUARIO }}
+          LFTP_PASSWORD: ${{ secrets.ACIONA_FTP_SENHA }}
+        run: |
+          set -euo pipefail
+          web/ops/publicar-front --previa web/dist "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_REF_NAME" "$GITHUB_SHA"
+
+  front:
+    needs: front-previa
+    runs-on: ubuntu-latest
+    environment: aciona-front
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    concurrency:
+      group: aciona-front-publicacao
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Conferir a ponta da stage
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage_sha=$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)
+          if [[ "$stage_sha" != "$GITHUB_SHA" ]]; then
+            echo 'Esta revisão já foi substituída na ponta da stage.' >&2
+            exit 1
+          fi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24.16.0'
+      - name: Instalar o lftp
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends lftp
+      # O mesmo build da prévia, sem gerar outro.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: front-dist
+          path: web/dist
+      # A publicação espelha o build na pasta do site (web/ops/publicar-front).
       - name: Publicar na hospedagem
         shell: bash
         env:
