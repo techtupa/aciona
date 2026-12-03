@@ -76,6 +76,8 @@ test('o prompt traz a escala, a revisão humana e o limite da IA', () => {
   // revisão só quando não dá para saber qual é o problema; falta de detalhe sobre o impacto não basta
   assert.match(sistema.content, /não permite saber qual é o problema/);
   assert.match(sistema.content, /sem pedir mais detalhes/);
+  // sinal que pode ser risco a pessoas, sem confirmação no relato, nunca recebe nível baixo: vai para revisão
+  assert.match(sistema.content, /pode indicar risco a pessoas, mas não o confirma/);
   assert.match(sistema.content, /só fatos que estão no relato/);
   // a IA só sugere: não avisa ninguém nem despacha atendimento (ORB-16)
   assert.match(sistema.content, /não aciona ninguém/);
