@@ -232,24 +232,25 @@ node --env-file=api/.env api/teste-areas.mjs
 
 O projeto Docker `aciona-api` usa o proxy HTTPS existente na VPS. O contêiner entra em uma rede dedicada, publica sem abrir uma porta no host e monta em `/app`, em modo somente leitura, a pasta da release, com o `server.mjs` e o `src/` da revisão. O modelo [compose.vps.yaml](compose.vps.yaml) e o script [ops/deploy](ops/deploy) são mantidos na VPS por um administrador: o merge sozinho não os atualiza. A imagem do Node.js fica fixada por digest.
 
-A publicação sai de uma branch `release/AAAA-MM-DD`, criada a partir da `develop`, e é uma só para a API e para o front. O push dispara **Publicar release do Aciona**, com dois jobs, cada um no seu ambiente do GitHub. Quem aprova escolhe o que vai: só a API, só o front ou os dois.
+A publicação sai da branch `stage`. Um PR da `develop` para a `stage` (só por *merge commit*) leva para lá o que vai para produção, e o merge dispara **Publicar a stage do Aciona**, com três jobs, cada um no seu ambiente do GitHub. Quem aprova escolhe o que vai: só a API, só o front ou os dois.
 
-- **`api`** (ambiente `aciona-api`): espera a aprovação, aplica as migrações, publica pelo acesso restrito (`ops/ssh-deploy`) e confere o `/health` e o CORS. O script da VPS só aceita o SHA que for a ponta de uma branch `release/*` no GitHub, conferida por ele mesmo, e restaura a configuração anterior se a verificação falhar.
-- **`front`** (ambiente `aciona-front`): espera a aprovação, gera o build do commit da release (`npm ci`, lint, `npm test` e build, com os endereços de produção lidos do ambiente), envia o build por FTPS para a pasta do site na Hostinger e confere o `versao.json` no site. O envio é um espelho (`web/ops/publicar-front`, com `lftp`): o que não está no build é apagado, exceto o `.well-known`, e a pasta só é espelhada se o `.htaccess` dela for o do Aciona. O `versao.json` traz o SHA e a release. O rastro de cada publicação é o histórico de deployments do ambiente `aciona-front` (**Code > Deployments** no GitHub), com o SHA, a release e quem aprovou.
+- **`api`** (ambiente `aciona-api`): espera a aprovação, aplica as migrações, publica pelo acesso restrito (`ops/ssh-deploy`) e confere o `/health` e o CORS. O script da VPS só aceita o SHA que for a ponta da `stage` no GitHub, conferida por ele mesmo com `git ls-remote`, e restaura a configuração anterior se a verificação falhar.
+- **`front-previa`** (ambiente `aciona-front`, **primeira aprovação do front**): gera o build do commit (`npm ci`, lint, `npm test` e build, com os endereços de produção lidos do ambiente), guarda o `dist` como artifact (com o `.htaccess`) e roda `web/ops/publicar-front --previa`. O log mostra o que o espelho enviaria e o que apagaria, e nada é enviado nem apagado.
+- **`front`** (ambiente `aciona-front`, **segunda aprovação do front**): só roda depois da prévia (`needs`). Baixa o mesmo artifact, sem gerar outro build, e envia por FTPS para a pasta do site na Hostinger (`web/ops/publicar-front`, com `lftp`); depois confere o `versao.json` no site. O envio é um espelho: o que não está no build é apagado, exceto o `.well-known`, e a pasta só é espelhada se o `.htaccess` dela for o do Aciona. O `versao.json` traz o SHA. O rastro de cada publicação é o histórico de deployments do ambiente `aciona-front` (**Code > Deployments** no GitHub), com o SHA e quem aprovou.
 
-A aprovação do ambiente é a decisão humana, e a promoção tem um lugar só, a release. O front não passa por branch: a `deploy/aciona` deixa de ser usada e é encerrada depois da primeira publicação por FTP (veja [Encerrar a deploy/aciona](#encerrar-a-deployaciona)).
+A aprovação do ambiente é a decisão humana, e a promoção tem um lugar só, a `stage`. O front não passa por branch de implantação: a `deploy/aciona` deixa de ser usada e é encerrada depois da primeira publicação por FTP (veja [Encerrar a deploy/aciona](#encerrar-a-deployaciona)). Só a ponta da `stage` é publicada: o workflow, o `publicar-front` e o script da VPS conferem isso, então uma execução antiga, depois de outro merge na `stage`, é recusada.
 
 ### Configuração do GitHub (administrador)
 
-- Ambiente `aciona-api`: revisor obrigatório, com **Prevent self-review**, e branches do ambiente limitadas a `release/*`. Os segredos `ACIONA_DEPLOY_KEY` e `ACIONASUPABASEDB_URL` e a variável `ACIONA_SSH_HOST_KEY` ficam nele.
-- Ruleset para `release/**`: só administrador cria e apaga, sem force-push.
-- Ambiente `aciona-front`: revisores obrigatórios (os mesmos do `aciona-api`), com **Prevent self-review**, sem bypass de administrador e com as branches do ambiente limitadas a `release/*`. Toda `VITE_*` vai para o navegador: só valor público.
+- Ambiente `aciona-api`: revisor obrigatório, com **Prevent self-review**, e branches do ambiente limitadas a `stage`. Os segredos `ACIONA_DEPLOY_KEY` e `ACIONASUPABASEDB_URL` e a variável `ACIONA_SSH_HOST_KEY` ficam nele.
+- Ruleset da `stage`: só por PR, sem force-push, sem apagar e com *merge commit* como único método de merge permitido (sem squash nem rebase: com eles, a `stage` divergiria da `develop` e cada PR seguinte conflitaria). Crie a `stage` **antes** do ruleset, na ordem de [Primeira publicação pela stage](#primeira-publicação-pela-stage), porque o ruleset bloqueia o push direto.
+- Ruleset `release/**` e a branch `release/2026-12-03`: a branch foi removida em 03/12; falta só remover o ruleset `release/**`, **depois da primeira publicação pela `stage`**.
+- Ambiente `aciona-front`: revisores obrigatórios (os mesmos do `aciona-api`), com **Prevent self-review**, sem bypass de administrador e com as branches do ambiente limitadas a `stage`. Como a prévia e o envio rodam nele, o front pede **duas aprovações** por publicação: a da prévia (confira no log o que será enviado e apagado) e a do envio. Toda `VITE_*` vai para o navegador: só valor público.
   - **Variáveis:** `VITE_API_URL` (`https://api-aciona.techtupa.com.br`), `VITE_SUPABASE_URL`, `ACIONA_FTP_URL` (servidor, protocolo e porta: `ftp://ftp.aciona.techtupa.com.br` para FTPS explícito, `ftps://host` para o implícito ou, se a hospedagem só oferecer SFTP, `sftp://host:porta`) e `ACIONA_FTP_PASTA` (a pasta do site no servidor, por exemplo `/public_html`).
   - **Só para SFTP:** a variável `ACIONA_FTP_HOST_KEY`, a linha do `known_hosts` do servidor (`ssh-keyscan -p PORTA host`, com o fingerprint conferido no painel da hospedagem). Sem ela, o job falha: ele não confia na chave do servidor sem conferir.
   - **Certificado fixado (opcional):** a variável `ACIONA_FTP_CERTIFICADO`, a impressão SHA-1 do certificado do servidor FTP. Só é preciso quando nenhum nome do certificado aponta para o servidor, como na Hostinger (veja [Certificado do FTP](#certificado-do-ftp)).
   - **Segredos:** `VITE_SUPABASE_PUBLISHABLE_KEY`, `ACIONA_FTP_USUARIO` e `ACIONA_FTP_SENHA`.
 - Usuário FTP só para o Aciona, restrito à pasta do site (não use a conta principal da hospedagem). O envio exige TLS: sem `ACIONA_FTP_CERTIFICADO`, o certificado precisa ser válido para o nome do servidor; com ela, só o certificado com aquela impressão é aceito. Em qualquer caso, o job falha em vez de enviar sem proteção.
-- O nome da release tem **um nível só** (`release/2026-12-04`). O ambiente com `release/*` recusa nomes com barra a mais, como `release/2026/12`: o workflow dispararia e o job seria barrado. Para uma segunda release no mesmo dia, use `release/2026-12-04-2`.
 
 #### Certificado do FTP
 
@@ -268,7 +269,7 @@ A saída do SHA-1 vem como `sha1 Fingerprint=AB:CD:...`: o valor da variável é
 
 **Situação atual (03/12/2026).** A variável `ACIONA_FTP_CERTIFICADO` já está cadastrada no ambiente `aciona-front`. A SHA-1 foi conferida pela SHA-256, que era a mesma vista de duas redes. O certificado atual vence em 10/01/2027.
 
-**Renovação.** O certificado é Let's Encrypt, e a Let's Encrypt costuma renovar antes do vencimento, então a impressão pode mudar antes de 10/01/2027. Quando mudar, a publicação falha com `Certificate verification` e a impressão nova aparece no log (`... (AB:CD:...)`). Antes de atualizar a variável, repita a conferência acima, de duas redes, e confirme a SHA-256; só então troque o valor de `ACIONA_FTP_CERTIFICADO` no ambiente `aciona-front` e rode a release de novo.
+**Renovação.** O certificado é Let's Encrypt, e a Let's Encrypt costuma renovar antes do vencimento, então a impressão pode mudar antes de 10/01/2027. Quando mudar, a publicação falha com `Certificate verification` e a impressão nova aparece no log (`... (AB:CD:...)`). Antes de atualizar a variável, repita a conferência acima, de duas redes, e confirme a SHA-256; só então troque o valor de `ACIONA_FTP_CERTIFICADO` no ambiente `aciona-front` e rode a publicação de novo.
 
 ### Instalação na VPS (administrador)
 
@@ -301,9 +302,31 @@ Use sempre `config --quiet`: sem ele, o comando imprime as variáveis do `runtim
 
 Na primeira instalação, a produção ainda roda a revisão anterior à pasta `src`, e os dois diffs **não são vazios**:
 - **Modelo:** só o volume muda, de arquivo para pasta. `source` deixa de terminar em `/server.mjs` e `target` deixa de ser `/app/server.mjs`: passam a ser a pasta da release e `/app`. O `command` continua `node /app/server.mjs`.
-- **Script:** só a extração da release (`api/server.mjs` e `api/src`) e a conferência da branch `release/*`.
+- **Script:** só a extração da release (`api/server.mjs` e `api/src`) e a conferência da branch, que passa de `release/*` para a `stage`.
 
 Qualquer outra diferença, como um ajuste feito direto na VPS: pare e combine com o time. Para desfazer, copie os arquivos de `$BACKUP` de volta com `cp -a`. As publicações seguintes não mudam o modelo, e o diff dele sai vazio.
+
+### Instalar só o script de deploy
+
+Para quem administra a VPS, quando só o `ops/deploy` mudou (o modelo do Compose fica como está), como na troca de `release/*` para a `stage` (ORB-79). Rode como root (`sudo -i`), sem publicação em andamento, com o SHA completo do commit da `develop` que traz a mudança:
+
+```sh
+( set -euo pipefail
+COMMIT=SHA_COMPLETO_DO_COMMIT
+DIR=$(mktemp -d); BASE=https://raw.githubusercontent.com/techtupa/aciona/$COMMIT/api
+curl -fsSL "$BASE/ops/deploy" -o "$DIR/deploy"
+bash -n "$DIR/deploy" && echo 'script ok'
+BACKUP=/root/aciona-api-anterior-$(date +%Y%m%d%H%M%S); install -d -m 0700 "$BACKUP"
+cp -a /usr/local/libexec/aciona-api/deploy "$BACKUP/"
+install "$DIR/deploy" /usr/local/libexec/aciona-api/deploy
+chown --reference="$BACKUP/deploy" /usr/local/libexec/aciona-api/deploy
+chmod --reference="$BACKUP/deploy" /usr/local/libexec/aciona-api/deploy
+stat -c '%a %U:%G %n' /usr/local/libexec/aciona-api/deploy
+echo '== diff do script'; diff -u "$BACKUP/deploy" /usr/local/libexec/aciona-api/deploy || true
+echo "cópia do script anterior em $BACKUP" )
+```
+
+O diff deve mostrar só a conferência da branch: sai o `ls-remote` de `refs/heads/release/*` e entra o de `refs/heads/stage`. Qualquer outra diferença: pare e combine com o time. Para desfazer, copie `$BACKUP/deploy` de volta com `cp -a`. Depois desta troca, o script recusa `release/*` (saída 65): instale só quando a `stage` for a próxima publicação.
 
 As funções de IA (ORB-87 e ORB-89) só ligam com as variáveis abaixo no `/etc/aciona-api/runtime.env`. O comando mostra quais já estão preenchidas, sem imprimir os valores:
 
@@ -313,37 +336,40 @@ for v in OPENAI_API_KEY OPENAI_BASE_URL OPENAI_MODEL OPENAI_REASONING_EFFORT; do
 done
 ```
 
-`OPENAI_REASONING_EFFORT` é opcional. Sem `OPENAI_BASE_URL`, `OPENAI_API_KEY` ou `OPENAI_MODEL`, a integração fica desligada e a API segue sem sugestão. Acrescente o que faltar antes da primeira release: o contêiner só lê o arquivo quando é recriado.
+`OPENAI_REASONING_EFFORT` é opcional. Sem `OPENAI_BASE_URL`, `OPENAI_API_KEY` ou `OPENAI_MODEL`, a integração fica desligada e a API segue sem sugestão. Acrescente o que faltar antes da primeira publicação: o contêiner só lê o arquivo quando é recriado.
 
-### Publicar uma release
+### Publicar pela stage
 
-1. Quem tem permissão cria `release/AAAA-MM-DD` a partir da `develop` já com os PRs que vão para produção, e faz o push da branch.
-2. No GitHub, abra a execução e **Review deployments**. Os dois jobs esperam: `aciona-api` e `aciona-front`. Outra pessoa revisa o que vai sair e aprova só o que entra nesta release. **Rejeite o que não vai**: a execução fica vermelha, o que é esperado, e o job rejeitado não deixa a fila parada.
+1. Abra um PR da `develop` para a `stage`, só com o que vai para produção, e peça a revisão. Faça o merge por *merge commit* (o ruleset só permite esse).
+2. O merge dispara a execução. No GitHub, abra-a e **Review deployments**: esperam o `aciona-api` e a prévia do front (`aciona-front`). Outra pessoa revisa o que vai sair e aprova só o que entra. **Rejeite o que não vai**: a execução fica vermelha, o que é esperado, e o job rejeitado não deixa a fila parada.
 3. Quando vão os dois, **aprove primeiro a API**: o front não deve chamar uma rota que a API ainda não tem. Espere o job `api` terminar e confira o SHA publicado: `node api/smoke.mjs https://api-aciona.techtupa.com.br SHA_COMPLETO` e `curl -fsS https://api-aciona.techtupa.com.br/health`.
-4. Depois aprove o `aciona-front` na mesma tela. O job envia o build e termina quando o site serve a revisão (ele confere o `versao.json` por cerca de 1 minuto). Se o envio falhar no meio, o site pode ficar parcialmente atualizado: rode o job de novo (**Re-run failed jobs**, com nova aprovação). Confira você mesmo: `curl -fsS https://aciona.techtupa.com.br/versao.json` deve mostrar `{"sha":"SHA_COMPLETO","release":"release/AAAA-MM-DD"}`. Se só a última conferência falhar, o envio já terminou: veja o cache da hospedagem e abra o `versao.json` no navegador.
-5. Um administrador apaga a branch `release/...`. Isso impede reexecutar uma release antiga: o script da VPS e o job do front passam a recusar o SHA.
+4. **Primeira aprovação do front (prévia).** Aprove o `aciona-front` da prévia. O job gera o build e mostra, no passo "Prévia do que será enviado e apagado", a lista do que o espelho enviaria e apagaria. Leia a lista: o que não está no build e não é `.well-known` será apagado. Nada é enviado nem apagado nesse passo. Se a lista estiver errada, rejeite a segunda aprovação.
+5. **Segunda aprovação do front (envio).** Terminada a prévia, o job `front` pede a sua aprovação. Aprovar publica o mesmo build da prévia (o artifact, sem novo build). O job termina quando o site serve a revisão (ele confere o `versao.json` por cerca de 1 minuto). Se o envio falhar no meio, o site pode ficar parcialmente atualizado: rode o job de novo (**Re-run failed jobs**, com nova aprovação). Confira você mesmo: `curl -fsS https://aciona.techtupa.com.br/versao.json` deve mostrar `{"sha":"SHA_COMPLETO"}`. Se só a última conferência falhar, o envio já terminou: veja o cache da hospedagem e abra o `versao.json` no navegador.
+6. Não há branch para apagar: a `stage` fica. Reexecutar uma publicação antiga não é possível depois de outro merge, porque o SHA deixou de ser a ponta da `stage`.
 
 A checagem dos PRs para `develop` roda sem a chave de deploy.
 
-### Primeira release (ORB-73)
+### Primeira publicação pela stage
 
-A produção ainda está na revisão `29941be`, anterior à pasta `src`. A primeira release troca o formato (de arquivo para pasta) e aplica as 10 migrações que faltam no banco. Faça antes: a configuração do GitHub, a instalação na VPS e a conferência das variáveis `OPENAI_*`.
+A produção ainda está na revisão `29941be`, anterior à pasta `src`. A primeira publicação troca o formato (de arquivo para pasta) e aplica as 10 migrações que faltam no banco. Faça antes: a configuração do GitHub, a instalação na VPS e a conferência das variáveis `OPENAI_*`.
 
-**A migração do ORB-87 apaga a categoria de todas as ocorrências existentes, sem volta.** Todas passam a `a_classificar`, inclusive as categorias que os moradores escolheram no formulário, e o síndico classifica de novo. Se a categoria atual interessa, faça a cópia **antes** de criar a release, por exemplo com um backup do projeto no Supabase ou um dump da tabela `ocorrencias`. Depois das migrações, uma falha da publicação não as desfaz: a API anterior continua funcionando com o banco novo.
+**A migração do ORB-87 apaga a categoria de todas as ocorrências existentes, sem volta.** Todas passam a `a_classificar`, inclusive as categorias que os moradores escolheram no formulário, e o síndico classifica de novo. Se a categoria atual interessa, faça a cópia **antes** de criar a `stage`, por exemplo com um backup do projeto no Supabase ou um dump da tabela `ocorrencias`. Depois das migrações, uma falha da publicação não as desfaz: a API anterior continua funcionando com o banco novo.
 
-Roteiro:
-1. Conferir as variáveis `OPENAI_*` no `runtime.env` (comando acima).
-2. Decidir sobre a cópia das categorias e, se for o caso, fazê-la.
-3. Criar a branch `release/AAAA-MM-DD` e fazer o push.
-4. Aprovar no GitHub: a API primeiro. O front, se vai junto, depois (veja [Publicar uma release](#publicar-uma-release)).
-5. Conferir o `/health` e o smoke com o SHA publicado e, se o front foi, o `versao.json`.
-6. Apagar a branch `release/...`.
+A ordem importa, porque **criar a `stage` dispara o workflow**. Ela só pode ser criada depois do merge do PR da `stage` na `develop`, e depois dos ajustes abaixo:
+1. Merge deste PR na `develop`.
+2. Quem administra a VPS reinstala o `ops/deploy` (comando em [Instalar só o script de deploy](#instalar-só-o-script-de-deploy)). Enquanto o script antigo estiver lá, ele só aceita `release/*` e recusa a `stage` (saída 65); com o novo, é o contrário.
+3. Quem administra o GitHub troca as branches dos ambientes `aciona-api` e `aciona-front` de `release/*` para `stage`.
+4. Conferir as variáveis `OPENAI_*` no `runtime.env` (comando acima) e decidir sobre a cópia das categorias.
+5. Criar a `stage` a partir do commit que vai para produção e fazer o push; isso dispara a primeira execução. Em seguida, criar o ruleset da `stage`.
+6. Aprovar no GitHub: a API primeiro; o front, se vai junto, depois, nas duas aprovações (veja [Publicar pela stage](#publicar-pela-stage)).
+7. Conferir o `/health` e o smoke com o SHA publicado e, se o front foi, o `versao.json`.
+8. Depois da primeira publicação conferida, remover o ruleset `release/**`.
 
 O teste de rollback é opcional: veja [Teste de rollback](#teste-de-rollback-opcional-fora-de-semana-de-demo).
 
 ### Rollback
 
-A reversão é um commit na `develop` e uma nova release, que mantém as migrações já aplicadas. Nunca publique um commit mais antigo do que as migrações já aplicadas: o `db push` pode recusar e a publicação parar no meio (comportamento esperado da CLI, não verificado). As migrações não têm volta; corrija o banco com uma migração compatível.
+A reversão é um `git revert` na `develop` (sem apagar migrações) e um PR da `develop` para a `stage`, que mantém as migrações já aplicadas. Nunca publique um commit mais antigo do que as migrações já aplicadas: o `db push` pode recusar e a publicação parar no meio (comportamento esperado da CLI, não verificado). As migrações não têm volta; corrija o banco com uma migração compatível.
 
 Em emergência, o administrador pode apontar para a pasta da release anterior, guardada na VPS pelo SHA em `/var/lib/aciona-api/releases/`. **Ainda não exercitado.** Confirme que a pasta existe e recrie só o serviço `api`:
 
@@ -359,27 +385,28 @@ Isso não passa pelo script nem pelo GitHub: avise o time e corrija depois pelo 
 
 ### Reverter o front
 
-Pelo fluxo normal: crie `release/AAAA-MM-DD-2` a partir do SHA da publicação anterior e aprove **só o `aciona-front`**; rejeite o `aciona-api`. O SHA anterior está no histórico de deployments do ambiente `aciona-front` (**Code > Deployments**) e, para a publicação em curso, no `versao.json` do site. Confira com `curl -fsS https://aciona.techtupa.com.br/versao.json`. A execução roda o workflow do próprio commit, então só dá para voltar a uma release que já tenha o job `front` por FTP.
+Pelo fluxo normal: reverta na `develop` o que mudou no front e leve a reversão à `stage` por PR. Aprove **só o `aciona-front`** (a prévia e o envio); rejeite o `aciona-api`. O SHA anterior está no histórico de deployments do ambiente `aciona-front` (**Code > Deployments**) e, para a publicação em curso, no `versao.json` do site. Confira com `curl -fsS https://aciona.techtupa.com.br/versao.json`. A execução roda o workflow do próprio commit da `stage`, então só dá para voltar a um estado que já tenha o job `front` por FTP.
 
 #### Primeira publicação do front (emergência)
 
-O build de 28/11 (`708adf8`) não registra o SHA nem passou por este fluxo: voltar a ele não é possível pela release. **Procedimento de emergência, ainda não exercitado.** Um administrador, no próprio computador, com o `lftp` instalado e a tag `front-2026-11-28` (veja [Encerrar a deploy/aciona](#encerrar-a-deployaciona)), avisando o time. Ele envia o build do `708adf8` pelo mesmo script, que confere a ponta da "release" no repositório local:
+O build de 28/11 (`708adf8`) não registra o SHA nem passou por este fluxo: voltar a ele não é possível pela `stage`. **Procedimento de emergência, ainda não exercitado.** Um administrador, no próprio computador, com o `lftp` instalado e a tag `front-2026-11-28` (veja [Encerrar a deploy/aciona](#encerrar-a-deployaciona)), avisando o time. Ele envia o build do `708adf8` pelo mesmo script. O script confere a ponta da `stage` num repositório; por isso a emergência usa um repositório temporário com a `stage` apontando para o SHA, sem mexer na `stage` do GitHub nem na local:
 
 ```sh
 SHA=$(git rev-parse front-2026-11-28^{commit})
-git branch release/emergencia-708adf8 "$SHA"
+REPO=$(mktemp -d); git init -q --bare "$REPO"; git push -q "$REPO" "$SHA:refs/heads/stage"
 BUILD=$(mktemp -d); git archive "$SHA" | tar -x -C "$BUILD"
 export ACIONA_FTP_URL=ftp://ftp.aciona.techtupa.com.br ACIONA_FTP_PASTA=/public_html ACIONA_FTP_USUARIO=USUARIO_FTP
 read -rs LFTP_PASSWORD && export LFTP_PASSWORD   # digite a senha: ela não aparece nem fica no histórico
-web/ops/publicar-front "$BUILD" . release/emergencia-708adf8 "$SHA"
-git branch -D release/emergencia-708adf8
+web/ops/publicar-front --previa "$BUILD" "$REPO" stage "$SHA"   # confira o que será enviado e apagado
+web/ops/publicar-front "$BUILD" "$REPO" stage "$SHA"
+rm -rf "$REPO" "$BUILD"
 ```
 
-Use os mesmos valores das variáveis do ambiente `aciona-front`, inclusive `ACIONA_FTP_CERTIFICADO`, se ela existir lá. Depois, corrija pelo caminho normal: uma release nova com o front corrigido.
+Use os mesmos valores das variáveis do ambiente `aciona-front`, inclusive `ACIONA_FTP_CERTIFICADO`, se ela existir lá. Depois, corrija pelo caminho normal: um PR para a `stage` com o front corrigido.
 
 ### Encerrar a deploy/aciona
 
-A `deploy/aciona` deixa de receber o front. O administrador a encerra **depois da primeira publicação por FTP conferida** (o site abre, o login funciona, recarregar `/ocorrencias/fila` não dá 404 e o `versao.json` mostra o SHA da release):
+A `deploy/aciona` deixa de receber o front. O administrador a encerra **depois da primeira publicação por FTP conferida** (o site abre, o login funciona, recarregar `/ocorrencias/fila` não dá 404 e o `versao.json` mostra o SHA publicado):
 
 1. Criar uma tag no `708adf8`, o último build publicado por ela: `git tag front-2026-11-28 708adf8 && git push origin front-2026-11-28`. Sem a tag, o commit se perde quando a branch é apagada. A tag pode ser criada antes, sem risco.
 2. No painel da Hostinger, desligar a implantação por Git do site do Aciona.
@@ -389,9 +416,9 @@ Enquanto a implantação por Git estiver ligada, não faça push na `deploy/acio
 
 ### Teste de rollback (opcional, fora de semana de demo)
 
-**Ainda não exercitado em produção.** Provoca uma falha de propósito para ver o script restaurar a revisão anterior. A API fica indisponível por cerca de um minuto na tentativa, e as migrações da release já terão sido aplicadas. Não faça em semana de demo.
+**Ainda não exercitado em produção.** Provoca uma falha de propósito para ver o script restaurar a revisão anterior. A API fica indisponível por cerca de um minuto na tentativa, e as migrações da publicação já terão sido aplicadas. Não faça em semana de demo.
 
-1. Crie a branch e o push. Com o job parado na aprovação, quebre só o comando do modelo instalado:
+1. Faça o merge do PR na `stage`. Com o job parado na aprovação, quebre só o comando do modelo instalado:
 
 ```sh
 sed -i 's|"/app/server.mjs"\]|"/app/rollback-de-proposito.mjs"]|' /etc/aciona-api/compose.yaml
@@ -400,14 +427,13 @@ grep -n 'command:' /etc/aciona-api/compose.yaml
 
 2. Aprove. A publicação deve falhar no passo **Publicar pelo acesso restrito da API**, com `Falha ao validar <SHA>. Restaurando a revisão anterior.` e `Revisão anterior restaurada.` O `/health` deve voltar a mostrar o SHA de antes.
 3. Devolva o modelo correto logo em seguida, com os mesmos comandos `install`, `chown` e `chmod` da instalação, a partir de `$DIR/compose.yaml`. Enquanto ele estiver quebrado, toda publicação falha. Confira que o `command` voltou a `/app/server.mjs`.
-4. No GitHub, **Re-run failed jobs**, com nova aprovação, sem criar outra branch. A publicação deve terminar com o smoke e o CORS aprovados e o `/health` com o SHA novo.
-5. Apague a branch `release/...`.
+4. No GitHub, **Re-run failed jobs**, com nova aprovação, sem novo merge. A publicação deve terminar com o smoke e o CORS aprovados e o `/health` com o SHA novo.
 
 ### Preparação da publicação de ocorrências (ORB-49)
 
-O Compose instalado em `/etc/aciona-api/compose.yaml` lê `/etc/aciona-api/runtime.env` (proprietário root, modo 0600). Nesse arquivo ficam `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` e `ALLOWED_ORIGIN=https://aciona.techtupa.com.br`. Use a chave publicável com a sessão do usuário. O arquivo `.env` gerado em cada release guarda o SHA. Antes da promoção, compare o template instalado com o versionado e preserve a configuração persistente e a revisão anterior.
+O Compose instalado em `/etc/aciona-api/compose.yaml` lê `/etc/aciona-api/runtime.env` (proprietário root, modo 0600). Nesse arquivo ficam `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` e `ALLOWED_ORIGIN=https://aciona.techtupa.com.br`. Use a chave publicável com a sessão do usuário. O arquivo `.env` gerado em cada publicação guarda o SHA. Antes da promoção, compare o template instalado com o versionado e preserve a configuração persistente e a revisão anterior.
 
-1. Confira que a revisão candidata inclui as rotas de gravação, consulta e vínculos (PR #10). Revise todas as migrações presentes nesse SHA, inclusive o catálogo do PR #15 se estiver integrado. Ao preparar a release ([Publicar uma release](#publicar-uma-release)), confira o workflow resultante e retire a simulação histórica fixada em uma revisão antiga. O fluxo normal executa a simulação e aplica as migrações da própria revisão antes do SSH, usando o segredo existente `ACIONASUPABASEDB_URL` no ambiente `aciona-api`. As migrações são aplicadas em ordem de data. Não promova uma migração com data anterior à última já aplicada no hospedado: o `db push` recusa, e a publicação para no meio.
+1. Confira que a revisão candidata inclui as rotas de gravação, consulta e vínculos (PR #10). Revise todas as migrações presentes nesse SHA, inclusive o catálogo do PR #15 se estiver integrado. Ao preparar a publicação ([Publicar pela stage](#publicar-pela-stage)), confira o workflow resultante e retire a simulação histórica fixada em uma revisão antiga. O fluxo normal executa a simulação e aplica as migrações da própria revisão antes do SSH, usando o segredo existente `ACIONASUPABASEDB_URL` no ambiente `aciona-api`. As migrações são aplicadas em ordem de data. Não promova uma migração com data anterior à última já aplicada no hospedado: o `db push` recusa, e a publicação para no meio.
 2. Antes da aplicação, confira o histórico de migrações e a possibilidade de recuperação do banco. O rollback do serviço restaura Compose e revisão da API. Migrações já aplicadas exigem recuperação própria ou correção compatível. O deploy fixa a CLI do Supabase na versão 2.122.0. Localmente, o `npx supabase` usa a versão mais recente, o que não muda a aplicação do SQL das migrações.
 3. O inventário de 26/11 confirmou o hospedado vazio (sem tabelas, contas ou histórico de migrações): a primeira publicação aplica todas as migrações do zero, e os condomínios e as contas da demo precisam ser criados. Com acesso autorizado ao projeto hospedado, confira se Vista e Aurora e suas contas fictícias já existem. Reutilize os IDs encontrados. Crie apenas os registros ausentes e vincule o morador e o síndico aos respectivos condomínios. O seed completo é de desenvolvimento.
 4. Após a promoção, confirme o SHA com o smoke e execute `node api/verificar-cors.mjs https://api-aciona.techtupa.com.br https://aciona.techtupa.com.br`. Em caso de falha funcional após o deploy, confira a revisão em execução e use o procedimento de reversão acima.
