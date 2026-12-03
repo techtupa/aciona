@@ -239,3 +239,16 @@ FROM (VALUES
 JOIN condominios c ON c.nome = v.condominio
 JOIN areas_atendimento a ON a.slug = v.area
 ON CONFLICT DO NOTHING;
+
+-- ORB-57: responsáveis de demonstração. No Vista, a Elétrica é do prestador (conta bloqueada: pode ser responsável
+-- mesmo assim) e a Jardinagem da moradora, ambas designadas pelo síndico do Vista; a Hidráulica fica sem responsável.
+-- O Aurora fica sem nenhum, para mostrar o estado "Nenhum responsável configurado" e o isolamento entre condomínios.
+INSERT INTO designacoes_responsavel (condominio_id, area_id, usuario_id, designado_por)
+SELECT c.id, a.id, d.usuario_id, d.autor
+FROM (VALUES
+  ('00000000-0000-0000-0000-0000000000a7'::uuid, 'Vista', 'eletrica', '00000000-0000-0000-0000-0000000000a2'::uuid),
+  ('00000000-0000-0000-0000-0000000000a1'::uuid, 'Vista', 'jardinagem-e-areas-externas', '00000000-0000-0000-0000-0000000000a2'::uuid)
+) AS d (usuario_id, condominio, area, autor)
+JOIN condominios c ON c.nome = d.condominio
+JOIN areas_atendimento a ON a.slug = d.area
+ON CONFLICT DO NOTHING;

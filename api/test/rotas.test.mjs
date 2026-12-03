@@ -36,6 +36,8 @@ describe('rota desconhecida', () => {
 const ROTAS = [
   { caminho: '/meus-condominios', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
   { caminho: '/condominios/1/pessoas-elegiveis', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
+  { caminho: '/condominios/1/responsaveis', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
+  { caminho: '/condominios/1/areas/2/responsavel', metodos: 'PUT, DELETE, OPTIONS', recusados: ['GET', 'POST', 'PATCH'] },
   { caminho: '/areas', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
   { caminho: '/ocorrencias', metodos: 'GET, POST, OPTIONS', recusados: ['PUT', 'PATCH', 'DELETE'] },
   { caminho: '/ocorrencias/AC-0001/sugestao-categoria', metodos: 'POST, OPTIONS', recusados: ['GET', 'PUT', 'PATCH', 'DELETE'] },
@@ -72,7 +74,7 @@ for (const { caminho, metodos, recusados } of ROTAS) {
     }
 
     test('405 para outra origem não libera CORS', async () => {
-      const resposta = await cenario.api.pedir(caminho, { method: 'DELETE', origem: 'https://outra.teste' });
+      const resposta = await cenario.api.pedir(caminho, { method: recusados[0], origem: 'https://outra.teste' });
       assert.equal(resposta.headers.get('allow'), metodos);
       await conferirJson(resposta, 405, { error: 'method_not_allowed' }, { origem: null });
     });
