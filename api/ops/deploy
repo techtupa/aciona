@@ -19,17 +19,17 @@ repository=https://github.com/techtupa/aciona.git
 exec 9>"$state/deploy.lock"
 flock -w 60 9
 
-# A revisão só vale se for a ponta de uma branch release/* no GitHub; quem chama não escolhe a branch.
-remote_refs=$(git ls-remote --heads "$repository" 'refs/heads/release/*')
-release_ref=$(awk -v sha="$revision" '$1 == sha && $2 ~ /^refs\/heads\/release\/[A-Za-z0-9._\/-]+$/ { print $2; exit }' <<<"$remote_refs")
-if [[ -z $release_ref ]]; then
-  printf 'A revisão solicitada não é a ponta de nenhuma branch release/*.\n' >&2
+# A revisão só vale se for a ponta da branch stage no GitHub; quem chama não escolhe a branch.
+stage_ref=refs/heads/stage
+tip=$(git ls-remote --heads "$repository" "$stage_ref" | awk -v ref="$stage_ref" '$2 == ref { print $1 }')
+if [[ -z $tip || $tip != "$revision" ]]; then
+  printf 'A revisão solicitada não é a ponta da stage.\n' >&2
   exit 65
 fi
 
-git --git-dir="$state/git" fetch --quiet --no-tags --depth=1 "$repository" "$release_ref"
+git --git-dir="$state/git" fetch --quiet --no-tags --depth=1 "$repository" "$stage_ref"
 if [[ $(git --git-dir="$state/git" rev-parse FETCH_HEAD) != "$revision" ]]; then
-  printf 'A revisão solicitada deixou de ser a ponta da branch %s.\n' "$release_ref" >&2
+  printf 'A revisão solicitada deixou de ser a ponta da stage.\n' >&2
   exit 65
 fi
 
