@@ -1,8 +1,14 @@
+
+import { useState } from 'react'
 import StatusBadge from './StatusBadge'
 import './OccurrenceItem.css'
 import { MapPin } from 'lucide-react'
 
-function OccurrenceItem({ occurrence }) {
+function OccurrenceItem({
+    occurrence,
+    categories = [],
+    onClassify,
+}) {
     const statusLabels = {
         registered: 'Registrada',
         progress: 'Em atendimento',
@@ -11,11 +17,91 @@ function OccurrenceItem({ occurrence }) {
 
     const classification = occurrence.classification
 
+    const [selectedCategory, setSelectedCategory] = useState(
+        classification?.categoria?.slug ??
+        classification?.sugestao?.slug ??
+        '',
+    )
+    const [saving, setSaving] = useState(false)
+    const [classificationError, setClassificationError] = useState('')
+
     const formattedDate = new Intl.DateTimeFormat('pt-BR', {
         day: '2-digit',
         month: '2-digit',
         year: 'numeric',
     }).format(new Date(occurrence.createdAt))
+
+    async function handleClassification() {
+        if (!selectedCategory || saving) return
+
+        setSaving(true)
+        setClassificationError('')
+
+        try {
+            const result = await onClassify(
+                occurrence.number,
+                selectedCategory,
+            )
+
+            if (!result?.ok) {
+                setClassificationError(
+                    'Não foi possível salvar a categoria. Tente novamente.',
+                )
+            }
+        } catch {
+            setClassificationError(
+                'Não foi possível salvar a categoria. Tente novamente.',
+            )
+        } finally {
+            setSaving(false)
+        }
+    }
+
+    function renderCategoryEditor() {
+        return (
+            <div className="occurrence-item__category-editor">
+                <label htmlFor={`category-${occurrence.id}`}>
+                    Escolha a categoria
+                </label>
+
+                <select
+                    id={`category-${occurrence.id}`}
+                    value={selectedCategory}
+                    onChange={(event) => {
+                        setSelectedCategory(event.target.value)
+                        setClassificationError('')
+                    }}
+                    disabled={saving || categories.length === 0}
+                >
+                    <option value="">Selecione uma categoria</option>
+
+                    {categories.map((category) => (
+                        <option key={category.slug} value={category.slug}>
+                            {category.areaNome} — {category.nome}
+                        </option>
+                    ))}
+                </select>
+
+                <button
+                    type="button"
+                    onClick={handleClassification}
+                    disabled={saving || !selectedCategory}
+                >
+                    {saving ? 'Salvando…' : 'Salvar categoria'}
+                </button>
+
+                {classificationError && (
+                    <p role="alert">{classificationError}</p>
+                )}
+
+                {categories.length === 0 && (
+                    <p role="status">
+                        Não foi possível carregar as categorias.
+                    </p>
+                )}
+            </div>
+        )
+    }
 
     function renderClassification() {
         if (classification?.estado === 'a_classificar') {
@@ -26,7 +112,10 @@ function OccurrenceItem({ occurrence }) {
             )
         }
 
-        if (classification?.estado === 'sugerida' && classification.sugestao) {
+        if (
+            classification?.estado === 'sugerida' &&
+            classification.sugestao
+        ) {
             return (
                 <div className="occurrence-item__classification">
                     <span>Categoria sugerida pela IA</span>
@@ -61,6 +150,17 @@ function OccurrenceItem({ occurrence }) {
         )
     }
 
+    function renderClassificationActions() {
+        if (
+            classification?.estado === 'confirmada' ||
+            classification?.estado === 'corrigida'
+        ) {
+            return null
+        }
+
+        return renderCategoryEditor()
+    }
+
     return (
         <article className="occurrence-item">
             <div className="occurrence-item__content">
@@ -78,6 +178,7 @@ function OccurrenceItem({ occurrence }) {
                 </div>
 
                 {renderClassification()}
+                {renderClassificationActions()}
             </div>
 
             <div className="occurrence-item__details">

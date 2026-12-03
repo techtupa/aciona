@@ -5,7 +5,12 @@ import CondominiumSelector from '../components/CondominiumSelector'
 import OccurrenceItem from '../components/OccurrenceItem'
 import Button from '../components/Button'
 import { lerToken } from '../lib/supabase'
-import { buscarMeusCondominios, buscarOcorrencias } from '../services/api'
+import {
+    buscarMeusCondominios,
+    buscarOcorrencias,
+    buscarAreas,
+    classificarOcorrencia,
+} from '../services/api'
 import './FilaOcorrencias.css'
 
 // Situação como a API devolve → situação como o OccurrenceItem espera.
@@ -41,27 +46,73 @@ const errorMessage = (
 
 // Devolve { items, total, perPage } quando a página chega, ou só { status } quando a busca falha.
 async function fetchPage(condominiumId, page) {
-    const response = await buscarOcorrencias(await lerToken(), condominiumId, page)
-    const items = response.dados?.ocorrencias
-    const total = response.dados?.total
-    const perPage = response.dados?.por_pagina
-    if (
-        !response.ok ||
-        !Array.isArray(items) ||
-        !Number.isInteger(total) ||
-        !Number.isInteger(perPage)
-    ) {
-        return { status: response.status }
+    try {
+        const token = await lerToken()
+        const response = await buscarOcorrencias(token, condominiumId, page)
+
+        const items = response.dados?.ocorrencias
+        const total = response.dados?.total
+        const perPage = response.dados?.por_pagina
+
+        if (
+            !response.ok ||
+            !Array.isArray(items) ||
+            !Number.isInteger(total) ||
+            !Number.isInteger(perPage)
+        ) {
+            return { status: response.status }
+        }
+
+        return { items: items.map(toOccurrence), total, perPage }
+    } catch {
+        return { status: 0 }
     }
-    return { items: items.map(toOccurrence), total, perPage }
 }
 
 // Fila de um condomínio. Quem usa passa o id como key: ao trocar de condomínio, a fila
 // recomeça da primeira página e as respostas do anterior são descartadas.
-function CondominiumQueue({ condominium }) {
+function CondominiumQueue({ condominium, categories }) {
     const [queue, setQueue] = useState(null)
     const [failure, setFailure] = useState(null)
     const [loadingMore, setLoadingMore] = useState(false)
+
+    async function handleClassify(numero, categoriaSlug) {
+        try {
+            const token = await lerToken()
+            const response = await classificarOcorrencia(
+                token,
+                numero,
+                categoriaSlug,
+            )
+
+            if (!response.ok || !response.dados?.classificacao) {
+                return {
+                    ok: false,
+                    status: response.status,
+                }
+            }
+
+            setQueue((currentQueue) => {
+                if (!currentQueue) return currentQueue
+
+                return {
+                    ...currentQueue,
+                    items: currentQueue.items.map((occurrence) =>
+                        occurrence.number === numero
+                            ? {
+                                ...occurrence,
+                                classification: response.dados.classificacao,
+                            }
+                            : occurrence,
+                    ),
+                }
+            })
+
+            return { ok: true }
+        } catch {
+            return { ok: false, status: 0 }
+        }
+    }
 
     useEffect(() => {
         let active = true
@@ -76,6 +127,8 @@ function CondominiumQueue({ condominium }) {
     }, [condominium.id])
 
     async function loadMore() {
+        if (loadingMore) return
+
         setLoadingMore(true)
         setFailure(null)
         const page = queue.page + 1
@@ -112,6 +165,8 @@ function CondominiumQueue({ condominium }) {
             <OccurrenceItem
                 key={occurrence.id}
                 occurrence={occurrence}
+                categories={categories}
+                onClassify={handleClassify}
             />
         ))
     }
@@ -143,20 +198,66 @@ function CondominiumQueue({ condominium }) {
 
 function FilaOcorrencias() {
     const [searchParams, setSearchParams] = useSearchParams()
+    const [areasResponse, setAreasResponse] = useState(null)
     const [condominiumsResponse, setCondominiumsResponse] = useState(null)
 
     useEffect(() => {
         let active = true
-        lerToken()
-            .then(buscarMeusCondominios)
-            .then((response) => {
-                if (active) setCondominiumsResponse(response)
-            })
+
+        async function loadCondominiums() {
+            try {
+                const token = await lerToken()
+                const response = await buscarMeusCondominios(token)
+
+                if (active) {
+                    setCondominiumsResponse(response)
+                }
+            } catch {
+                if (active) {
+                    setCondominiumsResponse({
+                        ok: false,
+                        status: 0,
+                        dados: null,
+                    })
+                }
+            }
+        }
+
+        loadCondominiums()
+
         return () => {
             active = false
         }
     }, [])
 
+    useEffect(() => {
+        let active = true
+
+        async function loadAreas() {
+            try {
+                const token = await lerToken()
+                const response = await buscarAreas(token)
+
+                if (active) {
+                    setAreasResponse(response)
+                }
+            } catch {
+                if (active) {
+                    setAreasResponse({
+                        ok: false,
+                        status: 0,
+                        dados: null,
+                    })
+                }
+            }
+        }
+
+        loadAreas()
+
+        return () => {
+            active = false
+        }
+    }, [])
     const list = condominiumsResponse?.dados?.condominios
     const condominiums =
         condominiumsResponse?.ok && Array.isArray(list)
@@ -168,7 +269,17 @@ function FilaOcorrencias() {
                 }))
             : null
 
-    // O condomínio ativo é o da URL. Se ela não indicar um da lista, vale o primeiro.
+    const categories =
+        areasResponse?.ok && Array.isArray(areasResponse.dados?.areas)
+            ? areasResponse.dados.areas.flatMap((area) =>
+                (Array.isArray(area.categorias) ? area.categorias : []).map(
+                    (category) => ({
+                        ...category,
+                        areaNome: area.nome,
+                    }),
+                ),
+            )
+            : []
     const requestedId = searchParams.get('condominio')
     const selectedCondominium =
         condominiums?.find((condominium) => condominium.id === requestedId) ??
@@ -212,6 +323,7 @@ function FilaOcorrencias() {
                             <CondominiumQueue
                                 key={selectedId}
                                 condominium={selectedCondominium}
+                                categories={categories}
                             />
                         </>
                     ) : (
