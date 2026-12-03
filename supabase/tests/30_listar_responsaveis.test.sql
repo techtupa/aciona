@@ -1,7 +1,7 @@
 -- ORB-57: listar_responsaveis. O síndico do condomínio, com a conta ativa, vê cada área ativa do catálogo
 -- com o responsável vigente (ou sem ninguém). Área inativa não aparece. Nunca telefone nem e-mail.
 BEGIN;
-SELECT plan(28);
+SELECT plan(30);
 
 -- as áreas associadas pelo seed ficam fora: este teste controla exatamente quem tem área
 DELETE FROM vinculos_areas;
@@ -61,6 +61,7 @@ INSERT INTO vinculos_areas (usuario_id, condominio_id, area_id) VALUES
   ('00000000-0000-0000-0000-000000003005', current_setting('teste.vista')::int, current_setting('teste.eletrica')::int),
   ('00000000-0000-0000-0000-000000003005', current_setting('teste.vista')::int, current_setting('teste.hidraulica')::int),
   ('00000000-0000-0000-0000-000000003006', current_setting('teste.vista')::int, current_setting('teste.elevadores')::int),
+  ('00000000-0000-0000-0000-000000003005', current_setting('teste.vista')::int, current_setting('teste.elevadores')::int),
   ('00000000-0000-0000-0000-000000003007', current_setting('teste.vista')::int, current_setting('teste.jardinagem')::int),
   ('00000000-0000-0000-0000-000000003009', current_setting('teste.aurora')::int, current_setting('teste.eletrica')::int);
 -- a Elétrica do Vista já teve o Bruno antes da Ana: o histórico não entra na listagem
@@ -150,15 +151,26 @@ SELECT is(
    FROM listar_responsaveis(current_setting('teste.vista')::int) WHERE area_slug = 'eletrica'),
   TRUE, 'quem perdeu a área não é mais o responsável');
 
--- defesa: mesmo com a designação aberta, quem deixou de ser elegível (aqui, sem perfil) não é listado
+-- o responsável perde o perfil: a listagem mostra a designação como está no banco (sem nome), e o síndico consegue trocar.
+-- Esconder a designação deixaria a área "sem responsável" na tela e travaria a troca em 23505 (a versão nula não é a aberta).
 RESET ROLE;
 DELETE FROM perfis WHERE id = '00000000-0000-0000-0000-000000003006';
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000003001","role":"authenticated"}';
 SELECT is(
-  (SELECT designacao_id IS NULL AND usuario_id IS NULL
+  (SELECT designacao_id IS NOT NULL AND usuario_id = '00000000-0000-0000-0000-000000003006'
+          AND nome_completo IS NULL AND papel = 'prestador'
    FROM listar_responsaveis(current_setting('teste.vista')::int) WHERE area_slug = 'elevadores'),
-  TRUE, 'a designação de quem deixou de ser elegível não vale na listagem');
+  TRUE, 'a designação de quem ficou sem perfil continua na listagem, sem nome');
+SELECT set_config('teste.d_sem_perfil', designacao_id::text, TRUE)
+FROM listar_responsaveis(current_setting('teste.vista')::int) WHERE area_slug = 'elevadores';
+SELECT is(
+  (SELECT alterado FROM definir_responsavel(current_setting('teste.vista')::int, current_setting('teste.elevadores')::int,
+     '00000000-0000-0000-0000-000000003005', current_setting('teste.d_sem_perfil')::int)),
+  TRUE, 'com a versão que a listagem mostrou, o síndico troca o responsável sem perfil');
+SELECT is(
+  (SELECT nome_completo FROM listar_responsaveis(current_setting('teste.vista')::int) WHERE area_slug = 'elevadores'),
+  'Ana Prestadora', 'e a listagem passa a mostrar a nova responsável');
 
 -- quem não é síndico do condomínio, ou está com a conta bloqueada, não lista
 SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000003008","role":"authenticated"}';
