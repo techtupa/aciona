@@ -68,6 +68,64 @@ describe('pessoas elegíveis', () => {
   }
 });
 
+describe('responsáveis por área', () => {
+  const LINHAS = [
+    {
+      area_id: 1, area_nome: 'Elétrica', area_slug: 'eletrica',
+      designacao_id: 7, usuario_id: 'u1', nome_completo: 'Ana', papel: 'prestador',
+      desde: '2026-12-02T20:00:00+00:00', designado_por: 'u9', designado_por_nome: 'Sérgio', telefone: 'fora',
+    },
+    {
+      area_id: 2, area_nome: 'Hidráulica', area_slug: 'hidraulica',
+      designacao_id: null, usuario_id: null, nome_completo: null, papel: null,
+      desde: null, designado_por: null, designado_por_nome: null,
+    },
+  ];
+
+  test('o serviço pede ao repositório recebido e monta área e responsável só com os campos do contrato', async () => {
+    const chamadas = [];
+    const servico = criarServicoCondominios({
+      async listarResponsaveis(...argumentos) {
+        chamadas.push(argumentos);
+        return { dados: LINHAS };
+      },
+    });
+
+    assert.deepEqual(await servico.listarResponsaveis('token', 3), {
+      areas: [
+        {
+          area: { id: 1, nome: 'Elétrica', slug: 'eletrica' },
+          responsavel: {
+            designacao_id: 7, usuario_id: 'u1', nome_completo: 'Ana', papel: 'prestador',
+            desde: '2026-12-02T20:00:00+00:00', designado_por: { id: 'u9', nome_completo: 'Sérgio' },
+          },
+        },
+        { area: { id: 2, nome: 'Hidráulica', slug: 'hidraulica' }, responsavel: null },
+      ],
+    });
+    assert.deepEqual(chamadas, [['token', 3]]);
+  });
+
+  test('quem designou sem conta vira designado_por nulo', async () => {
+    const servico = criarServicoCondominios({
+      listarResponsaveis: async () => ({ dados: [{ ...LINHAS[0], designado_por: null, designado_por_nome: null }] }),
+    });
+    const { areas } = await servico.listarResponsaveis('token', 3);
+    assert.equal(areas[0].responsavel.designado_por, null);
+  });
+
+  for (const [nome, retorno, esperado] of [
+    ['falha do repositório', { falha: 'sessao_invalida' }, { falha: 'sessao_invalida' }],
+    ['recusa 42501 do banco', { erro: { status: 403, corpo: { code: '42501' } } }, { falha: 'sem_acesso' }],
+    ['outro erro do banco', { erro: { status: 500, corpo: { code: 'XX000' } } }, { falha: 'falha_consulta' }],
+  ]) {
+    test(`${nome} vira a falha certa`, async () => {
+      const servico = criarServicoCondominios({ listarResponsaveis: async () => retorno });
+      assert.deepEqual(await servico.listarResponsaveis('token', 3), esperado);
+    });
+  }
+});
+
 describe('validarBusca', () => {
   test('sem busca, vale null', () => {
     assert.deepEqual(validarBusca(null), { busca: null });

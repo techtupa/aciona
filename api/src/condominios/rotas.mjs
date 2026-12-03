@@ -70,3 +70,30 @@ export const rotaPessoasElegiveis = {
   caminho: '/condominios/:condominio_id/pessoas-elegiveis',
   metodos: { GET: listarPessoasElegiveis },
 };
+
+// ORB-57: GET /condominios/:condominio_id/responsaveis — as áreas ativas do catálogo, cada uma com o responsável
+// vigente ou sem ele, para o síndico configurar e para o encaminhamento. Sem paginação: o catálogo é pequeno e fixo.
+// O banco recusa quem não é síndico do condomínio (403).
+async function listarResponsaveis(request, response, parametros, trechos) {
+  const token = lerToken(request);
+  if (!token) {
+    sendJson(response, 401, SEM_LOGIN);
+    return;
+  }
+  const condominio = validarCondominio(trechos.condominio_id);
+  if (condominio.campos) {
+    responderFalha(response, { falha: 'dados_invalidos', campos: condominio.campos });
+    return;
+  }
+  const resultado = await servico.listarResponsaveis(token, condominio.condominioId);
+  if (resultado.falha) {
+    responderFalha(response, resultado);
+    return;
+  }
+  sendJson(response, 200, { condominio_id: condominio.condominioId, areas: resultado.areas });
+}
+
+export const rotaResponsaveis = {
+  caminho: '/condominios/:condominio_id/responsaveis',
+  metodos: { GET: listarResponsaveis },
+};

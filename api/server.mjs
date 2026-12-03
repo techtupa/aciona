@@ -1,13 +1,14 @@
 import { createServer } from 'node:http';
 import { rotaAreas } from './src/areas/rotas.mjs';
-import { rotaMeusCondominios, rotaPessoasElegiveis } from './src/condominios/rotas.mjs';
+import { rotaMeusCondominios, rotaPessoasElegiveis, rotaResponsaveis } from './src/condominios/rotas.mjs';
 import { port } from './src/config.mjs';
 import { criarRoteador } from './src/http/roteador.mjs';
 import { rotaCategoria, rotaOcorrencias, rotaSugestaoCategoria } from './src/ocorrencias/rotas.mjs';
 import { rotaSaude } from './src/saude/rotas.mjs';
 
 const server = createServer(criarRoteador([
-  rotaSaude, rotaMeusCondominios, rotaPessoasElegiveis, rotaAreas, rotaOcorrencias, rotaSugestaoCategoria, rotaCategoria,
+  rotaSaude, rotaMeusCondominios, rotaPessoasElegiveis, rotaResponsaveis, rotaAreas, rotaOcorrencias,
+  rotaSugestaoCategoria, rotaCategoria,
 ]));
 
 server.listen(port, '0.0.0.0', () => {

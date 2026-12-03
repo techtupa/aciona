@@ -34,5 +34,29 @@ export function criarServicoCondominios(repositorio) {
       }));
       return { total, pessoas };
     },
+
+    // ORB-57: cada área ativa com o responsável vigente (ou sem ele). Só o síndico com conta ativa consulta: o banco
+    // confere e recusa com 42501. Telefone e e-mail nunca saem; o histórico fica no banco.
+    async listarResponsaveis(token, condominioId) {
+      const { dados, falha, erro } = await repositorio.listarResponsaveis(token, condominioId);
+      if (falha) return { falha };
+      if (erro) {
+        if (erro.corpo?.code === '42501') return { falha: 'sem_acesso' };
+        console.error('Erro do banco ao consultar:', erro.status, erro.corpo);
+        return { falha: 'falha_consulta' };
+      }
+      const areas = dados.map((l) => ({
+        area: { id: l.area_id, nome: l.area_nome, slug: l.area_slug },
+        responsavel: l.designacao_id === null ? null : {
+          designacao_id: l.designacao_id,
+          usuario_id: l.usuario_id,
+          nome_completo: l.nome_completo,
+          papel: l.papel,
+          desde: l.desde,
+          designado_por: l.designado_por === null ? null : { id: l.designado_por, nome_completo: l.designado_por_nome },
+        },
+      }));
+      return { areas };
+    },
   };
 }

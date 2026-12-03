@@ -9,4 +9,8 @@ export const repositorioCondominios = {
   listarPessoasElegiveis: (token, condominioId, busca, paginacao) => consultar(
     `rpc/pessoas_elegiveis?p_condominio_id=${condominioId}${busca === null ? '' : `&p_busca=${encodeURIComponent(busca)}`}`,
     token, { paginacao, devolverRecusa: true }),
+
+  // ORB-57: a função do banco confere se a pessoa é síndico do condomínio (42501) e lista as áreas ativas, sem paginar.
+  listarResponsaveis: (token, condominioId) => consultar(
+    `rpc/listar_responsaveis?p_condominio_id=${condominioId}`, token, { devolverRecusa: true }),
 };
