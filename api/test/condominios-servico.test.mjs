@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { criarServicoCondominios, validarBusca } from '../src/condominios/servico.mjs';
+import {
+  criarServicoCondominios, validarArea, validarBusca, validarCorpoDoResponsavel, validarDesignacao,
+} from '../src/condominios/servico.mjs';
 
 const PAGINACAO = { pagina: 2, porPagina: 5 };
 
@@ -124,6 +126,105 @@ describe('responsáveis por área', () => {
       assert.deepEqual(await servico.listarResponsaveis('token', 3), esperado);
     });
   }
+});
+
+describe('definir e desassociar responsável', () => {
+  const PESSOA = '5b2f0c1e-3a4d-4c6b-8f7e-9a0b1c2d3e4f';
+  const LINHA = {
+    designacao_id: 7, usuario_id: PESSOA, nome_completo: 'Ana', papel: 'prestador',
+    desde: '2026-12-02T20:00:00+00:00', designado_por: 'u9', designado_por_nome: 'Sérgio', alterado: true, telefone: 'fora',
+  };
+
+  test('definir pede ao repositório recebido e devolve só os campos do contrato', async () => {
+    const chamadas = [];
+    const servico = criarServicoCondominios({
+      async definirResponsavel(...argumentos) {
+        chamadas.push(argumentos);
+        return { dados: [LINHA] };
+      },
+    });
+
+    assert.deepEqual(await servico.definirResponsavel('token', 3, 2, PESSOA, null), {
+      responsavel: {
+        designacao_id: 7, usuario_id: PESSOA, nome_completo: 'Ana', papel: 'prestador',
+        desde: '2026-12-02T20:00:00+00:00', designado_por: { id: 'u9', nome_completo: 'Sérgio' },
+      },
+      alterado: true,
+    });
+    assert.deepEqual(chamadas, [['token', 3, 2, PESSOA, null]]);
+  });
+
+  test('desassociar pede ao repositório recebido e devolve só alterado', async () => {
+    const chamadas = [];
+    const servico = criarServicoCondominios({
+      async desassociarResponsavel(...argumentos) {
+        chamadas.push(argumentos);
+        return { dados: [{ alterado: false, outro: 1 }] };
+      },
+    });
+    assert.deepEqual(await servico.desassociarResponsavel('token', 3, 2, 7), { alterado: false });
+    assert.deepEqual(chamadas, [['token', 3, 2, 7]]);
+  });
+
+  // Um mesmo quadro de erros do banco vale para as duas operações; a pessoa inelegível tem uma resposta só.
+  for (const [nome, retorno, esperado] of [
+    ['falha do repositório', { falha: 'falha_gravacao' }, { falha: 'falha_gravacao' }],
+    ['sessão recusada', { falha: 'sessao_invalida' }, { falha: 'sessao_invalida' }],
+    ['42501', { erro: { status: 403, corpo: { code: '42501' } } }, { falha: 'sem_acesso' }],
+    ['P0002', { erro: { status: 404, corpo: { code: 'P0002' } } },
+      { falha: 'nao_encontrada', mensagem: 'Área ou designação não encontrada.' }],
+    ['22023', { erro: { status: 400, corpo: { code: '22023' } } },
+      { falha: 'dados_invalidos', campos: { usuario_id: 'Escolha uma pessoa elegível para esta área.' } }],
+    ['23514', { erro: { status: 400, corpo: { code: '23514' } } },
+      { falha: 'dados_invalidos', campos: { area_id: 'Esta área está inativa e não aceita responsável.' } }],
+    ['23505', { erro: { status: 409, corpo: { code: '23505' } } }, { falha: 'responsavel_alterado' }],
+    ['outro erro do banco', { erro: { status: 500, corpo: { code: 'XX000' } } }, { falha: 'falha_gravacao' }],
+    ['sucesso sem linha', { dados: [] }, { falha: 'falha_gravacao' }],
+  ]) {
+    test(`${nome} vira a falha certa, no definir e no desassociar`, async () => {
+      const servico = criarServicoCondominios({ definirResponsavel: async () => retorno, desassociarResponsavel: async () => retorno });
+      assert.deepEqual(await servico.definirResponsavel('token', 3, 2, PESSOA, null), esperado);
+      assert.deepEqual(await servico.desassociarResponsavel('token', 3, 2, 7), esperado);
+    });
+  }
+});
+
+describe('validar área, corpo do responsável e designação', () => {
+  const PESSOA = '5b2f0c1e-3a4d-4c6b-8f7e-9a0b1c2d3e4f';
+
+  test('área: inteiro positivo sem zero à esquerda', () => {
+    assert.deepEqual(validarArea('2'), { areaId: 2 });
+    for (const texto of ['', '0', '01', 'x', '1.5', '1000000000', undefined]) {
+      assert.deepEqual(validarArea(texto), { campos: { area_id: 'Informe a área.' } });
+    }
+  });
+
+  test('designação da consulta: inteiro positivo sem zero à esquerda', () => {
+    assert.deepEqual(validarDesignacao('7'), { designacaoId: 7 });
+    for (const texto of [null, '', '0', '07', 'x', '-1', '1.5', '1000000000']) {
+      assert.deepEqual(validarDesignacao(texto), { campos: { designacao_id: 'Informe a designação.' } });
+    }
+  });
+
+  test('corpo: pessoa em uuid (minúsculo) e designação atual inteira ou null explícito', () => {
+    assert.deepEqual(validarCorpoDoResponsavel({ usuario_id: PESSOA.toUpperCase(), designacao_atual_id: null }),
+      { usuarioId: PESSOA, designacaoAtualId: null });
+    assert.deepEqual(validarCorpoDoResponsavel({ usuario_id: PESSOA, designacao_atual_id: 7 }),
+      { usuarioId: PESSOA, designacaoAtualId: 7 });
+  });
+
+  test('corpo: campo ausente, nulo onde não pode e tipo errado são recusados, com a mensagem de cada campo', () => {
+    const PESSOA_FALTA = 'Informe a pessoa responsável.';
+    const VERSAO_FALTA = 'Informe a designação atual, ou null se a área estava sem responsável.';
+    assert.deepEqual(validarCorpoDoResponsavel({ designacao_atual_id: null }), { campos: { usuario_id: PESSOA_FALTA } });
+    assert.deepEqual(validarCorpoDoResponsavel({ usuario_id: PESSOA }), { campos: { designacao_atual_id: VERSAO_FALTA } });
+    assert.deepEqual(validarCorpoDoResponsavel({ usuario_id: null, designacao_atual_id: undefined }),
+      { campos: { usuario_id: PESSOA_FALTA, designacao_atual_id: VERSAO_FALTA } });
+    for (const corpo of [null, [], 'ana', 7]) {
+      assert.deepEqual(validarCorpoDoResponsavel(corpo),
+        { campos: { usuario_id: PESSOA_FALTA, designacao_atual_id: VERSAO_FALTA } });
+    }
+  });
 });
 
 describe('validarBusca', () => {

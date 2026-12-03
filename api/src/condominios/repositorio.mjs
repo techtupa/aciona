@@ -1,4 +1,4 @@
-import { consultar } from '../supabase.mjs';
+import { consultar, gravarPorRpc } from '../supabase.mjs';
 
 export const repositorioCondominios = {
   // Os vínculos da pessoa (a RLS só mostra os dela), cada um com o seu condomínio.
@@ -13,4 +13,14 @@ export const repositorioCondominios = {
   // ORB-57: a função do banco confere se a pessoa é síndico do condomínio (42501) e lista as áreas ativas, sem paginar.
   listarResponsaveis: (token, condominioId) => consultar(
     `rpc/listar_responsaveis?p_condominio_id=${condominioId}`, token, { devolverRecusa: true }),
+
+  // ORB-57: o banco confere síndico e conta ativa, a elegibilidade e a designação atual que o cliente viu,
+  // e devolve a recusa (42501, P0002, 22023, 23514 ou 23505) ao serviço.
+  definirResponsavel: (token, condominioId, areaId, usuarioId, designacaoAtualId) => gravarPorRpc('definir_responsavel', {
+    p_condominio_id: condominioId, p_area_id: areaId, p_usuario_id: usuarioId, p_designacao_atual_id: designacaoAtualId,
+  }, token),
+
+  desassociarResponsavel: (token, condominioId, areaId, designacaoId) => gravarPorRpc('desassociar_responsavel', {
+    p_condominio_id: condominioId, p_area_id: areaId, p_designacao_id: designacaoId,
+  }, token),
 };
