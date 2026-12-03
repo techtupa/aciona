@@ -2,7 +2,7 @@
 
 O contrato muda no mesmo PR que muda a rota; rota nova chega com a sua seção, escrita por quem faz o card.
 
-O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /meus-condominios`, `GET /condominios/{condominio_id}/pessoas-elegiveis`, `GET /areas`, `POST /ocorrencias/{numero}/sugestao-categoria` e `PATCH /ocorrencias/{numero}/categoria`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. O que depende de regra do banco (RLS, funções, restrições) foi conferido contra as migrações e os testes pgTAP de `supabase/tests/`, porque o Supabase falso dos testes da API não prova essas regras. Em cada seção, "Testes" diz qual arquivo confere o contrato.
+O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /meus-condominios`, `GET /condominios/{condominio_id}/pessoas-elegiveis`, `GET /condominios/{condominio_id}/responsaveis`, `PUT` e `DELETE /condominios/{condominio_id}/areas/{area_id}/responsavel`, `GET /areas`, `POST /ocorrencias/{numero}/sugestao-categoria` e `PATCH /ocorrencias/{numero}/categoria`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. O que depende de regra do banco (RLS, funções, restrições) foi conferido contra as migrações e os testes pgTAP de `supabase/tests/`, porque o Supabase falso dos testes da API não prova essas regras. Em cada seção, "Testes" diz qual arquivo confere o contrato.
 
 ## Comum a todas as rotas
 
@@ -249,6 +249,133 @@ As pessoas elegíveis a responsável num condomínio, para o síndico escolher q
 
 - **Banco:** `supabase/tests/24_pessoas_elegiveis.test.sql` confere a regra (síndico do condomínio e conta ativa, 42501 nos outros casos, áreas ativas, busca, ordem, sem telefone). A API chama `GET /rest/v1/rpc/pessoas_elegiveis` com `p_condominio_id`, `p_busca`, `limit` e `offset`; o 42501 do banco vira o 403.
 - **Testes:** `test/condominios-pessoas-elegiveis.test.mjs` (contrato), `test/condominios-servico.test.mjs` (montagem da lista, `validarBusca` e a tradução do 42501) e `test/rotas.test.mjs` (405 e CORS).
+
+## Responsáveis por área e condomínio (ORB-57)
+
+Quem **é** o responsável de cada área num condomínio. É diferente de quem **pode** sê-lo (`pessoas-elegiveis`, ORB-60): o síndico escolhe, entre os elegíveis para aquela área, uma pessoa por área. A regra, o histórico e a concorrência estão na função do banco e na [decisão 0003](../docs/decisoes/0003-responsavel-por-area.md); a API só valida o pedido e repassa.
+
+| Rota | O que faz |
+| --- | --- |
+| `GET /condominios/{condominio_id}/responsaveis` | Cada área ativa com o responsável vigente, ou `null`. |
+| `PUT /condominios/{condominio_id}/areas/{area_id}/responsavel` | Associa o responsável de uma área sem ninguém, ou substitui o atual. |
+| `DELETE /condominios/{condominio_id}/areas/{area_id}/responsavel?designacao_id=` | Desassocia o responsável atual; a área fica sem responsável. |
+
+- **Autenticação:** Bearer nas três. Sem ele, 401 `nao_autenticado`. Só o síndico do condomínio, com a conta ativa, consulta e altera; a função do banco confere isso por dentro.
+- **Sem histórico na API.** Substituir e desassociar fecham a designação e guardam quem fez e quando, mas o histórico só existe no banco: nenhuma rota o devolve.
+- **Nunca vêm telefone nem e-mail** em nenhuma resposta.
+
+### `GET /condominios/{condominio_id}/responsaveis`
+
+- **Entrada:** `condominio_id` no caminho (inteiro de 1 a 999999999, sem zero à esquerda). Não pagina: devolve todas as áreas ativas e ignora `pagina` e `por_pagina`.
+- **Sucesso:** 200
+
+  ```json
+  {
+    "condominio_id": 1,
+    "areas": [
+      {
+        "area": { "id": 1, "nome": "Elétrica", "slug": "eletrica" },
+        "responsavel": {
+          "designacao_id": 7,
+          "usuario_id": "00000000-0000-0000-0000-0000000000a7",
+          "nome_completo": "Paulo Prestador Vista",
+          "papel": "prestador",
+          "desde": "2026-12-02T20:00:00+00:00",
+          "designado_por": { "id": "00000000-0000-0000-0000-0000000000a2", "nome_completo": "Sérgio Síndico Vista" }
+        }
+      },
+      { "area": { "id": 2, "nome": "Hidráulica", "slug": "hidraulica" }, "responsavel": null }
+    ]
+  }
+  ```
+
+  - Só as **áreas ativas**, em ordem de nome (como o `GET /areas`). A área inativa fica de fora, mesmo com responsável: a designação continua no banco e volta à lista se a área for reativada.
+  - `responsavel: null` é "esta área não tem responsável configurado". O front mostra isso, em vez de supor alguém.
+  - `designacao_id` é a versão que o `PUT` e o `DELETE` pedem de volta.
+  - `papel`: o papel de acesso da pessoa nesse condomínio (`sindico`, `morador` ou `prestador`). Ser responsável não muda o acesso de ninguém.
+  - A lista mostra a designação aberta **como está no banco**: quem perdeu o perfil continua responsável, com `nome_completo: null`, para o síndico poder trocá-lo. Quem designou pode vir como `designado_por: null` (conta apagada) ou com `nome_completo: null`.
+  - Quem perde a área no vínculo deixa de ser responsável (o banco fecha a designação) e a área volta a `responsavel: null`. Recuperar a área não traz a designação de volta.
+  - Sem nenhuma área ativa: `"areas": []`.
+
+### `PUT /condominios/{condominio_id}/areas/{area_id}/responsavel`
+
+- **Entrada:** `condominio_id` e `area_id` no caminho (inteiros de 1 a 999999999, sem zero à esquerda) e um corpo JSON de até 16 KB (16384 bytes), com `Content-Type: application/json`:
+
+  | Campo | Tipo e limites | Obrigatório |
+  | --- | --- | --- |
+  | `usuario_id` | uuid de quem passa a responder pela área (aceita maiúsculas) | sim |
+  | `designacao_atual_id` | inteiro de 1 a 2147483647: o `designacao_id` que o cliente viu na lista; `null` explícito se a área estava sem responsável | sim: o campo ausente é 400 |
+
+  Campos a mais são ignorados. Corpo `null`, lista ou texto conta como os dois campos ausentes. O `null` é explícito de propósito: quem esquece o campo não sobrescreve às cegas.
+- **Ordem das conferências:** token, tipo e tamanho do corpo, JSON, depois `condominio_id`, `area_id`, `usuario_id` e `designacao_atual_id` (todos os inválidos aparecem juntos em `campos`, nessa ordem) e, por último, o banco. Com pedido inválido, o banco não é chamado.
+- **Sucesso:** 200
+
+  ```json
+  {
+    "condominio_id": 1,
+    "area_id": 2,
+    "responsavel": {
+      "designacao_id": 9,
+      "usuario_id": "00000000-0000-0000-0000-0000000000a1",
+      "nome_completo": "Marina Moradora Vista",
+      "papel": "morador",
+      "desde": "2026-12-02T20:05:00+00:00",
+      "designado_por": { "id": "00000000-0000-0000-0000-0000000000a2", "nome_completo": "Sérgio Síndico Vista" }
+    },
+    "alterado": true
+  }
+  ```
+
+  - `alterado: true` quando gravou (associou ou substituiu: o `designacao_id` é novo e o anterior ficou no histórico).
+  - **Repetir não é erro:** se a pessoa pedida já é a responsável vigente, a resposta é 200 com `alterado: false` e o mesmo `designacao_id`, sem gravar nada. O mesmo vale para repetir um pedido que acabou de dar certo.
+- **Pessoa inelegível tem uma resposta só**, qualquer que seja o motivo (não tem a área no vínculo daquele condomínio, é de outro condomínio, não tem perfil ou não existe): 400 `dados_invalidos` em `campos.usuario_id`. Assim ninguém descobre quem existe em outro condomínio. A conta bloqueada pode ser escolhida: a designação não dá acesso.
+
+### `DELETE /condominios/{condominio_id}/areas/{area_id}/responsavel?designacao_id=`
+
+- **Entrada:** `condominio_id` e `area_id` no caminho (como no `PUT`) e `designacao_id` na URL (inteiro de 1 a 999999999, sem zero à esquerda): a designação que o cliente viu. Sem corpo.
+- **Ordem das conferências:** token, `condominio_id`, `area_id` e `designacao_id` (juntos, nessa ordem) e o banco. Outros parâmetros da URL são ignorados.
+- **Sucesso:** 200 `{ "condominio_id": 1, "area_id": 2, "responsavel": null, "alterado": true }`. Repetir a desassociação (a designação já foi desassociada, e a área continua sem responsável) devolve 200 com `alterado: false`. A área inativa pode ser desassociada: o ORB-54 só impede associações novas.
+
+### Concorrência: o 409 `responsavel_alterado`
+
+O `PUT` e o `DELETE` dizem qual designação o cliente viu. Se, desde então, outra pessoa mudou o responsável da área (ou duas sessões abriram a área ao mesmo tempo), o banco recusa com `23505` e a API responde **409 `{"error":"responsavel_alterado"}`, sem corpo além do código**. A API não relê a lista nem devolve o responsável atual: o front faz o `GET /condominios/{condominio_id}/responsaveis` de novo, mostra o que mudou e deixa o síndico decidir. Nada é sobrescrito em silêncio. A prova com duas sessões está em `docs/evidencias/2026-12-02-orb-57-corrida-de-duas-sessoes.txt`.
+
+### Erros
+
+| Status | Código | Quando | Corpo |
+| --- | --- | --- | --- |
+| 401 | `nao_autenticado` | sem `Authorization: Bearer`, com outro esquema ou com `Bearer` vazio | `{"error":"nao_autenticado","mensagem":"Entre na sua conta."}` |
+| 401 | `sessao_invalida` | token inválido ou expirado | `{"error":"sessao_invalida","mensagem":"Sua sessão expirou. Entre de novo."}` |
+| 415 | `tipo_nao_suportado` | `PUT` sem `Content-Type: application/json` | `{"error":"tipo_nao_suportado","mensagem":"Envie os dados em JSON."}` |
+| 413 | `corpo_grande_demais` | `PUT` com corpo acima de 16 KB | `{"error":"corpo_grande_demais"}` |
+| 400 | `json_invalido` | `PUT` com corpo que não é JSON, ou vazio | `{"error":"json_invalido","mensagem":"O corpo do pedido não é um JSON válido."}` |
+| 400 | `dados_invalidos` | `condominio_id` fora do formato | `campos.condominio_id`: "Informe o condomínio." |
+| 400 | `dados_invalidos` | `area_id` fora do formato | `campos.area_id`: "Informe a área." |
+| 400 | `dados_invalidos` | `usuario_id` ausente ou que não é uuid (`PUT`) | `campos.usuario_id`: "Informe a pessoa responsável." |
+| 400 | `dados_invalidos` | `designacao_atual_id` ausente, ou que não é inteiro positivo nem `null` (`PUT`) | `campos.designacao_atual_id`: "Informe a designação atual, ou null se a área estava sem responsável." |
+| 400 | `dados_invalidos` | `designacao_id` ausente ou fora do formato (`DELETE`) | `campos.designacao_id`: "Informe a designação." |
+| 400 | `dados_invalidos` | pessoa inelegível para a área, qualquer motivo (`PUT`) | `campos.usuario_id`: "Escolha uma pessoa elegível para esta área." |
+| 400 | `dados_invalidos` | a área está inativa (`PUT`) | `campos.area_id`: "Esta área está inativa e não aceita responsável." |
+| 403 | `sem_acesso` | não é síndico do condomínio (morador, prestador, síndico de outro condomínio ou condomínio inexistente) ou a conta está bloqueada | `{"error":"sem_acesso","mensagem":"Sua conta não tem acesso a este condomínio."}` |
+| 404 | `nao_encontrada` | a área não existe, ou a designação não é daquela área e daquele condomínio (`PUT` e `DELETE`) | `{"error":"nao_encontrada","mensagem":"Área ou designação não encontrada."}` |
+| 405 | `method_not_allowed` | método fora do que a rota aceita. Traz `Allow: GET, OPTIONS` (lista) ou `Allow: PUT, DELETE, OPTIONS` (área) | `{"error":"method_not_allowed"}` |
+| 409 | `responsavel_alterado` | o responsável da área mudou desde o que o cliente viu, ou duas sessões abriram a área juntas (`PUT` e `DELETE`) | `{"error":"responsavel_alterado"}` |
+| 503 | `falha_consulta` | (`GET`) Supabase fora do ar ou sem resposta, erro do banco que não é a recusa acima, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
+| 503 | `falha_gravacao` | (`PUT` e `DELETE`) o mesmo, na gravação, ou sucesso do banco sem a linha esperada | `{"error":"falha_gravacao","mensagem":"Não foi possível salvar agora. Tente de novo.","recuperavel":true}` |
+
+Do erro do banco ao HTTP (o código vem da função do banco, no `PUT` e no `DELETE`):
+
+| Banco | Quando | HTTP | `error` |
+| --- | --- | --- | --- |
+| `42501` | não é síndico do condomínio, conta bloqueada ou condomínio inexistente | 403 | `sem_acesso` |
+| `P0002` | área ou designação inexistente | 404 | `nao_encontrada` |
+| `22023` | pessoa inelegível, qualquer motivo | 400 | `dados_invalidos` (`campos.usuario_id`) |
+| `23514` | área inativa (só no `PUT`) | 400 | `dados_invalidos` (`campos.area_id`) |
+| `23505` | o responsável mudou, ou duas sessões abriram a área juntas | 409 | `responsavel_alterado` |
+| outro | erro desconhecido do banco | 503 | `falha_gravacao` (`falha_consulta` no `GET`) |
+
+- **Banco:** `supabase/tests/25` a `31` conferem as regras: histórico imutável, um aberto por área e condomínio, elegibilidade por área, substituir, desassociar e repetir, conflito de versão, perda da área, área inativa, a listagem e o seed. A API chama `GET /rest/v1/rpc/listar_responsaveis?p_condominio_id=` e `POST /rest/v1/rpc/definir_responsavel` e `desassociar_responsavel`; o 42501 do `GET` vira o 403.
+- **Testes:** `test/condominios-responsaveis.test.mjs` (`GET`), `test/condominios-responsavel-da-area.test.mjs` (`PUT` e `DELETE`), `test/condominios-servico.test.mjs` (montagem, validadores e tradução dos erros) e `test/rotas.test.mjs` (405 e CORS).
 
 ## GET /areas
 

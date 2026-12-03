@@ -180,7 +180,7 @@ Migrações `20261202164935_criar_perfis.sql`, `20261202170500_conta_ativa.sql`,
 
 ## Responsáveis por área e condomínio (ORB-57)
 
-Migrações `20261203020705_designacoes_responsavel.sql`, `20261203021615_definir_e_desassociar_responsavel.sql`, `20261203022120_fechar_designacao_e_listar_responsaveis.sql` e `20261203022511_listagem_mostra_a_designacao_aberta.sql`. As rotas que usam estas funções chegam nos próximos passos do card, com o contrato em [CONTRATOS.md](../api/CONTRATOS.md).
+Migrações `20261203020705_designacoes_responsavel.sql`, `20261203021615_definir_e_desassociar_responsavel.sql`, `20261203022120_fechar_designacao_e_listar_responsaveis.sql` e `20261203022511_listagem_mostra_a_designacao_aberta.sql`. As rotas que usam estas funções estão em [CONTRATOS.md](../api/CONTRATOS.md); as decisões deste card, na [decisão 0003](../docs/decisoes/0003-responsavel-por-area.md).
 
 `vinculos_areas` (ORB-60) diz quem **pode** atender uma área num condomínio. `designacoes_responsavel` diz quem **é** o responsável: um por área e condomínio, com histórico.
 
@@ -201,7 +201,7 @@ Migrações `20261203020705_designacoes_responsavel.sql`, `20261203021615_defini
 
 - O pedido de `definir_responsavel` traz `p_designacao_atual_id`: a designação que o cliente viu, ou nulo se a área estava sem responsável. A linha aberta é travada com `FOR UPDATE` e conferida com ele; se mudou, a função recusa com `23505`. O índice único parcial recusa com o mesmo `23505` quando duas sessões abrem a área ao mesmo tempo.
 - Pedir o que já é verdade não muda nada (`alterado = false`): a mesma pessoa que já é a responsável, ou desassociar uma designação que já foi desassociada.
-- Dentro do pgTAP, que roda numa sessão só, isso é provado pelos conflitos de versão antiga. A corrida entre duas sessões fica no roteiro de `docs/evidencias/`.
+- Dentro do pgTAP, que roda numa sessão só, isso é provado pelos conflitos de versão antiga. A corrida entre duas sessões está em `docs/evidencias/2026-12-02-orb-57-corrida-de-duas-sessoes.txt`.
 
 ### Erros das funções
 

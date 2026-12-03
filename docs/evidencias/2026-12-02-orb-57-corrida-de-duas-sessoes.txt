@@ -1,0 +1,209 @@
+ORB-57 — corrida entre duas sessões ao definir e desassociar o responsável — 2026-12-02
+
+Objetivo: mostrar, com duas sessões psql de verdade, que o FOR UPDATE e o índice único parcial deixam passar uma
+só gravação e recusam a outra com 23505 (unique_violation), que a API traduz em 409 responsavel_alterado. O pgTAP roda
+numa sessão só e não prova isso (supabase/README.md, "Concorrência e repetição").
+
+Como foi feito (só no Supabase local, 127.0.0.1:54322; o alvo foi mostrado antes do reset):
+  1. npx --yes supabase@3.4.0 status -o env       (DB_URL = postgresql://postgres:postgres@127.0.0.1:54322/postgres)
+  2. npx --yes supabase@3.4.0 db reset --local    (as migrações da branch e o seed.sql)
+  3. Preparo, só para a corrida: três linhas em vinculos_areas para haver uma segunda pessoa elegível em cada área
+     (Marina na Hidráulica e na Elétrica, Paulo na Jardinagem). O seed já traz as designações 1 (Elétrica, Paulo) e 2
+     (Jardinagem, Marina) no Vista; a Hidráulica começa sem responsável.
+  4. bash corrida.sh (abaixo). Cada sessão é um psql próprio, com a sua transação, como o síndico do Vista
+     (SET LOCAL ROLE authenticated e request.jwt.claims). A S1 começa, chama a função e segura a transação aberta por
+     3 s antes do COMMIT; a S2 começa 1 s depois, com o mesmo pedido de quem viu o mesmo estado.
+
+Resultado esperado e observado:
+  - A. Área vazia, as duas vendo "sem responsável" (versão null): a S1 abre a designação 3. A S2 trava no índice único
+    parcial até a S1 terminar e então é recusada (duplicate key ... ux_designacoes_responsavel_aberta, 23505).
+    Fica uma linha aberta só.
+  - B. Área com a designação 1, as duas substituindo vendo a 1: a S1 fecha a 1 (substituida) e abre a 5. A S2 espera no
+    FOR UPDATE da linha 1; quando a S1 termina, a 1 já está fechada, a S2 relê, acha a 5 e recusa ("O responsável desta
+    área mudou", 23505). Fica uma linha aberta só.
+  - C. A S1 substitui a designação 2 e a S2 desassocia a mesma 2: a S2 espera, relê, a 2 já foi fechada pela S1 e recusa
+    com o mesmo 23505. O síndico da S2 não desfaz, sem saber, a escolha da S1.
+  - Em todos, a S2 só termina depois da S1: o "commit" da S2 vem de 2 a 4 ms depois do da S1, embora a S2 tenha
+    pedido 1 s depois do começo da S1 (a espera é o tempo em que ela ficou travada). O resto da transação da S2 recebe
+    "current transaction is aborted", o que é o esperado depois de um erro; a API não chega a isso, porque cada
+    chamada da função é uma transação própria e o erro volta como 409.
+  - A numeração pula (3, 5, 6): a tentativa recusada da S2 em A gastou a 4 (o SERIAL não volta atrás).
+
+Limites: não passou pela API (a tradução do 23505 em 409 está nos testes de api/test e foi vista contra o stack local
+com o PUT e o DELETE de versão velha), e a corrida acima é a de duas sessões no mesmo banco, não de duas instâncias da API.
+
+corrida.sh:
+
+    #!/usr/bin/env bash
+    # Corrida entre duas sessões psql no banco local (127.0.0.1:54322). Cada sessão é um psql próprio, com a sua transação.
+    PSQL="docker exec -i supabase_db_aciona-orb25 psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=0"
+    SINDICO='{"sub":"00000000-0000-0000-0000-0000000000a2","role":"authenticated"}'
+    PAULO=00000000-0000-0000-0000-0000000000a7
+    MARINA=00000000-0000-0000-0000-0000000000a1
+    
+    # sessao <nome> <segundos antes do COMMIT> <chamada SQL>
+    sessao() {
+      $PSQL <<SQL 2>&1 | sed "s/^/[$1] /"
+    \set VERBOSITY terse
+    BEGIN;
+    SET LOCAL ROLE authenticated;
+    \o /dev/null
+    SELECT set_config('request.jwt.claims', '$SINDICO', true);
+    \o
+    SELECT 'pede' AS marco, to_char(clock_timestamp(), 'HH24:MI:SS.MS') AS hora;
+    $3
+    SELECT 'respondeu' AS marco, to_char(clock_timestamp(), 'HH24:MI:SS.MS') AS hora;
+    \o /dev/null
+    SELECT pg_sleep($2);
+    \o
+    COMMIT;
+    SELECT 'commit' AS marco, to_char(clock_timestamp(), 'HH24:MI:SS.MS') AS hora;
+    SQL
+    }
+    
+    cenario() { # titulo, nome1 espera1 chamada1, nome2 espera2 chamada2, area
+      echo; echo "=== $1"
+      sessao "$3" "$4" "$5" & sleep 1
+      sessao "$6" "$7" "$8" & wait
+      echo "--- histórico da área depois da corrida (uma linha aberta no máximo):"
+      docker exec -i supabase_db_aciona-orb25 psql -U postgres -d postgres -X -q -c \
+        "SELECT d.id, left(d.usuario_id::text,8)||'…'||right(d.usuario_id::text,2) AS pessoa, d.fim_motivo, (d.fim_em IS NULL) AS aberta FROM designacoes_responsavel d WHERE d.condominio_id=1 AND d.area_id=$9 ORDER BY d.id"
+    }
+    
+    AREA_HIDRAULICA=2; AREA_ELETRICA=1; AREA_JARDINAGEM=7
+    cenario "A. Área sem responsável: duas sessões associam ao mesmo tempo, as duas vendo a área vazia (versão null)" - \
+      "S1" 3 "SELECT designacao_id, nome_completo, alterado FROM definir_responsavel(1, $AREA_HIDRAULICA, '$PAULO', NULL);" \
+      "S2" 0 "SELECT designacao_id, nome_completo, alterado FROM definir_responsavel(1, $AREA_HIDRAULICA, '$MARINA', NULL);" $AREA_HIDRAULICA
+    cenario "B. Área com responsável (designação 1): duas sessões substituem, as duas vendo a designação 1" - \
+      "S1" 3 "SELECT designacao_id, nome_completo, alterado FROM definir_responsavel(1, $AREA_ELETRICA, '$MARINA', 1);" \
+      "S2" 0 "SELECT designacao_id, nome_completo, alterado FROM definir_responsavel(1, $AREA_ELETRICA, '$PAULO', 1);" $AREA_ELETRICA
+    cenario "C. Uma sessão substitui e outra desassocia a mesma designação (2)" - \
+      "S1" 3 "SELECT designacao_id, nome_completo, alterado FROM definir_responsavel(1, $AREA_JARDINAGEM, '$PAULO', 2);" \
+      "S2" 0 "SELECT alterado FROM desassociar_responsavel(1, $AREA_JARDINAGEM, 2);" $AREA_JARDINAGEM
+
+Saída:
+
+=== A. Área sem responsável: duas sessões associam ao mesmo tempo, as duas vendo a área vazia (versão null)
+[S1]  marco |     hora     
+[S1] -------+--------------
+[S1]  pede  | 02:43:16.487
+[S1] (1 row)
+[S1] 
+[S1]  designacao_id |     nome_completo     | alterado 
+[S1] ---------------+-----------------------+----------
+[S1]              3 | Paulo Prestador Vista | t
+[S1] (1 row)
+[S1] 
+[S1]    marco   |     hora     
+[S1] -----------+--------------
+[S1]  respondeu | 02:43:16.502
+[S1] (1 row)
+[S1] 
+[S1]  marco  |     hora     
+[S1] --------+--------------
+[S1]  commit | 02:43:19.508
+[S1] (1 row)
+[S1] 
+[S2]  marco |     hora     
+[S2] -------+--------------
+[S2]  pede  | 02:43:17.494
+[S2] (1 row)
+[S2] 
+[S2] ERROR:  duplicate key value violates unique constraint "ux_designacoes_responsavel_aberta"
+[S2] ERROR:  current transaction is aborted, commands ignored until end of transaction block
+[S2] ERROR:  current transaction is aborted, commands ignored until end of transaction block
+[S2]  marco  |     hora     
+[S2] --------+--------------
+[S2]  commit | 02:43:19.510
+[S2] (1 row)
+[S2] 
+--- histórico da área depois da corrida (uma linha aberta no máximo):
+ id |   pessoa    | fim_motivo | aberta 
+----+-------------+------------+--------
+  3 | 00000000…a7 |            | t
+(1 row)
+
+
+=== B. Área com responsável (designação 1): duas sessões substituem, as duas vendo a designação 1
+[S1]  marco |     hora     
+[S1] -------+--------------
+[S1]  pede  | 02:43:19.869
+[S1] (1 row)
+[S1] 
+[S1]  designacao_id |     nome_completo     | alterado 
+[S1] ---------------+-----------------------+----------
+[S1]              5 | Marina Moradora Vista | t
+[S1] (1 row)
+[S1] 
+[S1]    marco   |     hora     
+[S1] -----------+--------------
+[S1]  respondeu | 02:43:19.882
+[S1] (1 row)
+[S1] 
+[S1]  marco  |     hora     
+[S1] --------+--------------
+[S1]  commit | 02:43:22.892
+[S1] (1 row)
+[S1] 
+[S2]  marco |     hora     
+[S2] -------+--------------
+[S2]  pede  | 02:43:20.880
+[S2] (1 row)
+[S2] 
+[S2] ERROR:  O responsável desta área mudou. Atualize e tente de novo.
+[S2] ERROR:  current transaction is aborted, commands ignored until end of transaction block
+[S2] ERROR:  current transaction is aborted, commands ignored until end of transaction block
+[S2]  marco  |     hora     
+[S2] --------+--------------
+[S2]  commit | 02:43:22.895
+[S2] (1 row)
+[S2] 
+--- histórico da área depois da corrida (uma linha aberta no máximo):
+ id |   pessoa    | fim_motivo  | aberta 
+----+-------------+-------------+--------
+  1 | 00000000…a7 | substituida | f
+  5 | 00000000…a1 |             | t
+(2 rows)
+
+
+=== C. Uma sessão substitui e outra desassocia a mesma designação (2)
+[S1]  marco |     hora     
+[S1] -------+--------------
+[S1]  pede  | 02:43:23.180
+[S1] (1 row)
+[S1] 
+[S1]  designacao_id |     nome_completo     | alterado 
+[S1] ---------------+-----------------------+----------
+[S1]              6 | Paulo Prestador Vista | t
+[S1] (1 row)
+[S1] 
+[S1]    marco   |     hora     
+[S1] -----------+--------------
+[S1]  respondeu | 02:43:23.189
+[S1] (1 row)
+[S1] 
+[S1]  marco  |     hora     
+[S1] --------+--------------
+[S1]  commit | 02:43:26.197
+[S1] (1 row)
+[S1] 
+[S2]  marco |     hora     
+[S2] -------+--------------
+[S2]  pede  | 02:43:24.219
+[S2] (1 row)
+[S2] 
+[S2] ERROR:  O responsável desta área mudou. Atualize e tente de novo.
+[S2] ERROR:  current transaction is aborted, commands ignored until end of transaction block
+[S2] ERROR:  current transaction is aborted, commands ignored until end of transaction block
+[S2]  marco  |     hora     
+[S2] --------+--------------
+[S2]  commit | 02:43:26.201
+[S2] (1 row)
+[S2] 
+--- histórico da área depois da corrida (uma linha aberta no máximo):
+ id |   pessoa    | fim_motivo  | aberta 
+----+-------------+-------------+--------
+  2 | 00000000…a1 | substituida | f
+  6 | 00000000…a7 |             | t
+(2 rows)
+

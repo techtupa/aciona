@@ -15,6 +15,11 @@ Valem para qualquer alteração em `api/`. Detalhes e exemplos no [README.md](RE
 
 Declare `{ caminho, metodos }` no `rotas.mjs` do domínio e registre no `server.mjs`. Trecho variável do caminho com `:nome`; o valor chega no quarto argumento do handler. CORS, pré-voo, 404, 405 e 500 vêm do roteador; não os repita no handler.
 
+## Recusa do banco
+
+- O serviço traduz o código do erro do banco em falha pelo nome (`42501` em `sem_acesso`, por exemplo). Falha nova só entra em `src/http/falhas.mjs` se nenhuma existente servir.
+- Conflito de versão (`23505` nas funções de responsável) é 409 `responsavel_alterado`, sem corpo além do código: a API não relê o estado, e o front faz o `GET` de novo.
+
 ## Testes
 
 - TDD: escreva o teste antes, veja-o falhar e só então escreva o código.
