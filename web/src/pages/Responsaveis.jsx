@@ -1,0 +1,227 @@
+import { useEffect, useReducer, useState } from 'react'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import PageHeader from '../components/PageHeader'
+import CondominiumSelector from '../components/CondominiumSelector'
+import ResponsavelForm from '../components/ResponsavelForm'
+import ResponsaveisLista from '../components/ResponsaveisLista'
+import Button from '../components/Button'
+import { lerToken } from '../lib/supabase'
+import {
+    buscarMeusCondominios,
+    buscarPessoasElegiveis,
+    buscarResponsaveis,
+    definirResponsavel,
+    removerResponsavel,
+} from '../services/api'
+import { buscarTodasElegiveis } from '../responsaveis/elegiveis'
+import { ACAO, derivar, estadoInicial, reducer } from '../responsaveis/estado'
+import { acaoDaCarga, acaoDoEnvio } from '../responsaveis/resultado'
+import { TEXTOS } from '../responsaveis/textos'
+import './Responsaveis.css'
+
+// Lê responsáveis e pessoas elegíveis do condomínio e devolve a ação para o reducer.
+async function carregar(condominioId, cargaId) {
+    try {
+        const token = await lerToken()
+        const [responsaveis, elegiveis] = await Promise.all([
+            buscarResponsaveis(token, condominioId),
+            buscarTodasElegiveis((pagina) =>
+                buscarPessoasElegiveis(token, condominioId, pagina),
+            ),
+        ])
+        return acaoDaCarga(cargaId, responsaveis, elegiveis)
+    } catch {
+        return { tipo: ACAO.CARREGAR_FALHA, cargaId, status: 0 }
+    }
+}
+
+// Faz o envio do pedido (salvar ou remover) e devolve a ação com o resultado.
+async function executar(pedido) {
+    try {
+        const token = await lerToken()
+        const resposta =
+            pedido.envio === 'salvar'
+                ? await definirResponsavel(token, pedido.condominioId, pedido.areaId, {
+                    usuario_id: pedido.usuarioId,
+                    designacao_atual_id: pedido.designacaoAtualId,
+                })
+                : await removerResponsavel(
+                    token,
+                    pedido.condominioId,
+                    pedido.areaId,
+                    pedido.designacaoId,
+                )
+        return acaoDoEnvio(pedido, resposta)
+    } catch {
+        return acaoDoEnvio(pedido, { ok: false, status: 0, dados: null })
+    }
+}
+
+// Responsáveis de um condomínio. Quem usa passa o id como key: ao trocar de condomínio,
+// o estado recomeça e as respostas do anterior são descartadas.
+function ResponsaveisDoCondominio({ condominium }) {
+    const [estado, dispatch] = useReducer(reducer, condominium.id, estadoInicial)
+    const vista = derivar(estado)
+
+    useEffect(() => {
+        let active = true
+        carregar(condominium.id, estado.cargaId).then((acao) => {
+            if (active) dispatch(acao)
+        })
+        return () => {
+            active = false
+        }
+    }, [condominium.id, estado.cargaId])
+
+    // O pedido sai daqui, e não de um efeito, para não ir duas vezes no StrictMode.
+    function enviar(envio) {
+        const acao = { tipo: ACAO.ENVIAR, envio }
+        const proximo = reducer(estado, acao)
+        if (proximo === estado) return
+        dispatch(acao)
+        executar(proximo.pedido).then(dispatch)
+    }
+
+    if (vista.semSessao) return <Navigate to="/login" replace />
+
+    return (
+        <>
+            <div className="responsaveis__active">
+                <span>Condomínio ativo:</span>
+                <strong>{condominium.name}</strong>
+            </div>
+
+            {vista.carregando && (
+                <p className="responsaveis__estado" role="status">
+                    {TEXTOS.carregando}
+                </p>
+            )}
+
+            {vista.falha && (
+                <div className="responsaveis__estado">
+                    <p role="alert">{TEXTOS.falhaConsulta}</p>
+                    <Button
+                        variant="secondary"
+                        onClick={() => dispatch({ tipo: ACAO.TENTAR_DE_NOVO })}
+                    >
+                        Tentar de novo
+                    </Button>
+                </div>
+            )}
+
+            {estado.carga === 'pronta' && (
+                <div className="responsaveis__grid">
+                    <ResponsavelForm
+                        vista={vista}
+                        onArea={(areaId) => dispatch({ tipo: ACAO.SELECIONAR_AREA, areaId })}
+                        onPessoa={(pessoaId) =>
+                            dispatch({ tipo: ACAO.SELECIONAR_PESSOA, pessoaId })
+                        }
+                        onSalvar={() => enviar('salvar')}
+                        onRemover={() => enviar('remover')}
+                    />
+                    <ResponsaveisLista linhas={vista.linhas} />
+                </div>
+            )}
+        </>
+    )
+}
+
+function Responsaveis() {
+    const [searchParams, setSearchParams] = useSearchParams()
+    const [condominiumsResponse, setCondominiumsResponse] = useState(null)
+
+    useEffect(() => {
+        let active = true
+        lerToken()
+            .then((token) => buscarMeusCondominios(token))
+            .catch(() => ({ ok: false, status: 0, dados: null }))
+            .then((resposta) => {
+                if (active) setCondominiumsResponse(resposta)
+            })
+        return () => {
+            active = false
+        }
+    }, [])
+
+    const list = condominiumsResponse?.dados?.condominios
+    const condominiums =
+        condominiumsResponse?.ok && Array.isArray(list)
+            ? list
+                .filter((condominium) => condominium.papel === 'sindico')
+                .map((condominium) => ({
+                    id: String(condominium.id),
+                    name: condominium.nome,
+                }))
+            : null
+
+    const requestedId = searchParams.get('condominio')
+    const selectedCondominium =
+        condominiums?.find((condominium) => condominium.id === requestedId) ??
+        condominiums?.[0]
+    const selectedId = selectedCondominium?.id
+
+    useEffect(() => {
+        if (selectedId && selectedId !== requestedId) {
+            setSearchParams({ condominio: selectedId }, { replace: true })
+        }
+    }, [selectedId, requestedId, setSearchParams])
+
+    if (condominiumsResponse?.status === 401) {
+        return <Navigate to="/login" replace />
+    }
+    if (condominiums?.length === 0) {
+        return <Navigate to="/ocorrencias/nova" replace />
+    }
+
+    let conteudo = (
+        <p className="responsaveis__estado" role="status">
+            {TEXTOS.carregando}
+        </p>
+    )
+    if (condominiums) {
+        conteudo = (
+            <>
+                <CondominiumSelector
+                    condominiums={condominiums}
+                    selectedCondominiumId={selectedId}
+                    onChange={(id) => setSearchParams({ condominio: id })}
+                />
+                <ResponsaveisDoCondominio
+                    key={selectedId}
+                    condominium={selectedCondominium}
+                />
+            </>
+        )
+    } else if (condominiumsResponse) {
+        conteudo = (
+            <p className="responsaveis__estado" role="alert">
+                {TEXTOS.falhaConsulta}
+            </p>
+        )
+    }
+
+    return (
+        <div className="responsaveis">
+            <PageHeader userRole="Síndico" />
+
+            <main className="responsaveis__main">
+                <Link
+                    className="button button--secondary responsaveis__voltar"
+                    to={selectedId ? `/ocorrencias/fila?condominio=${selectedId}` : '/ocorrencias/fila'}
+                >
+                    Voltar à fila
+                </Link>
+
+                <header className="responsaveis__heading">
+                    <h1>Responsáveis do condomínio</h1>
+                    <p>Configure quem pode atender cada área no condomínio ativo.</p>
+                </header>
+
+                <section className="responsaveis__section">{conteudo}</section>
+            </main>
+        </div>
+    )
+}
+
+export default Responsaveis
