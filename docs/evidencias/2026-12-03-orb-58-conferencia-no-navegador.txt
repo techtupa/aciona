@@ -11,7 +11,7 @@ que também administra o Aurora. Dados fictícios do seed.
 Preparo no banco local, a pedido de quem conferiu, para testar a substituição: uma linha em vinculos_areas (Marina do Vista
 com a área Elétrica). Não está no seed.sql e some num db reset.
 
-1. Conferência manual, feita por quem implementou o card, em 03/12/2026. Resultado: tudo ok.
+1. Conferência manual feita pelo autor do PR, em 03/12/2026. Resultado: tudo ok.
    1. Associar: Hidráulica com o Paulo. Apareceu "Responsável salvo." e a lista de configuração atual foi atualizada.
    2. Substituir: Elétrica do Paulo para a Marina (com a área Elétrica da Marina inserida só no banco local).
    3. Remover: apareceu "Associação removida." e a área voltou a "Nenhum responsável configurado".
