@@ -11,8 +11,8 @@ import { neutralizarDelimitadores } from './sugestao-categoria.mjs';
 export const NIVEIS = [
   { slug: 'urgente', nome: 'Urgente', definicao: 'risco imediato à vida, à saúde ou à segurança de pessoas.' },
   { slug: 'alta', nome: 'Alta', definicao: 'dano em andamento ou que piora logo, ou serviço essencial parado.' },
-  { slug: 'media', nome: 'Média', definicao: 'problema real, sem sinal de piora rápida.' },
-  { slug: 'baixa', nome: 'Baixa', definicao: 'incômodo ou conservação, sem dano nem risco.' },
+  { slug: 'media', nome: 'Média', definicao: 'algo deixou de funcionar ou está danificado, sem sinal de piora rápida.' },
+  { slug: 'baixa', nome: 'Baixa', definicao: 'nada deixou de funcionar e não há perda: só incômodo ou aparência.' },
 ];
 
 // Não é nível: é a resposta quando o relato não sustenta uma conclusão.
@@ -27,7 +27,7 @@ export function montarMensagens({ local, descricao }) {
 Escolha UM nível da escala abaixo, do mais ao menos urgente:
 ${escala}
 
-Se o relato não trouxer fatos suficientes para sustentar um nível, responda "${REVISAO_HUMANA}". Entre escolher um nível por suposição e "${REVISAO_HUMANA}", prefira "${REVISAO_HUMANA}". Não suponha um risco que o relato não descreve.
+Responda "${REVISAO_HUMANA}" só quando o relato não permite saber qual é o problema. Se o problema está claro, escolha o nível pelos fatos descritos, sem pedir mais detalhes sobre o impacto: o que o relato não diz conta como ausente. Não suponha um risco que o relato não descreve.
 
 O motivo explica a escolha em até ${MOTIVO_MAX} caracteres, em português, usando só fatos que estão no relato, para o síndico conferir. Com "${REVISAO_HUMANA}", o motivo diz o que falta no relato. Não invente detalhes.
 

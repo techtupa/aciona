@@ -73,6 +73,9 @@ test('o prompt traz a escala, a revisão humana e o limite da IA', () => {
   const [sistema] = montarMensagens({ local: 'Hall', descricao: 'Lâmpada apagada.' });
   for (const nivel of NIVEIS) assert.ok(sistema.content.includes(`- ${nivel.slug}: ${nivel.definicao}`), nivel.slug);
   assert.match(sistema.content, /"revisao_humana"/);
+  // revisão só quando não dá para saber qual é o problema; falta de detalhe sobre o impacto não basta
+  assert.match(sistema.content, /não permite saber qual é o problema/);
+  assert.match(sistema.content, /sem pedir mais detalhes/);
   assert.match(sistema.content, /só fatos que estão no relato/);
   // a IA só sugere: não avisa ninguém nem despacha atendimento (ORB-16)
   assert.match(sistema.content, /não aciona ninguém/);
