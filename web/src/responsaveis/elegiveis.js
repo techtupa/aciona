@@ -28,7 +28,9 @@ export async function buscarTodasElegiveis(buscarPagina) {
       return { ok: false, status: resposta.status }
     }
 
-    // Um cadastro novo empurra a lista: quem já veio na página anterior não entra de novo.
+    // A paginação é por posição. Se alguém entrar no meio da leitura, quem já veio na página anterior
+    // reaparece e não entra de novo; se alguém sair do vínculo, a pessoa seguinte pode ser pulada.
+    // É improvável aqui (a lista é curta e a leitura dura instantes), e uma nova leitura traz tudo.
     for (const pessoa of recebidas) {
       if (vistos.has(pessoa.usuario_id)) continue
       vistos.add(pessoa.usuario_id)
