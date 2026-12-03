@@ -232,12 +232,20 @@ node --env-file=api/.env api/teste-areas.mjs
 
 O projeto Docker `aciona-api` usa o proxy HTTPS existente na VPS. O contêiner entra em uma rede dedicada, publica sem abrir uma porta no host e monta em `/app`, em modo somente leitura, a pasta da release, com o `server.mjs` e o `src/` da revisão. O modelo [compose.vps.yaml](compose.vps.yaml) e o script [ops/deploy](ops/deploy) são mantidos na VPS por um administrador: o merge sozinho não os atualiza. A imagem do Node.js fica fixada por digest.
 
-A publicação sai de uma branch `release/AAAA-MM-DD`, criada a partir da `develop`. O push dispara **Publicar API do Aciona**, que espera a aprovação no ambiente `aciona-api`, aplica as migrações, publica pelo acesso restrito (`ops/ssh-deploy`) e confere o `/health` e o CORS. O script da VPS só aceita o SHA que for a ponta de uma branch `release/*` no GitHub, conferida por ele mesmo, e restaura a configuração anterior se a verificação falhar. A publicação do front segue separada, pela branch `deploy/aciona`.
+A publicação sai de uma branch `release/AAAA-MM-DD`, criada a partir da `develop`, e é uma só para a API e para o front. O push dispara **Publicar release do Aciona**, com dois jobs, cada um no seu ambiente do GitHub. Quem aprova escolhe o que vai: só a API, só o front ou os dois.
+
+- **`api`** (ambiente `aciona-api`): espera a aprovação, aplica as migrações, publica pelo acesso restrito (`ops/ssh-deploy`) e confere o `/health` e o CORS. O script da VPS só aceita o SHA que for a ponta de uma branch `release/*` no GitHub, conferida por ele mesmo, e restaura a configuração anterior se a verificação falhar.
+- **`front`** (ambiente `aciona-front`): espera a aprovação, gera o build do commit da release (`npm ci`, lint, `npm test` e build, com os endereços de produção lidos do ambiente), troca o conteúdo inteiro da branch `deploy/aciona` por um commit direto (`web/ops/publicar-front`) e confere o `versao.json` no site. O commit registra o SHA de origem na linha `Origem:`, e o `versao.json` traz o SHA e a release. A Hostinger publica a branch depois do push.
+
+A aprovação do ambiente é a decisão humana: não há PR de publicação do front, e a promoção tem um lugar só, a release. A `deploy/aciona` fica fechada para escrita manual.
 
 ### Configuração do GitHub (administrador)
 
 - Ambiente `aciona-api`: revisor obrigatório, com **Prevent self-review**, e branches do ambiente limitadas a `release/*`. Os segredos `ACIONA_DEPLOY_KEY` e `ACIONASUPABASEDB_URL` e a variável `ACIONA_SSH_HOST_KEY` ficam nele.
 - Ruleset para `release/**`: só administrador cria e apaga, sem force-push.
+- Ambiente `aciona-front`: revisores obrigatórios (os mesmos do `aciona-api`), com **Prevent self-review**, sem bypass de administrador e com as branches do ambiente limitadas a `release/*`. Variáveis `VITE_API_URL` (`https://api-aciona.techtupa.com.br`) e `VITE_SUPABASE_URL`; segredos `VITE_SUPABASE_PUBLISHABLE_KEY` e `ACIONA_FRONT_DEPLOY_KEY`. Toda `VITE_*` vai para o navegador: só valor público.
+- Deploy key de escrita só para o front (**Settings > Deploy keys > Allow write access**), com a chave privada em `ACIONA_FRONT_DEPLOY_KEY`. Não reaproveite a chave de leitura da Hostinger. Ela não escreve só na `deploy/aciona`: `main` e `develop` precisam seguir protegidas, sem a deploy key na lista de bypass.
+- Ruleset para `deploy/aciona`: bloqueia apagar e force-push e restringe criar e atualizar, com a deploy key como único bypass e **sem bypass de administrador**. É o que mantém a promoção num lugar só.
 - O nome da release tem **um nível só** (`release/2026-12-04`). O ambiente com `release/*` recusa nomes com barra a mais, como `release/2026/12`: o workflow dispararia e o job seria barrado. Para uma segunda release no mesmo dia, use `release/2026-12-04-2`.
 
 ### Instalação na VPS (administrador)
@@ -288,9 +296,10 @@ done
 ### Publicar uma release
 
 1. Quem tem permissão cria `release/AAAA-MM-DD` a partir da `develop` já com os PRs que vão para produção, e faz o push da branch.
-2. No GitHub, o job aguarda a aprovação no ambiente `aciona-api`. Outra pessoa revisa o que vai sair e aprova.
-3. Depois do job, confira o SHA publicado: `node api/smoke.mjs https://api-aciona.techtupa.com.br SHA_COMPLETO` e `curl -fsS https://api-aciona.techtupa.com.br/health`.
-4. Um administrador apaga a branch `release/...`. Isso impede reexecutar uma release antiga: o script passa a recusar o SHA.
+2. No GitHub, abra a execução e **Review deployments**. Os dois jobs esperam: `aciona-api` e `aciona-front`. Outra pessoa revisa o que vai sair e aprova só o que entra nesta release. **Rejeite o que não vai**: a execução fica vermelha, o que é esperado, e o job rejeitado não deixa a fila parada.
+3. Quando vão os dois, **aprove primeiro a API**: o front não deve chamar uma rota que a API ainda não tem. Espere o job `api` terminar e confira o SHA publicado: `node api/smoke.mjs https://api-aciona.techtupa.com.br SHA_COMPLETO` e `curl -fsS https://api-aciona.techtupa.com.br/health`.
+4. Depois aprove o `aciona-front` na mesma tela. O job termina quando o site serve a revisão. Confira você mesmo: `curl -fsS https://aciona.techtupa.com.br/versao.json` deve mostrar `{"sha":"SHA_COMPLETO","release":"release/AAAA-MM-DD"}`. Se o job falhar nessa última conferência, o push já foi feito: espere a Hostinger e olhe o histórico dela.
+5. Um administrador apaga a branch `release/...`. Isso impede reexecutar uma release antiga: o script da VPS e o job do front passam a recusar o SHA.
 
 A checagem dos PRs para `develop` roda sem a chave de deploy.
 
@@ -304,8 +313,8 @@ Roteiro:
 1. Conferir as variáveis `OPENAI_*` no `runtime.env` (comando acima).
 2. Decidir sobre a cópia das categorias e, se for o caso, fazê-la.
 3. Criar a branch `release/AAAA-MM-DD` e fazer o push.
-4. Aprovar no GitHub.
-5. Conferir o `/health` e o smoke com o SHA publicado.
+4. Aprovar no GitHub: a API primeiro. O front, se vai junto, depois (veja [Publicar uma release](#publicar-uma-release)).
+5. Conferir o `/health` e o smoke com o SHA publicado e, se o front foi, o `versao.json`.
 6. Apagar a branch `release/...`.
 
 O teste de rollback é opcional: veja [Teste de rollback](#teste-de-rollback-opcional-fora-de-semana-de-demo).
@@ -325,6 +334,20 @@ curl -fsS https://api-aciona.techtupa.com.br/health; echo
 ```
 
 Isso não passa pelo script nem pelo GitHub: avise o time e corrija depois pelo caminho normal.
+
+### Reverter o front
+
+Pelo fluxo normal: crie `release/AAAA-MM-DD-2` a partir do SHA da publicação anterior e aprove **só o `aciona-front`**; rejeite o `aciona-api`. O SHA anterior está na linha `Origem:` do commit anterior da `deploy/aciona` (`git log origin/deploy/aciona`). Confira com `curl -fsS https://aciona.techtupa.com.br/versao.json`. A execução roda o workflow do próprio commit, então só dá para voltar a uma release que já tenha o job `front`.
+
+#### Primeira publicação do front (emergência)
+
+O build de 28/11 (`708adf8`) não registra o SHA nem passou por este fluxo: voltar a ele não é possível pela release. **Procedimento de emergência, ainda não exercitado.** Um administrador faz, avisando o time:
+
+1. Em **Settings > Rules**, desativa o ruleset da `deploy/aciona` (**Disabled**, sem apagar).
+2. Restaura o conteúdo do `708adf8` num commit novo, sem force-push: `git fetch && git switch deploy/aciona && git pull --ff-only`, depois `git rm -rq . && git checkout 708adf8 -- .`, `git commit -m "Restaura o front de 708adf8"` e `git push`.
+3. Reativa o ruleset (**Active**) e confere o site.
+
+Depois, corrija pelo caminho normal: uma release nova com o front corrigido.
 
 ### Teste de rollback (opcional, fora de semana de demo)
 
