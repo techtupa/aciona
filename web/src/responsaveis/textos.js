@@ -5,6 +5,7 @@ export const TEXTOS = {
   semResponsavel: 'Nenhum responsável configurado',
   semNome: 'Responsável sem nome cadastrado',
   semElegivel: 'Nenhuma pessoa elegível neste condomínio.',
+  semElegivelNaArea: 'Nenhuma pessoa elegível para esta área.',
   escolhaUmaPessoa: 'Selecione uma pessoa elegível.',
   semTelefone: 'Telefone de contato não informado.',
   salvando: 'Salvando…',

@@ -7,7 +7,7 @@ import { rotuloDoResponsavel, TEXTOS } from './textos.js'
 // - `cargaId` identifica a leitura (GET responsáveis + pessoas elegíveis). A página lê de novo
 //   sempre que ele muda, e a resposta de uma leitura antiga é descartada.
 // - `pedido.id` identifica o envio em andamento, e a resposta de outro pedido é descartada.
-//   O contador `ultimoPedido` não volta atrás quando o condomínio muda.
+// Um condomínio por estado: a página monta um reducer novo (key) ao trocar de condomínio.
 export const ACAO = {
   CARREGAR_OK: 'carregar_ok',
   CARREGAR_FALHA: 'carregar_falha',
@@ -17,7 +17,6 @@ export const ACAO = {
   ENVIAR: 'enviar',
   ENVIO_OK: 'envio_ok',
   ENVIO_FALHA: 'envio_falha',
-  TROCAR_CONDOMINIO: 'trocar_condominio',
 }
 
 export function estadoInicial(condominioId) {
@@ -159,16 +158,6 @@ function aoFalharEnvio(estado, { pedidoId, status, dados }) {
   return { ...encerrado, aviso: { tipo: 'erro', texto: TEXTOS.falhaAoSalvar } }
 }
 
-// Ao trocar de condomínio, nada do anterior sobrevive: nem a seleção, nem a lista, nem as respostas pendentes.
-function aoTrocarCondominio(estado, { condominioId }) {
-  if (condominioId === estado.condominioId) return estado
-  return {
-    ...estadoInicial(condominioId),
-    cargaId: estado.cargaId + 1,
-    ultimoPedido: estado.ultimoPedido,
-  }
-}
-
 const TRATAMENTO = {
   [ACAO.CARREGAR_OK]: aoCarregar,
   [ACAO.CARREGAR_FALHA]: aoFalharCarga,
@@ -178,7 +167,6 @@ const TRATAMENTO = {
   [ACAO.ENVIAR]: aoEnviar,
   [ACAO.ENVIO_OK]: aoConfirmar,
   [ACAO.ENVIO_FALHA]: aoFalharEnvio,
-  [ACAO.TROCAR_CONDOMINIO]: aoTrocarCondominio,
 }
 
 export function reducer(estado, acao) {
@@ -194,7 +182,8 @@ export function derivar(estado) {
   const ocupado = estado.salvando || estado.recarregando
 
   let contato = TEXTOS.escolhaUmaPessoa
-  if (!opcoes.length) contato = TEXTOS.semElegivel
+  if (!estado.pessoas.length) contato = TEXTOS.semElegivel
+  else if (!opcoes.length) contato = TEXTOS.semElegivelNaArea
   else if (escolhida) contato = TEXTOS.semTelefone
 
   return {

@@ -185,11 +185,13 @@ describe('seleção e pessoas elegíveis', () => {
     assert.deepEqual(d.opcoes, [])
   })
 
-  test('área que ninguém atende também cai em "Nenhuma pessoa elegível"', () => {
+  test('condomínio com elegíveis, mas nenhuma com a área escolhida: texto da área, e seleção e salvar desabilitados', () => {
     const soEletrica = PESSOAS.filter((p) => p.areas.every((a) => a.id === 1))
     const d = derivar(reducer(carregado(AREAS, soEletrica), { tipo: ACAO.SELECIONAR_AREA, areaId: 2 }))
-    assert.equal(d.contato, 'Nenhuma pessoa elegível neste condomínio.')
+    assert.equal(d.contato, 'Nenhuma pessoa elegível para esta área.')
+    assert.equal(d.pessoaDesabilitada, true)
     assert.equal(d.salvarDesabilitado, true)
+    assert.deepEqual(d.opcoes, [])
   })
 
   test('pessoa que não é elegível da área não habilita o salvamento', () => {
@@ -447,80 +449,5 @@ describe('resultado do envio', () => {
     )
     const livre = carregado()
     assert.equal(reducer(livre, { tipo: ACAO.ENVIO_OK, pedidoId: 1, responsavel: null }), livre)
-  })
-})
-
-describe('troca de condomínio', () => {
-  test('recomeça do zero para o novo condomínio, sem nada do anterior', () => {
-    const e = reducer(carregado(), { tipo: ACAO.SELECIONAR_PESSOA, pessoaId: 'u-marina' })
-    const novo = reducer(e, { tipo: ACAO.TROCAR_CONDOMINIO, condominioId: 2 })
-    assert.equal(novo.condominioId, 2)
-    assert.equal(novo.carga, 'carregando')
-    assert.deepEqual(novo.areas, [])
-    assert.deepEqual(novo.pessoas, [])
-    assert.equal(novo.areaId, null)
-    assert.equal(novo.pessoaId, '')
-    assert.equal(novo.aviso, null)
-    assert.equal(novo.salvando, false)
-    assert.equal(novo.cargaId, e.cargaId + 1)
-  })
-
-  test('trocar para o mesmo condomínio não muda nada', () => {
-    const e = carregado()
-    assert.equal(reducer(e, { tipo: ACAO.TROCAR_CONDOMINIO, condominioId: 1 }), e)
-  })
-
-  test('a carga que ainda estava pendente do condomínio anterior é descartada', () => {
-    const inicial = estadoInicial(1)
-    const novo = reducer(inicial, { tipo: ACAO.TROCAR_CONDOMINIO, condominioId: 2 })
-    const tardia = reducer(novo, {
-      tipo: ACAO.CARREGAR_OK,
-      cargaId: inicial.cargaId,
-      areas: AREAS,
-      pessoas: PESSOAS,
-    })
-    assert.equal(tardia, novo)
-    const tardiaFalha = reducer(novo, { tipo: ACAO.CARREGAR_FALHA, cargaId: inicial.cargaId, status: 503 })
-    assert.equal(tardiaFalha, novo)
-  })
-
-  test('o salvamento pendente do condomínio anterior não altera o novo', () => {
-    const { depois, pedido } = enviando(carregado(), 'remover')
-    const novo = reducer(depois, { tipo: ACAO.TROCAR_CONDOMINIO, condominioId: 2 })
-    assert.equal(
-      reducer(novo, { tipo: ACAO.ENVIO_OK, pedidoId: pedido.id, responsavel: null }),
-      novo,
-    )
-    assert.equal(
-      reducer(novo, { tipo: ACAO.ENVIO_FALHA, pedidoId: pedido.id, status: 409, dados: { error: 'responsavel_alterado' } }),
-      novo,
-    )
-  })
-
-  test('o pedido do condomínio novo não reaproveita o número do anterior', () => {
-    const { depois, pedido } = enviando(carregado(), 'remover')
-    const novo = reducer(depois, { tipo: ACAO.TROCAR_CONDOMINIO, condominioId: 2 })
-    const pronto = reducer(novo, {
-      tipo: ACAO.CARREGAR_OK,
-      cargaId: novo.cargaId,
-      areas: AREAS,
-      pessoas: PESSOAS,
-    })
-    const { pedido: pedidoNovo } = enviando(pronto, 'remover')
-    assert.notEqual(pedidoNovo.id, pedido.id)
-    assert.equal(pedidoNovo.condominioId, 2)
-  })
-
-  test('a mesma pessoa não vira opção no condomínio novo, que traz a lista dele', () => {
-    const e = carregado()
-    const novo = reducer(e, { tipo: ACAO.TROCAR_CONDOMINIO, condominioId: 2 })
-    const outras = [{ usuario_id: 'u-ana', nome_completo: 'Ana Reis', areas: [{ id: 1, nome: 'Elétrica' }] }]
-    const pronto = reducer(novo, {
-      tipo: ACAO.CARREGAR_OK,
-      cargaId: novo.cargaId,
-      areas: AREAS.map((a) => ({ ...a, responsavel: null })),
-      pessoas: outras,
-    })
-    assert.deepEqual(derivar(pronto).opcoes, [{ id: 'u-ana', nome: 'Ana Reis' }])
   })
 })
