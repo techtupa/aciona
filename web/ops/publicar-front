@@ -8,6 +8,9 @@
 #   ACIONA_FTP_USUARIO  usuário (segredo)
 #   LFTP_PASSWORD       senha (segredo), lida pelo lftp só do ambiente: nunca vai para a linha de comando
 #   ACIONA_FTP_HOST_KEY só para sftp: a linha do known_hosts do servidor (ssh-keyscan), obrigatória
+#   ACIONA_FTP_CERTIFICADO opcional: impressão SHA-1 do certificado do servidor, no formato do lftp (20 pares
+#                       hexadecimais maiúsculos separados por ":"). Com ela, só esse certificado exato é aceito,
+#                       mesmo que o nome do servidor não conste nele; sem ela, vale a verificação normal
 #   ACIONA_FTP_CA       só para os testes: arquivo PEM da CA do servidor de teste
 set -euo pipefail
 export LC_ALL=C
@@ -42,6 +45,7 @@ ftp_folder=${ACIONA_FTP_PASTA:-}
 ftp_user=${ACIONA_FTP_USUARIO:-}
 host_key=${ACIONA_FTP_HOST_KEY:-}
 ca_file=${ACIONA_FTP_CA:-}
+cert_fingerprint=${ACIONA_FTP_CERTIFICADO:-}
 [[ -n $ftp_url ]] || falta ACIONA_FTP_URL
 [[ -n $ftp_folder ]] || falta ACIONA_FTP_PASTA
 [[ -n $ftp_user ]] || falta ACIONA_FTP_USUARIO
@@ -58,6 +62,10 @@ if [[ $ftp_folder != / && ! $ftp_folder =~ ^/?[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*
 fi
 if [[ ! $ftp_user =~ ^[A-Za-z0-9._@-]+$ ]]; then
   printf 'ACIONA_FTP_USUARIO com formato inesperado.\n' >&2
+  exit 64
+fi
+if [[ -n $cert_fingerprint && ! $cert_fingerprint =~ ^([0-9A-F]{2}:){19}[0-9A-F]{2}$ ]]; then
+  printf 'ACIONA_FTP_CERTIFICADO deve ser a impressão SHA-1 no formato do lftp: 20 pares hexadecimais maiúsculos separados por ":".\n' >&2
   exit 64
 fi
 if [[ $ftp_url == sftp://* ]]; then
@@ -99,6 +107,8 @@ printf '{"sha":"%s","release":"%s"}\n' "$revision" "$release" >"$stage/versao.js
   printf 'set ssl:verify-certificate yes\nset ssl:check-hostname yes\n'
   # Sem -a, a listagem esconde o .htaccess e o .well-known.
   printf 'set ftp:list-options -a\n'
+  # Com a impressão, o lftp aceita só esse certificado; qualquer outro continua recusado.
+  [[ -z $cert_fingerprint ]] || printf 'set ssl:verify-certificate/%s no\n' "$cert_fingerprint"
   [[ -z $ca_file ]] || printf 'set ssl:ca-file "%s"\n' "$ca_file"
   if [[ $ftp_url == sftp://* ]]; then
     printf '%s\n' "$host_key" >"$work/known_hosts"

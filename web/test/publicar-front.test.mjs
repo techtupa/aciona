@@ -132,6 +132,23 @@ describe('web/ops/publicar-front: conferências que não precisam de servidor', 
     assert.equal(publicar({ extra: { ACIONA_FTP_USUARIO: 'a b' } }).status, 64)
   })
 
+  test('ACIONA_FTP_CERTIFICADO fora do formato do lftp: falha sem conectar', () => {
+    const par = 'AB:'.repeat(19) + 'AB'
+    for (const invalido of [
+      par.toLowerCase(),
+      par.replaceAll(':', ''),
+      par.slice(0, -3),
+      `${par}:AB`,
+      `sha1 Fingerprint=${par}`,
+      `${'AB:'.repeat(31)}AB`,
+      `${par}"; rm -rf /`,
+    ]) {
+      const r = publicar({ extra: { ACIONA_FTP_CERTIFICADO: invalido } })
+      assert.equal(r.status, 64, invalido)
+      assert.match(r.stderr, /ACIONA_FTP_CERTIFICADO/)
+    }
+  })
+
   test('sftp sem a chave de host do servidor: falha sem conectar', () => {
     const r = publicar({ extra: { ACIONA_FTP_URL: 'sftp://localhost:65002' } })
     assert.equal(r.status, 64)
@@ -286,7 +303,7 @@ const SITE_ANTIGO = {
 }
 
 describe('web/ops/publicar-front: espelhamento por FTPS', { skip: pular }, () => {
-  let tmpGeral, tls, plano, tmp, repo, dist, ca
+  let tmpGeral, tls, plano, tmp, repo, dist, ca, impressao
 
   before(async () => {
     tmpGeral = mkdtempSync(join(tmpdir(), 'publicar-front-ftps-'))
@@ -299,6 +316,10 @@ describe('web/ops/publicar-front: espelhamento por FTPS', { skip: pular }, () =>
       { encoding: 'utf8' },
     )
     assert.equal(cert.status, 0, cert.stderr)
+    // A impressão SHA-1 no formato do lftp: pares hexadecimais maiúsculos separados por ":".
+    const dedo = spawnSync('openssl', ['x509', '-in', ca, '-noout', '-fingerprint', '-sha1'], { encoding: 'utf8' })
+    assert.equal(dedo.status, 0, dedo.stderr)
+    impressao = dedo.stdout.trim().split('=')[1]
     const junto = join(tmpGeral, 'pure-ftpd.pem')
     writeFileSync(junto, readFileSync(chave, 'utf8') + readFileSync(ca, 'utf8'))
     const sufixo = `${process.pid}-${Date.now()}`
@@ -430,6 +451,30 @@ describe('web/ops/publicar-front: espelhamento por FTPS', { skip: pular }, () =>
   test('certificado que não é de uma CA conhecida: falha e não envia nada', () => {
     const r = publicar({ sem: ['ACIONA_FTP_CA'] })
     assert.notEqual(r.status, 0)
+    intocado()
+  })
+
+  test('ACIONA_FTP_CERTIFICADO com a impressão do certificado do servidor: publica sem a CA', () => {
+    const r = publicar({ sem: ['ACIONA_FTP_CA'], extra: { ACIONA_FTP_CERTIFICADO: impressao } })
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    assert.equal(remoto.ler(tls, 'public_html/index.html'), '<title>Aciona</title>\n')
+    assert.ok(remoto.envios(tls).some((e) => e.metodo === 'PUT'))
+  })
+
+  test('ACIONA_FTP_CERTIFICADO com outra impressão: recusa antes de enviar qualquer arquivo', () => {
+    const outra = impressao.replace(/^../, (par) => (par === 'AA' ? 'BB' : 'AA'))
+    const r = publicar({ sem: ['ACIONA_FTP_CA'], extra: { ACIONA_FTP_CERTIFICADO: outra } })
+    assert.notEqual(r.status, 0)
+    assert.match(r.stderr, /Certificate verification/)
+    assert.deepEqual(remoto.envios(tls), [])
+    intocado()
+  })
+
+  test('sem ACIONA_FTP_CERTIFICADO e sem CA: recusa o certificado como antes', () => {
+    const r = publicar({ sem: ['ACIONA_FTP_CA', 'ACIONA_FTP_CERTIFICADO'] })
+    assert.notEqual(r.status, 0)
+    assert.match(r.stderr, /Certificate verification/)
+    assert.deepEqual(remoto.envios(tls), [])
     intocado()
   })
 

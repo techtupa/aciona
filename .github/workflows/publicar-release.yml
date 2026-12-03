@@ -127,6 +127,7 @@ jobs:
           ACIONA_FTP_URL: ${{ vars.ACIONA_FTP_URL }}
           ACIONA_FTP_PASTA: ${{ vars.ACIONA_FTP_PASTA }}
           ACIONA_FTP_HOST_KEY: ${{ vars.ACIONA_FTP_HOST_KEY }}
+          ACIONA_FTP_CERTIFICADO: ${{ vars.ACIONA_FTP_CERTIFICADO }}
           ACIONA_FTP_USUARIO: ${{ secrets.ACIONA_FTP_USUARIO }}
           LFTP_PASSWORD: ${{ secrets.ACIONA_FTP_SENHA }}
         run: |
