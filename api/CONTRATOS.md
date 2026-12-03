@@ -2,7 +2,7 @@
 
 O contrato muda no mesmo PR que muda a rota; rota nova chega com a sua seção, escrita por quem faz o card.
 
-O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /meus-condominios`, `GET /condominios/{condominio_id}/pessoas-elegiveis`, `GET /condominios/{condominio_id}/responsaveis`, `PUT` e `DELETE /condominios/{condominio_id}/areas/{area_id}/responsavel`, `GET /areas`, `POST /ocorrencias/{numero}/sugestao-categoria` e `PATCH /ocorrencias/{numero}/categoria`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. O que depende de regra do banco (RLS, funções, restrições) foi conferido contra as migrações e os testes pgTAP de `supabase/tests/`, porque o Supabase falso dos testes da API não prova essas regras. Em cada seção, "Testes" diz qual arquivo confere o contrato.
+O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /meus-condominios`, `GET /condominios/{condominio_id}/pessoas-elegiveis`, `GET /condominios/{condominio_id}/responsaveis`, `PUT` e `DELETE /condominios/{condominio_id}/areas/{area_id}/responsavel`, `GET /areas`, `POST /ocorrencias/sugestao-perguntas`, `POST /ocorrencias/{numero}/sugestao-categoria` e `PATCH /ocorrencias/{numero}/categoria`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. O que depende de regra do banco (RLS, funções, restrições) foi conferido contra as migrações e os testes pgTAP de `supabase/tests/`, porque o Supabase falso dos testes da API não prova essas regras. Em cada seção, "Testes" diz qual arquivo confere o contrato.
 
 ## Comum a todas as rotas
 
@@ -522,3 +522,71 @@ O síndico confirma ou corrige a categoria de uma ocorrência. O mesmo slug da s
 
   Aqui o 503 é sempre `falha_consulta`, também na gravação, como no contrato do ORB-87.
 - **Testes:** `test/ocorrencias-classificacao.test.mjs` (contrato) e `test/ocorrencias-classificacao-servico.test.mjs` (regras do serviço). As regras do banco (papel e decisão) estão em `supabase/tests/13_decisao_sindico.test.sql`.
+
+## POST /ocorrencias/sugestao-perguntas
+
+Avalia local e descrição informados no formulário **antes** da gravação (`POST /ocorrencias`) e devolve até 2 perguntas curtas opcionais sobre fatos faltantes (ORB-83). Operação síncrona e stateless: não grava nada no banco.
+
+- **Autenticação:** Bearer. Sem ele, 401 `nao_autenticado`. Somente `morador` e `sindico` com conta ativa; `prestador` e conta bloqueada (`banned_until` no futuro) recebem 403 `sem_acesso` sem chamar a IA.
+- **Entrada:** corpo JSON de até 16 KB (16384 bytes), com `Content-Type: application/json` (aceita `; charset=utf-8`):
+
+  | Campo | Tipo e limites | Obrigatório |
+  | --- | --- | --- |
+  | `condominio_id` | número inteiro maior que zero (não aceita texto) | sim |
+  | `local` | texto de 1 a 120 caracteres, sem contar os espaços das pontas | sim |
+  | `descricao` | texto de 1 a 2000 caracteres, sem contar os espaços das pontas | sim |
+
+  Campos a mais são ignorados. Corpo `null` ou lista conta como os três campos ausentes.
+- **Ordem das conferências:** token, tipo e tamanho do corpo, JSON, campos (`condominio_id`, `local` e `descricao`, nessa ordem), vínculo e papel no banco e, só então, a IA. Com pedido inválido ou sem acesso, a IA não é chamada.
+- **Sucesso:** 200, sempre com `{ "status": ..., "perguntas": [...] }`.
+
+  ```json
+  {
+    "status": "com_perguntas",
+    "perguntas": [
+      "A água continua correndo agora?"
+    ]
+  }
+  ```
+
+  | Situação | `status` | `perguntas` |
+  | --- | --- | --- |
+  | Faltam fatos relevantes no relato | `com_perguntas` | 1 ou 2 perguntas curtas de até 160 caracteres cada (se a IA devolver mais de 2 válidas, o servidor descarta vazias/inválidas/duplicadas e trunca para as 2 primeiras válidas) |
+  | O relato já tem informação suficiente | `sem_perguntas` | `[]` |
+  | IA sem configuração, timeout (`5000 ms`), erro HTTP/rede ou resposta inválida | `indisponivel` | `[]` |
+
+  - **A IA nunca devolve erro para quem chama** nem bloqueia o envio da ocorrência.
+  - **Privacidade:** apenas `local` e `descricao` (delimitados por `<<<` e `>>>`, com neutralização de delimitadores) vão para a IA. Nunca vão token, `condominio_id`, nome ou dados de outro condomínio.
+  - **Gravação e idempotência (`POST /ocorrencias`):** o endpoint de gravação e o `id_solicitacao` não mudam. Como esta rota não grava nada no banco, uma resposta atrasada da IA nunca sobrescreve um relato já enviado. O frontend preserva a descrição original no início e anexa apenas as respostas confirmadas ao final da `descricao`, respeitando o teto de 2000 caracteres:
+
+  ```text
+  <descrição original>
+
+  Informações adicionais:
+  - <pergunta 1> <resposta 1>
+  - <pergunta 2> <resposta 2>
+  ```
+
+- **Erros:**
+
+  | Status | Código | Quando | Corpo |
+  | --- | --- | --- | --- |
+  | 401 | `nao_autenticado` | sem `Authorization: Bearer`, com outro esquema ou com `Bearer` vazio | `{"error":"nao_autenticado","mensagem":"Entre na sua conta."}` |
+  | 401 | `sessao_invalida` | token inválido ou expirado | `{"error":"sessao_invalida","mensagem":"Sua sessão expirou. Entre de novo."}` |
+  | 415 | `tipo_nao_suportado` | `Content-Type` que não é JSON, ou ausente | `{"error":"tipo_nao_suportado","mensagem":"Envie os dados em JSON."}` |
+  | 413 | `corpo_grande_demais` | corpo acima de 16 KB | `{"error":"corpo_grande_demais"}` |
+  | 400 | `json_invalido` | corpo que não é JSON, ou vazio | `{"error":"json_invalido","mensagem":"O corpo do pedido não é um JSON válido."}` |
+  | 400 | `dados_invalidos` | algum campo fora das regras acima. Todos os campos errados vêm juntos, na ordem da tabela de entrada | `{"error":"dados_invalidos","campos":{ … }}` |
+  | 403 | `sem_acesso` | sem vínculo com o condomínio, condomínio inexistente, papel `prestador` ou conta bloqueada | `{"error":"sem_acesso","mensagem":"Sua conta não tem acesso a este condomínio."}` |
+  | 405 | `method_not_allowed` | método diferente de `POST` e `OPTIONS`. Traz `Allow: POST, OPTIONS` | `{"error":"method_not_allowed"}` |
+  | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco ao conferir vínculo, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
+
+  Mensagens de `campos`:
+
+  | Campo | Mensagem |
+  | --- | --- |
+  | `condominio_id` | `Informe o condomínio.` |
+  | `local` | `Informe o local do problema.` (vazio ou só espaços); `Use no máximo 120 caracteres.` |
+  | `descricao` | `Descreva o problema.` (vazia ou só espaços); `Use no máximo 2000 caracteres.` |
+
+- **Testes:** `test/ocorrencias-perguntas.test.mjs` (contrato, com Supabase e IA falsos), `test/ocorrencias-perguntas-servico.test.mjs` (regras do serviço), `test/sugestao-perguntas.test.mjs` (prompt, schema e validação da resposta da IA), `test/integracao-ia.test.mjs` (chamada ao provedor), `test/rotas.test.mjs` (401, 405 e CORS) e roteiro ponta a ponta com IA real em `api/teste-perguntas.mjs`.

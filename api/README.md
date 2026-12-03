@@ -24,7 +24,7 @@ api/
     supabase.mjs        consultas e RPCs com a chave pública e o token da pessoa
     http/               roteador, CORS, respostas, falhas, corpo JSON, paginação e token
     saude/              GET /health
-    ocorrencias/        rotas.mjs, servico.mjs, repositorio.mjs e sugestao-categoria.mjs (prompt da IA)
+    ocorrencias/        rotas.mjs, servico.mjs, repositorio.mjs, sugestao-categoria.mjs e sugestao-perguntas.mjs (prompts da IA)
     integracoes/        ia.mjs: chamada ao provedor de IA
     condominios/        rotas.mjs, servico.mjs, repositorio.mjs
     areas/              rotas.mjs, repositorio.mjs
@@ -201,6 +201,22 @@ Quando o morador sai da página antes de o front pedir a sugestão, a ocorrênci
   - duas aberturas seguidas abrem um lote só;
   - sessão recusada no meio não derruba a API.
 - pgTAP `15_reserva_sugestoes`, mais duas sessões `psql` ao mesmo tempo (detalhes no README do banco).
+
+## Sugestão de perguntas complementares (ORB-83)
+
+Avalia local e descrição antes do registro (`POST /ocorrencias`) para devolver até 2 perguntas curtas opcionais sobre fatos faltantes, com prazo fixo de `5000 ms`, sem gravar nada no banco. O contrato completo da rota (entrada, respostas, formato de anexo no relato e erros) está em [CONTRATOS.md](CONTRATOS.md#post-ocorrenciassugestao-perguntas).
+
+### Telemetria
+
+Uma linha JSON no log por chamada à IA: `evento` (`"sugestao_perguntas"`), `qtd_perguntas`, `truncada`, `modelo`, `status` (`ok`, `timeout`, `erro_http`, `resposta_invalida`), `motivo_invalido`, `tokens_entrada`, `tokens_saida`, `duracao_ms` e `resultado` (`com_perguntas`, `sem_perguntas` ou `indisponivel`). O texto do relato, as perguntas e a chave nunca vão para o log.
+
+### Roteiro ponta a ponta com IA real
+
+O `api/teste-perguntas.mjs` valida o fluxo completo contra o Supabase local e a IA configurada no `api/.env` (descrição vaga, relato completo, prompt injection, gravação com anexo e reenvio idempotente, isolamento Vista × Aurora, resposta inválida/timeout de 5 s e IA desligada). Não roda no CI.
+
+```sh
+node --env-file=api/.env api/teste-perguntas.mjs
+```
 
 ## Consulta de áreas (ORB-55)
 

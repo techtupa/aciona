@@ -40,6 +40,7 @@ const ROTAS = [
   { caminho: '/condominios/1/areas/2/responsavel', metodos: 'PUT, DELETE, OPTIONS', recusados: ['GET', 'POST', 'PATCH'] },
   { caminho: '/areas', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
   { caminho: '/ocorrencias', metodos: 'GET, POST, OPTIONS', recusados: ['PUT', 'PATCH', 'DELETE'] },
+  { caminho: '/ocorrencias/sugestao-perguntas', metodos: 'POST, OPTIONS', recusados: ['GET', 'PUT', 'PATCH', 'DELETE'] },
   { caminho: '/ocorrencias/AC-0001/sugestao-categoria', metodos: 'POST, OPTIONS', recusados: ['GET', 'PUT', 'PATCH', 'DELETE'] },
   { caminho: '/ocorrencias/AC-0001/categoria', metodos: 'PATCH, OPTIONS', recusados: ['GET', 'POST', 'PUT', 'DELETE'] },
 ];
@@ -98,6 +99,7 @@ describe('pedido sem token', () => {
     ['GET', '/ocorrencias?condominio_id=1', consulta],
     ['GET', '/ocorrencias?condominio_id=abc&pagina=0', consulta],
     ['POST', '/ocorrencias', gravacao],
+    ['POST', '/ocorrencias/sugestao-perguntas', consulta],
     ['POST', '/ocorrencias/AC-0001/sugestao-categoria', consulta],
     ['PATCH', '/ocorrencias/AC-0001/categoria', consulta],
   ]) {
