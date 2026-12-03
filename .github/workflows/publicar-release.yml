@@ -90,6 +90,10 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24.16.0'
+      - name: Instalar o lftp
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends lftp
       - name: Instalar as dependências
         working-directory: web
         run: npm ci
@@ -115,28 +119,24 @@ jobs:
             fi
           done
           npm run build
-      # known_hosts: chave ssh-ed25519 de github.com, copiada do campo ssh_keys de
-      # https://api.github.com/meta; fingerprint SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU.
-      # Só a chave de deploy do ambiente aciona-front escreve na deploy/aciona, e só neste passo.
-      - name: Publicar na deploy/aciona
+      # Só este passo recebe o usuário e a senha do FTP; a senha segue pelo ambiente (LFTP_PASSWORD),
+      # nunca pela linha de comando. A publicação espelha o build na pasta do site (web/ops/publicar-front).
+      - name: Publicar na hospedagem
         shell: bash
         env:
-          ACIONA_FRONT_DEPLOY_KEY: ${{ secrets.ACIONA_FRONT_DEPLOY_KEY }}
+          ACIONA_FTP_URL: ${{ vars.ACIONA_FTP_URL }}
+          ACIONA_FTP_PASTA: ${{ vars.ACIONA_FTP_PASTA }}
+          ACIONA_FTP_HOST_KEY: ${{ vars.ACIONA_FTP_HOST_KEY }}
+          ACIONA_FTP_USUARIO: ${{ secrets.ACIONA_FTP_USUARIO }}
+          LFTP_PASSWORD: ${{ secrets.ACIONA_FTP_SENHA }}
         run: |
           set -euo pipefail
-          test -n "$ACIONA_FRONT_DEPLOY_KEY"
-          umask 077
-          ssh_dir="$(mktemp -d)"
-          trap 'rm -rf -- "$ssh_dir"' EXIT
-          printf '%s\n' "$ACIONA_FRONT_DEPLOY_KEY" | tr -d '\r' >"$ssh_dir/key"
-          printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' >"$ssh_dir/known_hosts"
-          export GIT_SSH_COMMAND="ssh -i $ssh_dir/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$ssh_dir/known_hosts"
-          web/ops/publicar-front web/dist "git@github.com:$GITHUB_REPOSITORY.git" "$GITHUB_REF_NAME" "$GITHUB_SHA" .github/deploy-aciona/README.md
+          web/ops/publicar-front web/dist "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_REF_NAME" "$GITHUB_SHA"
       - name: Verificar a versão no site
         shell: bash
         run: |
           set -euo pipefail
-          for tentativa in {1..18}; do
+          for tentativa in {1..6}; do
             corpo=$(curl --fail --silent --max-time 10 -H 'Cache-Control: no-cache' "https://aciona.techtupa.com.br/versao.json?v=$GITHUB_SHA" || true)
             if [[ "$(node -p 'try { JSON.parse(process.argv[1]).sha } catch { "" }' "$corpo")" == "$GITHUB_SHA" ]]; then
               echo "O site já serve a revisão $GITHUB_SHA."
@@ -144,5 +144,5 @@ jobs:
             fi
             sleep 10
           done
-          echo 'O site ainda não serve esta revisão. A Hostinger pode demorar: confira o histórico dela. O push na deploy/aciona já foi feito.' >&2
+          echo 'O site ainda não serve esta revisão. O envio por FTP já terminou: confira o cache da hospedagem e abra o versao.json no navegador.' >&2
           exit 1

@@ -17,8 +17,8 @@ If you are developing a production application, we recommend using TypeScript wi
 
 ## Testes
 
-`npm test` roda os testes do script de publicação (`ops/publicar-front`) contra um repositório Git local, sem rede. Precisa do Node.js 24 e do `git`.
+`npm test` roda os testes do script de publicação (`ops/publicar-front`). As conferências que não precisam de servidor rodam sempre. O espelhamento por FTPS roda contra um servidor FTPS descartável, num contêiner com certificado autoassinado, e precisa do `lftp` e do Docker com a imagem que o teste indica (`docker pull ...`). Sem eles, essa parte é pulada e o aviso diz o que falta. Precisa também do Node.js 24 e do `git`.
 
 ## Publicação
 
-O front não é publicado à mão. Ele sai pela release, junto com a API: o GitHub gera o build do commit da release e grava na branch `deploy/aciona`, depois da aprovação do ambiente `aciona-front`. O `.htaccess` fica em `public/` e entra no build, e a release gera o `versao.json` com o SHA no ar. O passo a passo, a configuração do administrador e como reverter estão em [Publicar uma release](../api/README.md#publicar-uma-release).
+O front não é publicado à mão. Ele sai pela release, junto com a API: o GitHub gera o build do commit da release e o envia por FTPS para a pasta do site na Hostinger, depois da aprovação do ambiente `aciona-front`. O envio espelha o build (apaga o que não está nele). O `.htaccess` fica em `public/` e entra no build, e a release gera o `versao.json` com o SHA no ar. O rastro de cada publicação é o histórico de deployments do ambiente. O passo a passo, a configuração do administrador, o rollback e a emergência estão em [Publicar uma release](../api/README.md#publicar-uma-release).

@@ -1,14 +1,21 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, test } from 'node:test'
+import { after, afterEach, before, beforeEach, describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'ops', 'publicar-front')
 const RELEASE = 'release/2026-12-04'
-const BOT = 'github-actions[bot]'
+const PASTA = '/public_html'
+const USUARIO = 'aciona'
+const SENHA = 'senha-so-de-teste'
+const HOME = '/home/ftpusers/aciona'
+const REGISTRO = '/tmp/transferencias.log'
+const IMAGEM =
+  'stilliard/pure-ftpd@sha256:0f5fd2104da0b0c5b81e0ddace4d7f319ecf9e912781e4fd8386d05fdd93187f'
 
 const ambiente = {
   ...process.env,
@@ -16,7 +23,6 @@ const ambiente = {
   GIT_CONFIG_SYSTEM: '/dev/null',
   GIT_TERMINAL_PROMPT: '0',
 }
-// Só a preparação do cenário tem identidade; o script precisa trazer a própria.
 const identidade = {
   GIT_AUTHOR_NAME: 'Preparação',
   GIT_AUTHOR_EMAIL: 'preparacao@exemplo.invalid',
@@ -30,6 +36,10 @@ function git(cwd, ...args) {
   return r.stdout.trim()
 }
 
+function docker(...args) {
+  return spawnSync('docker', args, { encoding: 'utf8' })
+}
+
 function escrever(base, arquivos) {
   for (const [nome, conteudo] of Object.entries(arquivos)) {
     mkdirSync(dirname(join(base, nome)), { recursive: true })
@@ -37,164 +47,410 @@ function escrever(base, arquivos) {
   }
 }
 
-describe('web/ops/publicar-front', () => {
-  let tmp, bare, url, dist, modelo, shaRelease
+// O repositório só serve para a conferência da ponta da release.
+function criarRepositorio(tmp) {
+  const bare = join(tmp, 'origem.git')
+  git(tmp, 'init', '--quiet', '--bare', '-b', 'main', bare)
+  const semente = join(tmp, 'semente')
+  git(tmp, 'clone', '--quiet', `file://${bare}`, semente)
+  escrever(semente, { 'LEIA.md': 'develop\n' })
+  git(semente, 'add', 'LEIA.md')
+  git(semente, 'commit', '--quiet', '-m', 'Commit da develop')
+  git(semente, 'push', '--quiet', 'origin', `HEAD:refs/heads/${RELEASE}`)
+  return { url: `file://${bare}`, sha: git(semente, 'rev-parse', 'HEAD'), semente }
+}
+
+function criarBuild(tmp) {
+  const dist = join(tmp, 'dist')
+  escrever(dist, {
+    '.htaccess': '# Aciona - envia rotas do React Router ao index.html.\nRewriteEngine On\n',
+    'index.html': '<title>Aciona</title>\n',
+    'assets/index-NOVO.js': 'js novo',
+    'assets/index-NOVO.css': 'css novo',
+  })
+  return dist
+}
+
+describe('web/ops/publicar-front: conferências que não precisam de servidor', () => {
+  let tmp, repo, dist
 
   beforeEach(() => {
     tmp = mkdtempSync(join(tmpdir(), 'publicar-front-'))
-    bare = join(tmp, 'origem.git')
-    url = `file://${bare}`
-    git(tmp, 'init', '--quiet', '--bare', '-b', 'main', bare)
-
-    // A branch deploy/aciona de hoje: página antiga, build antigo e um README velho.
-    const semente = join(tmp, 'semente')
-    git(tmp, 'clone', '--quiet', url, semente)
-    git(semente, 'switch', '--quiet', '-c', 'deploy/aciona')
-    escrever(semente, {
-      '.htaccess': 'conteúdo antigo do .htaccess\n',
-      'README.md': 'README antigo\n',
-      'index.html': '<title>antigo</title>\n',
-      'styles.css': 'body {}\n',
-      'assets/hall.jpg': 'imagem antiga',
-      'assets/index-ANTIGO.js': 'js antigo',
-    })
-    git(semente, 'add', '-A')
-    git(semente, 'commit', '--quiet', '-m', 'Publica o build revisado do Aciona')
-    git(semente, 'push', '--quiet', 'origin', 'deploy/aciona')
-
-    // A branch da release, a partir de outro commit.
-    git(semente, 'switch', '--quiet', '--orphan', 'develop')
-    escrever(semente, { 'LEIA.md': 'develop\n' })
-    git(semente, 'add', 'LEIA.md')
-    git(semente, 'commit', '--quiet', '-m', 'Commit da develop')
-    git(semente, 'push', '--quiet', 'origin', `HEAD:refs/heads/${RELEASE}`)
-    shaRelease = git(semente, 'rev-parse', 'HEAD')
-
-    dist = join(tmp, 'dist')
-    escrever(dist, {
-      '.htaccess': '# .htaccess do build\nRewriteEngine On\n',
-      'index.html': '<title>Aciona</title>\n',
-      'assets/index-NOVO.js': 'js novo',
-    })
-    modelo = join(tmp, 'modelo-README.md')
-    writeFileSync(modelo, '# Modelo do README da deploy/aciona\n')
+    repo = criarRepositorio(tmp)
+    dist = criarBuild(tmp)
   })
-
   afterEach(() => rmSync(tmp, { recursive: true, force: true }))
 
-  const publicar = (sha = shaRelease, { release = RELEASE, pasta = dist, extra = {} } = {}) =>
-    spawnSync(SCRIPT, [pasta, url, release, sha, modelo], {
-      env: { ...ambiente, ...extra },
-      encoding: 'utf8',
-    })
+  const configuracao = {
+    ACIONA_FTP_URL: 'ftp://localhost:1',
+    ACIONA_FTP_PASTA: PASTA,
+    ACIONA_FTP_USUARIO: USUARIO,
+    LFTP_PASSWORD: SENHA,
+  }
 
-  const arquivosDaDeploy = () =>
-    git(bare, 'ls-tree', '-r', '--name-only', 'deploy/aciona').split('\n').sort()
-  const lerDaDeploy = (arquivo) => git(bare, 'show', `deploy/aciona:${arquivo}`)
+  const publicar = ({ sha = repo.sha, release = RELEASE, pasta = dist, extra = {}, sem = [] } = {}) => {
+    const env = { ...ambiente, ...configuracao, ...extra }
+    for (const nome of sem) delete env[nome]
+    return spawnSync(SCRIPT, [pasta, repo.url, release, sha], { env, encoding: 'utf8' })
+  }
 
-  test('troca o conteúdo por inteiro: as sobras antigas somem', () => {
+  test('recusa um SHA que não é a ponta da release, antes de conectar', () => {
+    escrever(repo.semente, { 'LEIA.md': 'mais um commit\n' })
+    git(repo.semente, 'commit', '--quiet', '-am', 'Outro commit da release')
+    git(repo.semente, 'push', '--quiet', 'origin', `HEAD:refs/heads/${RELEASE}`)
     const r = publicar()
-    assert.equal(r.status, 0, r.stderr)
-    assert.deepEqual(arquivosDaDeploy(), [
-      '.htaccess',
-      'README.md',
-      'assets/index-NOVO.js',
-      'index.html',
-      'versao.json',
-    ])
-  })
-
-  test('o .htaccess vem do build e o README vem do modelo', () => {
-    assert.equal(publicar().status, 0)
-    assert.equal(lerDaDeploy('.htaccess'), '# .htaccess do build\nRewriteEngine On')
-    assert.equal(lerDaDeploy('README.md'), '# Modelo do README da deploy/aciona')
-  })
-
-  test('versao.json leva o SHA e o nome da release', () => {
-    assert.equal(publicar().status, 0)
-    assert.deepEqual(JSON.parse(lerDaDeploy('versao.json')), { sha: shaRelease, release: RELEASE })
-  })
-
-  test('o commit registra o SHA de origem e continua o histórico da branch', () => {
-    const antes = git(bare, 'rev-parse', 'deploy/aciona')
-    assert.equal(publicar().status, 0)
-    const mensagem = git(bare, 'log', '-1', '--format=%B', 'deploy/aciona')
-    assert.match(mensagem, new RegExp(`^Publica o front da ${RELEASE}$`, 'm'))
-    assert.match(mensagem, new RegExp(`^Origem: ${shaRelease}$`, 'm'))
-    assert.equal(git(bare, 'log', '-1', '--format=%an', 'deploy/aciona'), BOT)
-    assert.equal(git(bare, 'rev-parse', 'deploy/aciona~1'), antes)
-  })
-
-  test('push sem force: se a branch mudou no meio, falha e não sobrescreve', () => {
-    // Um git de mentira que, antes do push, deixa outra pessoa escrever na branch.
-    const intruso = join(tmp, 'intruso')
-    git(tmp, 'clone', '--quiet', '--branch', 'deploy/aciona', url, intruso)
-    escrever(intruso, { 'manual.txt': 'escrita manual' })
-    git(intruso, 'add', '-A')
-    git(intruso, 'commit', '--quiet', '-m', 'Escrita manual')
-    const gitReal = spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim()
-    const atalhos = join(tmp, 'atalhos')
-    mkdirSync(atalhos)
-    const falso = join(atalhos, 'git')
-    writeFileSync(
-      falso,
-      `#!/bin/bash
-for a in "$@"; do
-  if [[ $a == push ]]; then
-    ${gitReal} -C '${intruso}' push --quiet origin HEAD:refs/heads/deploy/aciona
-    break
-  fi
-done
-exec ${gitReal} "$@"
-`,
-    )
-    chmodSync(falso, 0o755)
-
-    const r = publicar(shaRelease, {
-      extra: { ...identidade, PATH: `${atalhos}:${process.env.PATH}` },
-    })
-    assert.notEqual(r.status, 0)
-    assert.match(r.stderr, /mudou durante a publicação/)
-    assert.deepEqual(arquivosDaDeploy().includes('manual.txt'), true)
-    assert.equal(arquivosDaDeploy().includes('versao.json'), false)
-  })
-
-  test('recusa um SHA que não é a ponta da release', () => {
-    const semente = join(tmp, 'semente')
-    escrever(semente, { 'LEIA.md': 'mais um commit\n' })
-    git(semente, 'commit', '--quiet', '-am', 'Outro commit da release')
-    git(semente, 'push', '--quiet', 'origin', `HEAD:refs/heads/${RELEASE}`)
-    const antes = git(bare, 'rev-parse', 'deploy/aciona')
-
-    const r = publicar(shaRelease)
     assert.equal(r.status, 65)
     assert.match(r.stderr, /não é a ponta/)
-    assert.equal(git(bare, 'rev-parse', 'deploy/aciona'), antes)
   })
 
   test('recusa um SHA inexistente, a release com mais de um nível e um SHA mal formado', () => {
-    const antes = git(bare, 'rev-parse', 'deploy/aciona')
-    assert.equal(publicar('0'.repeat(40)).status, 65)
-    assert.equal(publicar(shaRelease, { release: 'release/2026/12-04' }).status, 64)
-    assert.equal(publicar('abc123').status, 64)
-    assert.equal(git(bare, 'rev-parse', 'deploy/aciona'), antes)
+    assert.equal(publicar({ sha: '0'.repeat(40) }).status, 65)
+    assert.equal(publicar({ release: 'release/2026/12-04' }).status, 64)
+    assert.equal(publicar({ sha: 'abc123' }).status, 64)
   })
 
   test('recusa um build sem .htaccess, para o site não perder as rotas', () => {
     rmSync(join(dist, '.htaccess'))
-    const antes = git(bare, 'rev-parse', 'deploy/aciona')
     const r = publicar()
     assert.equal(r.status, 66)
     assert.match(r.stderr, /\.htaccess/)
-    assert.equal(git(bare, 'rev-parse', 'deploy/aciona'), antes)
   })
 
-  test('repetir a mesma publicação não cria commit', () => {
+  for (const nome of ['ACIONA_FTP_URL', 'ACIONA_FTP_PASTA', 'ACIONA_FTP_USUARIO', 'LFTP_PASSWORD']) {
+    test(`falha dizendo o que configurar quando falta ${nome}`, () => {
+      const r = publicar({ sem: [nome] })
+      assert.equal(r.status, 64)
+      assert.match(r.stderr, new RegExp(`${nome}.*aciona-front`))
+    })
+  }
+
+  test('recusa endereço, pasta e usuário com formato inesperado', () => {
+    assert.equal(publicar({ extra: { ACIONA_FTP_URL: 'http://localhost' } }).status, 64)
+    assert.equal(publicar({ extra: { ACIONA_FTP_URL: 'ftp://localhost/../x' } }).status, 64)
+    assert.equal(publicar({ extra: { ACIONA_FTP_PASTA: '/public_html/../outro' } }).status, 64)
+    assert.equal(publicar({ extra: { ACIONA_FTP_PASTA: 'public_html; rm -rf /' } }).status, 64)
+    assert.equal(publicar({ extra: { ACIONA_FTP_USUARIO: 'a b' } }).status, 64)
+  })
+
+  test('sftp sem a chave de host do servidor: falha sem conectar', () => {
+    const r = publicar({ extra: { ACIONA_FTP_URL: 'sftp://localhost:65002' } })
+    assert.equal(r.status, 64)
+    assert.match(r.stderr, /ACIONA_FTP_HOST_KEY/)
+  })
+
+  test('sftp com uma chave de host que não parece chave: falha sem conectar', () => {
+    const r = publicar({
+      extra: { ACIONA_FTP_URL: 'sftp://localhost:65002', ACIONA_FTP_HOST_KEY: 'qualquer coisa' },
+    })
+    assert.equal(r.status, 64)
+    assert.match(r.stderr, /ACIONA_FTP_HOST_KEY/)
+  })
+})
+
+const temLftp = spawnSync('lftp', ['--version'], { encoding: 'utf8' }).status === 0
+const temImagem = spawnSync('docker', ['image', 'inspect', IMAGEM], { encoding: 'utf8' }).status === 0
+const pular = !temLftp
+  ? 'lftp não está instalado'
+  : !temImagem
+    ? `imagem do servidor FTPS ausente: docker pull ${IMAGEM}`
+    : false
+
+function portaLivre(porta = 0) {
+  return new Promise((resolve, reject) => {
+    const servidor = net.createServer()
+    servidor.once('error', reject)
+    servidor.listen(porta, '127.0.0.1', () => {
+      const { port } = servidor.address()
+      servidor.close(() => resolve(port))
+    })
+  })
+}
+
+async function faixaLivre() {
+  for (let tentativa = 0; tentativa < 40; tentativa++) {
+    const base = 30000 + Math.floor(Math.random() * 3000) * 10
+    try {
+      for (let i = 0; i < 10; i++) await portaLivre(base + i)
+      return base
+    } catch {
+      // alguma porta da faixa está em uso: tenta outra faixa
+    }
+  }
+  throw new Error('sem faixa de portas livre para o servidor FTP de teste')
+}
+
+function esperarServidor(porta) {
+  const limite = Date.now() + 30000
+  return new Promise((resolve, reject) => {
+    const tentar = () => {
+      const socket = net.connect(porta, '127.0.0.1')
+      let saudacao = ''
+      socket.setTimeout(2000, () => socket.destroy())
+      socket.on('data', (dados) => {
+        saudacao += dados
+        if (saudacao.startsWith('220')) {
+          socket.destroy()
+          resolve()
+        }
+      })
+      socket.on('close', () => {
+        if (saudacao.startsWith('220')) return
+        if (Date.now() > limite) reject(new Error(`o servidor FTP não respondeu na porta ${porta}`))
+        else setTimeout(tentar, 300)
+      })
+      socket.on('error', () => {})
+    }
+    tentar()
+  })
+}
+
+async function iniciarServidor({ nome, tls, certificado }) {
+  const controle = await portaLivre()
+  const base = await faixaLivre()
+  docker('rm', '-f', nome)
+  const comando =
+    (tls ? 'chown root:root /etc/ssl/private/pure-ftpd.pem && ' : '') +
+    `exec /run.sh -l puredb:/etc/pure-ftpd/pureftpd.pdb -E -j -R -c 10 -C 10 -O clf:${REGISTRO} -P 127.0.0.1 -p ${base}:${base + 9}`
+  const criado = docker(
+    'create', '--name', nome, '--entrypoint', 'sh',
+    '-p', `127.0.0.1:${controle}:21`,
+    '-p', `127.0.0.1:${base}-${base + 9}:${base}-${base + 9}`,
+    '-e', `FTP_USER_NAME=${USUARIO}`, '-e', `FTP_USER_PASS=${SENHA}`, '-e', `FTP_USER_HOME=${HOME}`,
+    ...(tls ? ['-e', 'ADDED_FLAGS=--tls=2'] : []),
+    IMAGEM, '-c', comando,
+  )
+  assert.equal(criado.status, 0, criado.stderr)
+  if (tls) {
+    const copia = docker('cp', certificado, `${nome}:/etc/ssl/private/pure-ftpd.pem`)
+    assert.equal(copia.status, 0, copia.stderr)
+  }
+  const iniciado = docker('start', nome)
+  assert.equal(iniciado.status, 0, iniciado.stderr)
+  await esperarServidor(controle)
+  return { nome, porta: controle }
+}
+
+// Estado do servidor de teste: o que existe, o conteúdo e os horários de alteração.
+const remoto = {
+  limpar: (servidor) => {
+    const r = docker('exec', servidor.nome, 'sh', '-c', `find ${HOME} -mindepth 1 -delete`)
+    assert.equal(r.status, 0, r.stderr)
+  },
+  semear: (servidor, tmp, arquivos) => {
+    remoto.limpar(servidor)
+    docker('exec', servidor.nome, 'sh', '-c', `: > ${REGISTRO}`)
+    const pasta = join(tmp, 'semente-remota')
+    rmSync(pasta, { recursive: true, force: true })
+    escrever(pasta, arquivos)
+    const copia = docker('cp', `${pasta}/.`, `${servidor.nome}:${HOME}/`)
+    assert.equal(copia.status, 0, copia.stderr)
+    const dono = docker('exec', servidor.nome, 'chown', '-R', 'ftpuser:ftpgroup', HOME)
+    assert.equal(dono.status, 0, dono.stderr)
+  },
+  arquivos: (servidor) => {
+    const r = docker('exec', servidor.nome, 'sh', '-c', `cd ${HOME} && find . -type f | sort`)
+    assert.equal(r.status, 0, r.stderr)
+    return r.stdout.split('\n').filter(Boolean).map((linha) => linha.replace(/^\.\//, ''))
+  },
+  ler: (servidor, arquivo) => {
+    const r = docker('exec', servidor.nome, 'cat', `${HOME}/${arquivo}`)
+    assert.equal(r.status, 0, r.stderr)
+    return r.stdout
+  },
+  // Os envios na ordem em que o servidor os recebeu: [{ metodo, caminho }].
+  envios: (servidor) => {
+    const r = docker('exec', servidor.nome, 'sh', '-c', `cat ${REGISTRO} 2>/dev/null || true`)
+    return r.stdout
+      .split('\n')
+      .map((linha) => /"(PUT|GET) ([^"]+)"/.exec(linha))
+      .filter(Boolean)
+      .map(([, metodo, caminho]) => ({ metodo, caminho }))
+  },
+  alteradoEm: (servidor, caminho) => {
+    const r = docker('exec', servidor.nome, 'stat', '-c', '%z', `${HOME}/${caminho}`)
+    assert.equal(r.status, 0, r.stderr)
+    return r.stdout.trim()
+  },
+}
+
+// O que o servidor tem hoje: o site antigo, um .well-known da hospedagem e algo fora da pasta do site.
+const SITE_ANTIGO = {
+  'public_html/.htaccess': '# Aciona - envia rotas do React Router ao index.html.\nRewriteEngine Off\n',
+  'public_html/README.md': 'README antigo\n',
+  'public_html/index.html': '<title>antigo</title>\n',
+  'public_html/styles.css': 'body {}\n',
+  'public_html/assets/hall.jpg': 'imagem antiga',
+  'public_html/assets/index-ANTIGO.js': 'js antigo',
+  'public_html/.well-known/acme-challenge/token': 'verificação do domínio\n',
+  'outro-site/index.html': 'não é do Aciona\n',
+}
+
+describe('web/ops/publicar-front: espelhamento por FTPS', { skip: pular }, () => {
+  let tmpGeral, tls, plano, tmp, repo, dist, ca
+
+  before(async () => {
+    tmpGeral = mkdtempSync(join(tmpdir(), 'publicar-front-ftps-'))
+    const chave = join(tmpGeral, 'chave.pem')
+    ca = join(tmpGeral, 'certificado.pem')
+    const cert = spawnSync(
+      'openssl',
+      ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', chave, '-out', ca, '-days', '2',
+        '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'],
+      { encoding: 'utf8' },
+    )
+    assert.equal(cert.status, 0, cert.stderr)
+    const junto = join(tmpGeral, 'pure-ftpd.pem')
+    writeFileSync(junto, readFileSync(chave, 'utf8') + readFileSync(ca, 'utf8'))
+    const sufixo = `${process.pid}-${Date.now()}`
+    tls = await iniciarServidor({ nome: `aciona-ftps-tls-${sufixo}`, tls: true, certificado: junto })
+    plano = await iniciarServidor({ nome: `aciona-ftps-plano-${sufixo}`, tls: false })
+  })
+
+  after(() => {
+    if (tls) docker('rm', '-f', tls.nome)
+    if (plano) docker('rm', '-f', plano.nome)
+    if (tmpGeral) rmSync(tmpGeral, { recursive: true, force: true })
+  })
+
+  beforeEach(() => {
+    tmp = mkdtempSync(join(tmpdir(), 'publicar-front-'))
+    repo = criarRepositorio(tmp)
+    dist = criarBuild(tmp)
+    remoto.semear(tls, tmp, SITE_ANTIGO)
+  })
+  afterEach(() => rmSync(tmp, { recursive: true, force: true }))
+
+  const publicar = ({ servidor = tls, extra = {}, sem = [] } = {}) => {
+    const env = {
+      ...ambiente,
+      ACIONA_FTP_URL: `ftp://localhost:${servidor.porta}`,
+      ACIONA_FTP_PASTA: PASTA,
+      ACIONA_FTP_USUARIO: USUARIO,
+      LFTP_PASSWORD: SENHA,
+      ACIONA_FTP_CA: ca,
+      ...extra,
+    }
+    for (const nome of sem) delete env[nome]
+    return spawnSync(SCRIPT, [dist, repo.url, RELEASE, repo.sha], { env, encoding: 'utf8' })
+  }
+
+  const intocado = () => {
+    assert.deepEqual(remoto.arquivos(tls), Object.keys(SITE_ANTIGO).sort())
+    assert.equal(remoto.ler(tls, 'public_html/index.html'), '<title>antigo</title>\n')
+  }
+
+  test('espelho completo: o site novo entra e as sobras antigas somem', () => {
+    const r = publicar()
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    assert.deepEqual(remoto.arquivos(tls), [
+      'outro-site/index.html',
+      'public_html/.htaccess',
+      'public_html/.well-known/acme-challenge/token',
+      'public_html/assets/index-NOVO.css',
+      'public_html/assets/index-NOVO.js',
+      'public_html/index.html',
+      'public_html/versao.json',
+    ])
+    assert.equal(remoto.ler(tls, 'public_html/index.html'), '<title>Aciona</title>\n')
+    assert.match(remoto.ler(tls, 'public_html/.htaccess'), /RewriteEngine On/)
+  })
+
+  test('.well-known e tudo fora da pasta do site ficam como estavam', () => {
     assert.equal(publicar().status, 0)
-    const depois = git(bare, 'rev-parse', 'deploy/aciona')
+    assert.equal(
+      remoto.ler(tls, 'public_html/.well-known/acme-challenge/token'),
+      'verificação do domínio\n',
+    )
+    assert.equal(remoto.ler(tls, 'outro-site/index.html'), 'não é do Aciona\n')
+  })
+
+  test('versao.json leva o SHA e o nome da release', () => {
+    assert.equal(publicar().status, 0)
+    assert.deepEqual(JSON.parse(remoto.ler(tls, 'public_html/versao.json')), {
+      sha: repo.sha,
+      release: RELEASE,
+    })
+  })
+
+  test('a ordem das fases: assets, depois .htaccess, index.html e versao.json, depois a limpeza', () => {
+    assert.equal(publicar().status, 0)
+    const enviados = remoto.envios(tls).filter((e) => e.metodo === 'PUT').map((e) => e.caminho)
+    const posicao = (arquivo) => enviados.findIndex((c) => c.endsWith(`/${arquivo}`))
+    const unico = (arquivo) => enviados.filter((c) => c.endsWith(`/${arquivo}`)).length
+    for (const arquivo of ['.htaccess', 'index.html', 'versao.json']) {
+      assert.equal(unico(arquivo), 1, `${arquivo} enviado uma vez só: ${enviados}`)
+    }
+    for (const asset of ['assets/index-NOVO.js', 'assets/index-NOVO.css']) {
+      assert.ok(posicao(asset) >= 0 && posicao(asset) < posicao('.htaccess'), `${asset} antes do .htaccess: ${enviados}`)
+    }
+    assert.ok(posicao('.htaccess') < posicao('index.html'), enviados)
+    assert.ok(posicao('index.html') < posicao('versao.json'), enviados)
+    // A última mudança na pasta é a remoção do README e do styles.css, depois de criar o versao.json.
+    const versao = remoto.alteradoEm(tls, 'public_html/versao.json')
+    const pasta = remoto.alteradoEm(tls, 'public_html')
+    assert.ok(versao < pasta, `limpeza (${pasta}) depois do versao.json (${versao})`)
+  })
+
+  test('o --dry-run no log mostra o que será apagado, antes de qualquer envio', () => {
     const r = publicar()
     assert.equal(r.status, 0, r.stderr)
-    assert.match(r.stdout, /Nada a publicar/)
-    assert.equal(git(bare, 'rev-parse', 'deploy/aciona'), depois)
+    const plano = r.stdout.indexOf('dry-run')
+    const envio = r.stdout.indexOf('fase 1')
+    assert.ok(plano >= 0 && envio > plano, r.stdout)
+    const trechoDoPlano = r.stdout.slice(plano, envio)
+    assert.match(trechoDoPlano, /README\.md/)
+    assert.match(trechoDoPlano, /styles\.css/)
+    assert.doesNotMatch(trechoDoPlano, /well-known/)
+  })
+
+  test('recusa um .htaccess remoto que não é do Aciona, sem enviar nem apagar nada', () => {
+    remoto.semear(tls, tmp, { ...SITE_ANTIGO, 'public_html/.htaccess': 'RewriteEngine On\n' })
+    const r = publicar()
+    assert.equal(r.status, 67)
+    assert.match(r.stderr, /\.htaccess/)
+    assert.deepEqual(remoto.arquivos(tls), Object.keys(SITE_ANTIGO).sort())
+    assert.equal(remoto.ler(tls, 'public_html/index.html'), '<title>antigo</title>\n')
+  })
+
+  test('recusa uma pasta sem .htaccess, para não espelhar no lugar errado', () => {
+    remoto.semear(tls, tmp, { 'outro-site/index.html': 'não é do Aciona\n' })
+    const r = publicar({ extra: { ACIONA_FTP_PASTA: '/outro-site' } })
+    assert.equal(r.status, 67)
+    assert.deepEqual(remoto.arquivos(tls), ['outro-site/index.html'])
+  })
+
+  test('sem TLS no servidor: falha e não envia nada', () => {
+    remoto.semear(plano, tmp, SITE_ANTIGO)
+    const r = publicar({ servidor: plano })
+    assert.notEqual(r.status, 0)
+    assert.deepEqual(remoto.arquivos(plano), Object.keys(SITE_ANTIGO).sort())
+    assert.equal(remoto.ler(plano, 'public_html/index.html'), '<title>antigo</title>\n')
+  })
+
+  test('certificado que não é de uma CA conhecida: falha e não envia nada', () => {
+    const r = publicar({ sem: ['ACIONA_FTP_CA'] })
+    assert.notEqual(r.status, 0)
+    intocado()
+  })
+
+  test('senha errada: falha e não envia nada', () => {
+    const r = publicar({ extra: { LFTP_PASSWORD: 'outra-senha' } })
+    assert.notEqual(r.status, 0)
+    intocado()
+  })
+
+  test('a senha nunca aparece no log', () => {
+    const certa = publicar()
+    const errada = publicar({ extra: { LFTP_PASSWORD: 'outra-senha-de-teste' } })
+    assert.doesNotMatch(certa.stdout + certa.stderr, new RegExp(SENHA))
+    assert.doesNotMatch(errada.stdout + errada.stderr, /outra-senha-de-teste/)
+  })
+
+  test('repetir a mesma publicação deixa o servidor igual', () => {
+    assert.equal(publicar().status, 0)
+    const antes = remoto.arquivos(tls)
+    const r = publicar()
+    assert.equal(r.status, 0, r.stderr)
+    assert.deepEqual(remoto.arquivos(tls), antes)
   })
 })

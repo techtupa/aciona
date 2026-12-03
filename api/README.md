@@ -235,17 +235,19 @@ O projeto Docker `aciona-api` usa o proxy HTTPS existente na VPS. O contêiner e
 A publicação sai de uma branch `release/AAAA-MM-DD`, criada a partir da `develop`, e é uma só para a API e para o front. O push dispara **Publicar release do Aciona**, com dois jobs, cada um no seu ambiente do GitHub. Quem aprova escolhe o que vai: só a API, só o front ou os dois.
 
 - **`api`** (ambiente `aciona-api`): espera a aprovação, aplica as migrações, publica pelo acesso restrito (`ops/ssh-deploy`) e confere o `/health` e o CORS. O script da VPS só aceita o SHA que for a ponta de uma branch `release/*` no GitHub, conferida por ele mesmo, e restaura a configuração anterior se a verificação falhar.
-- **`front`** (ambiente `aciona-front`): espera a aprovação, gera o build do commit da release (`npm ci`, lint, `npm test` e build, com os endereços de produção lidos do ambiente), troca o conteúdo inteiro da branch `deploy/aciona` por um commit direto (`web/ops/publicar-front`) e confere o `versao.json` no site. O commit registra o SHA de origem na linha `Origem:`, e o `versao.json` traz o SHA e a release. A Hostinger publica a branch depois do push.
+- **`front`** (ambiente `aciona-front`): espera a aprovação, gera o build do commit da release (`npm ci`, lint, `npm test` e build, com os endereços de produção lidos do ambiente), envia o build por FTPS para a pasta do site na Hostinger e confere o `versao.json` no site. O envio é um espelho (`web/ops/publicar-front`, com `lftp`): o que não está no build é apagado, exceto o `.well-known`, e a pasta só é espelhada se o `.htaccess` dela for o do Aciona. O `versao.json` traz o SHA e a release. O rastro de cada publicação é o histórico de deployments do ambiente `aciona-front` (**Code > Deployments** no GitHub), com o SHA, a release e quem aprovou.
 
-A aprovação do ambiente é a decisão humana: não há PR de publicação do front, e a promoção tem um lugar só, a release. A `deploy/aciona` fica fechada para escrita manual.
+A aprovação do ambiente é a decisão humana, e a promoção tem um lugar só, a release. O front não passa por branch: a `deploy/aciona` deixa de ser usada e é encerrada depois da primeira publicação por FTP (veja [Encerrar a deploy/aciona](#encerrar-a-deployaciona)).
 
 ### Configuração do GitHub (administrador)
 
 - Ambiente `aciona-api`: revisor obrigatório, com **Prevent self-review**, e branches do ambiente limitadas a `release/*`. Os segredos `ACIONA_DEPLOY_KEY` e `ACIONASUPABASEDB_URL` e a variável `ACIONA_SSH_HOST_KEY` ficam nele.
 - Ruleset para `release/**`: só administrador cria e apaga, sem force-push.
-- Ambiente `aciona-front`: revisores obrigatórios (os mesmos do `aciona-api`), com **Prevent self-review**, sem bypass de administrador e com as branches do ambiente limitadas a `release/*`. Variáveis `VITE_API_URL` (`https://api-aciona.techtupa.com.br`) e `VITE_SUPABASE_URL`; segredos `VITE_SUPABASE_PUBLISHABLE_KEY` e `ACIONA_FRONT_DEPLOY_KEY`. Toda `VITE_*` vai para o navegador: só valor público.
-- Deploy key de escrita só para o front (**Settings > Deploy keys > Allow write access**), com a chave privada em `ACIONA_FRONT_DEPLOY_KEY`. Não reaproveite a chave de leitura da Hostinger. Ela não escreve só na `deploy/aciona`: `main` e `develop` precisam seguir protegidas, sem a deploy key na lista de bypass.
-- Ruleset para `deploy/aciona`: bloqueia apagar e force-push e restringe criar e atualizar, com a deploy key como único bypass e **sem bypass de administrador**. É o que mantém a promoção num lugar só.
+- Ambiente `aciona-front`: revisores obrigatórios (os mesmos do `aciona-api`), com **Prevent self-review**, sem bypass de administrador e com as branches do ambiente limitadas a `release/*`. Toda `VITE_*` vai para o navegador: só valor público.
+  - **Variáveis:** `VITE_API_URL` (`https://api-aciona.techtupa.com.br`), `VITE_SUPABASE_URL`, `ACIONA_FTP_URL` (servidor, protocolo e porta: `ftp://ftp.aciona.techtupa.com.br` para FTPS explícito, `ftps://host` para o implícito ou, se a hospedagem só oferecer SFTP, `sftp://host:porta`) e `ACIONA_FTP_PASTA` (a pasta do site no servidor, por exemplo `/public_html`).
+  - **Só para SFTP:** a variável `ACIONA_FTP_HOST_KEY`, a linha do `known_hosts` do servidor (`ssh-keyscan -p PORTA host`, com o fingerprint conferido no painel da hospedagem). Sem ela, o job falha: ele não confia na chave do servidor sem conferir.
+  - **Segredos:** `VITE_SUPABASE_PUBLISHABLE_KEY`, `ACIONA_FTP_USUARIO` e `ACIONA_FTP_SENHA`.
+- Usuário FTP só para o Aciona, restrito à pasta do site (não use a conta principal da hospedagem). O envio exige TLS e certificado válido para o nome do servidor; sem isso o job falha em vez de enviar sem proteção.
 - O nome da release tem **um nível só** (`release/2026-12-04`). O ambiente com `release/*` recusa nomes com barra a mais, como `release/2026/12`: o workflow dispararia e o job seria barrado. Para uma segunda release no mesmo dia, use `release/2026-12-04-2`.
 
 ### Instalação na VPS (administrador)
@@ -298,7 +300,7 @@ done
 1. Quem tem permissão cria `release/AAAA-MM-DD` a partir da `develop` já com os PRs que vão para produção, e faz o push da branch.
 2. No GitHub, abra a execução e **Review deployments**. Os dois jobs esperam: `aciona-api` e `aciona-front`. Outra pessoa revisa o que vai sair e aprova só o que entra nesta release. **Rejeite o que não vai**: a execução fica vermelha, o que é esperado, e o job rejeitado não deixa a fila parada.
 3. Quando vão os dois, **aprove primeiro a API**: o front não deve chamar uma rota que a API ainda não tem. Espere o job `api` terminar e confira o SHA publicado: `node api/smoke.mjs https://api-aciona.techtupa.com.br SHA_COMPLETO` e `curl -fsS https://api-aciona.techtupa.com.br/health`.
-4. Depois aprove o `aciona-front` na mesma tela. O job termina quando o site serve a revisão. Confira você mesmo: `curl -fsS https://aciona.techtupa.com.br/versao.json` deve mostrar `{"sha":"SHA_COMPLETO","release":"release/AAAA-MM-DD"}`. Se o job falhar nessa última conferência, o push já foi feito: espere a Hostinger e olhe o histórico dela.
+4. Depois aprove o `aciona-front` na mesma tela. O job envia o build e termina quando o site serve a revisão (ele confere o `versao.json` por cerca de 1 minuto). Se o envio falhar no meio, o site pode ficar parcialmente atualizado: rode o job de novo (**Re-run failed jobs**, com nova aprovação). Confira você mesmo: `curl -fsS https://aciona.techtupa.com.br/versao.json` deve mostrar `{"sha":"SHA_COMPLETO","release":"release/AAAA-MM-DD"}`. Se só a última conferência falhar, o envio já terminou: veja o cache da hospedagem e abra o `versao.json` no navegador.
 5. Um administrador apaga a branch `release/...`. Isso impede reexecutar uma release antiga: o script da VPS e o job do front passam a recusar o SHA.
 
 A checagem dos PRs para `develop` roda sem a chave de deploy.
@@ -337,17 +339,33 @@ Isso não passa pelo script nem pelo GitHub: avise o time e corrija depois pelo 
 
 ### Reverter o front
 
-Pelo fluxo normal: crie `release/AAAA-MM-DD-2` a partir do SHA da publicação anterior e aprove **só o `aciona-front`**; rejeite o `aciona-api`. O SHA anterior está na linha `Origem:` do commit anterior da `deploy/aciona` (`git log origin/deploy/aciona`). Confira com `curl -fsS https://aciona.techtupa.com.br/versao.json`. A execução roda o workflow do próprio commit, então só dá para voltar a uma release que já tenha o job `front`.
+Pelo fluxo normal: crie `release/AAAA-MM-DD-2` a partir do SHA da publicação anterior e aprove **só o `aciona-front`**; rejeite o `aciona-api`. O SHA anterior está no histórico de deployments do ambiente `aciona-front` (**Code > Deployments**) e, para a publicação em curso, no `versao.json` do site. Confira com `curl -fsS https://aciona.techtupa.com.br/versao.json`. A execução roda o workflow do próprio commit, então só dá para voltar a uma release que já tenha o job `front` por FTP.
 
 #### Primeira publicação do front (emergência)
 
-O build de 28/11 (`708adf8`) não registra o SHA nem passou por este fluxo: voltar a ele não é possível pela release. **Procedimento de emergência, ainda não exercitado.** Um administrador faz, avisando o time:
+O build de 28/11 (`708adf8`) não registra o SHA nem passou por este fluxo: voltar a ele não é possível pela release. **Procedimento de emergência, ainda não exercitado.** Um administrador, no próprio computador, com o `lftp` instalado e a tag `front-2026-11-28` (veja [Encerrar a deploy/aciona](#encerrar-a-deployaciona)), avisando o time. Ele envia o build do `708adf8` pelo mesmo script, que confere a ponta da "release" no repositório local:
 
-1. Em **Settings > Rules**, desativa o ruleset da `deploy/aciona` (**Disabled**, sem apagar).
-2. Restaura o conteúdo do `708adf8` num commit novo, sem force-push: `git fetch && git switch deploy/aciona && git pull --ff-only`, depois `git rm -rq . && git checkout 708adf8 -- .`, `git commit -m "Restaura o front de 708adf8"` e `git push`.
-3. Reativa o ruleset (**Active**) e confere o site.
+```sh
+SHA=$(git rev-parse front-2026-11-28^{commit})
+git branch release/emergencia-708adf8 "$SHA"
+BUILD=$(mktemp -d); git archive "$SHA" | tar -x -C "$BUILD"
+export ACIONA_FTP_URL=ftp://ftp.aciona.techtupa.com.br ACIONA_FTP_PASTA=/public_html ACIONA_FTP_USUARIO=USUARIO_FTP
+read -rs LFTP_PASSWORD && export LFTP_PASSWORD   # digite a senha: ela não aparece nem fica no histórico
+web/ops/publicar-front "$BUILD" . release/emergencia-708adf8 "$SHA"
+git branch -D release/emergencia-708adf8
+```
 
-Depois, corrija pelo caminho normal: uma release nova com o front corrigido.
+Use os mesmos valores das variáveis do ambiente `aciona-front`. Depois, corrija pelo caminho normal: uma release nova com o front corrigido.
+
+### Encerrar a deploy/aciona
+
+A `deploy/aciona` deixa de receber o front. O administrador a encerra **depois da primeira publicação por FTP conferida** (o site abre, o login funciona, recarregar `/ocorrencias/fila` não dá 404 e o `versao.json` mostra o SHA da release):
+
+1. Criar uma tag no `708adf8`, o último build publicado por ela: `git tag front-2026-11-28 708adf8 && git push origin front-2026-11-28`. Sem a tag, o commit se perde quando a branch é apagada. A tag pode ser criada antes, sem risco.
+2. No painel da Hostinger, desligar a implantação por Git do site do Aciona.
+3. Apagar a branch `deploy/aciona`.
+
+Enquanto a implantação por Git estiver ligada, não faça push na `deploy/aciona`: a Hostinger reimplantaria o conteúdo antigo por cima do que o FTP enviou.
 
 ### Teste de rollback (opcional, fora de semana de demo)
 
