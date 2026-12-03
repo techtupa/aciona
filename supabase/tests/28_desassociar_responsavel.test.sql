@@ -6,6 +6,12 @@ SELECT plan(32);
 -- as áreas associadas pelo seed ficam fora: este teste controla exatamente quem é elegível
 DELETE FROM vinculos_areas;
 
+-- as designações do seed ficam fora: este teste controla exatamente quem é responsável
+-- (o gatilho do histórico barra o DELETE, então ele sai de cena só dentro desta transação, que termina em ROLLBACK)
+ALTER TABLE designacoes_responsavel DISABLE TRIGGER trg_designacoes_responsavel_historico;
+DELETE FROM designacoes_responsavel;
+ALTER TABLE designacoes_responsavel ENABLE TRIGGER trg_designacoes_responsavel_historico;
+
 SELECT has_function('public', 'desassociar_responsavel', ARRAY['integer', 'integer', 'integer'],
   'desassociar_responsavel existe');
 SELECT is_definer('public', 'desassociar_responsavel', ARRAY['integer', 'integer', 'integer'], 'é SECURITY DEFINER');

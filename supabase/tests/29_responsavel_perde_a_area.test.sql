@@ -7,6 +7,12 @@ SELECT plan(23);
 -- as áreas associadas pelo seed ficam fora: este teste controla exatamente quem tem área
 DELETE FROM vinculos_areas;
 
+-- as designações do seed ficam fora: este teste controla exatamente quem é responsável
+-- (o gatilho do histórico barra o DELETE, então ele sai de cena só dentro desta transação, que termina em ROLLBACK)
+ALTER TABLE designacoes_responsavel DISABLE TRIGGER trg_designacoes_responsavel_historico;
+DELETE FROM designacoes_responsavel;
+ALTER TABLE designacoes_responsavel ENABLE TRIGGER trg_designacoes_responsavel_historico;
+
 SELECT has_trigger('public', 'vinculos_areas', 'trg_vinculos_areas_apagada_fecha_designacao',
   'apagar uma área do vínculo dispara o fechamento');
 SELECT has_trigger('public', 'vinculos_areas', 'trg_vinculos_areas_trocada_fecha_designacao',

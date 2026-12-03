@@ -3,6 +3,12 @@
 BEGIN;
 SELECT plan(37);
 
+-- as designações do seed ficam fora: este teste controla exatamente quem é responsável
+-- (o gatilho do histórico barra o DELETE, então ele sai de cena só dentro desta transação, que termina em ROLLBACK)
+ALTER TABLE designacoes_responsavel DISABLE TRIGGER trg_designacoes_responsavel_historico;
+DELETE FROM designacoes_responsavel;
+ALTER TABLE designacoes_responsavel ENABLE TRIGGER trg_designacoes_responsavel_historico;
+
 SELECT has_table('public', 'designacoes_responsavel', 'a tabela designacoes_responsavel existe');
 SELECT col_is_pk('public', 'designacoes_responsavel', 'id', 'a chave é o id da designação');
 SELECT fk_ok('public', 'designacoes_responsavel', 'condominio_id', 'public', 'condominios', 'id',
