@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { buscarTodasElegiveis, elegiveisDaArea } from '../src/responsaveis/elegiveis.js'
+import * as elegiveis from '../src/responsaveis/elegiveis.js'
 
 const ELETRICA = { id: 1, nome: 'Elétrica' }
 const HIDRAULICA = { id: 2, nome: 'Hidráulica' }
@@ -140,5 +141,42 @@ describe('buscarTodasElegiveis', () => {
   test('falha de rede (status 0) é repassada', async () => {
     const buscar = async () => ({ ok: false, status: 0, dados: null })
     assert.deepEqual(await buscarTodasElegiveis(buscar), { ok: false, status: 0 })
+  })
+})
+
+describe('teto de páginas', () => {
+  const TETO = elegiveis.TETO_DE_PAGINAS
+
+  // Sempre devolve uma página cheia, com gente diferente a cada página. Passou de 200 chamadas, corta,
+  // para um código sem teto falhar o teste em vez de ficar num laço sem fim.
+  function paginasSempreCheias(total) {
+    const pedidas = []
+    const buscar = async (pagina) => {
+      pedidas.push(pagina)
+      if (pedidas.length > 200) return { ok: false, status: 999, dados: null }
+      const pessoas = Array.from({ length: 100 }, (_, i) => pessoa((pagina - 1) * 100 + i, [ELETRICA]))
+      return { ok: true, status: 200, dados: { pagina, por_pagina: 100, total, pessoas } }
+    }
+    return { buscar, pedidas }
+  }
+
+  test('total null e páginas sempre cheias: passou do teto, é falha de consulta, sem lista parcial', async () => {
+    const { buscar, pedidas } = paginasSempreCheias(null)
+    assert.deepEqual(await buscarTodasElegiveis(buscar), { ok: false, status: 0 })
+    assert.equal(pedidas.length, TETO)
+  })
+
+  test('total maior do que o teto alcança: também é falha, e não pede além do teto', async () => {
+    const { buscar, pedidas } = paginasSempreCheias(1_000_000)
+    assert.deepEqual(await buscarTodasElegiveis(buscar), { ok: false, status: 0 })
+    assert.equal(pedidas.length, TETO)
+  })
+
+  test('terminar exatamente na última página permitida ainda é sucesso', async () => {
+    const { buscar, pedidas } = paginasSempreCheias(TETO * 100)
+    const r = await buscarTodasElegiveis(buscar)
+    assert.equal(r.ok, true)
+    assert.equal(r.pessoas.length, TETO * 100)
+    assert.equal(pedidas.length, TETO)
   })
 })

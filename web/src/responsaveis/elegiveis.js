@@ -10,13 +10,18 @@ export function elegiveisDaArea(pessoas, areaId) {
   )
 }
 
+// Até onde a busca vai: 50 páginas de 100, ou 5.000 pessoas. Um condomínio não chega perto disso;
+// passou, algo está errado (por exemplo, total null com a API devolvendo páginas sempre cheias).
+export const TETO_DE_PAGINAS = 50
+
 // Junta todas as páginas de pessoas-elegiveis. `buscarPagina(n)` devolve { ok, status, dados }.
 // Devolve { ok: true, pessoas } ou, se qualquer página falhar, só { ok: false, status }: nunca uma lista parcial.
+// Passar do teto de páginas sem terminar também é falha, com status 0 (não veio de uma resposta HTTP).
 export async function buscarTodasElegiveis(buscarPagina) {
   const pessoas = []
   const vistos = new Set()
 
-  for (let pagina = 1; ; pagina++) {
+  for (let pagina = 1; pagina <= TETO_DE_PAGINAS; pagina++) {
     const resposta = await buscarPagina(pagina)
     const recebidas = resposta.dados?.pessoas
     if (!resposta.ok || !Array.isArray(recebidas)) {
@@ -36,4 +41,5 @@ export async function buscarTodasElegiveis(buscarPagina) {
       : recebidas.length < porPagina
     if (recebidas.length === 0 || acabou) return { ok: true, pessoas }
   }
+  return { ok: false, status: 0 }
 }
