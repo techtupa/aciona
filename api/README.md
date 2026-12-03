@@ -246,9 +246,29 @@ A aprovação do ambiente é a decisão humana, e a promoção tem um lugar só,
 - Ambiente `aciona-front`: revisores obrigatórios (os mesmos do `aciona-api`), com **Prevent self-review**, sem bypass de administrador e com as branches do ambiente limitadas a `release/*`. Toda `VITE_*` vai para o navegador: só valor público.
   - **Variáveis:** `VITE_API_URL` (`https://api-aciona.techtupa.com.br`), `VITE_SUPABASE_URL`, `ACIONA_FTP_URL` (servidor, protocolo e porta: `ftp://ftp.aciona.techtupa.com.br` para FTPS explícito, `ftps://host` para o implícito ou, se a hospedagem só oferecer SFTP, `sftp://host:porta`) e `ACIONA_FTP_PASTA` (a pasta do site no servidor, por exemplo `/public_html`).
   - **Só para SFTP:** a variável `ACIONA_FTP_HOST_KEY`, a linha do `known_hosts` do servidor (`ssh-keyscan -p PORTA host`, com o fingerprint conferido no painel da hospedagem). Sem ela, o job falha: ele não confia na chave do servidor sem conferir.
+  - **Certificado fixado (opcional):** a variável `ACIONA_FTP_CERTIFICADO`, a impressão SHA-1 do certificado do servidor FTP. Só é preciso quando nenhum nome do certificado aponta para o servidor, como na Hostinger (veja [Certificado do FTP](#certificado-do-ftp)).
   - **Segredos:** `VITE_SUPABASE_PUBLISHABLE_KEY`, `ACIONA_FTP_USUARIO` e `ACIONA_FTP_SENHA`.
-- Usuário FTP só para o Aciona, restrito à pasta do site (não use a conta principal da hospedagem). O envio exige TLS e certificado válido para o nome do servidor; sem isso o job falha em vez de enviar sem proteção.
+- Usuário FTP só para o Aciona, restrito à pasta do site (não use a conta principal da hospedagem). O envio exige TLS: sem `ACIONA_FTP_CERTIFICADO`, o certificado precisa ser válido para o nome do servidor; com ela, só o certificado com aquela impressão é aceito. Em qualquer caso, o job falha em vez de enviar sem proteção.
 - O nome da release tem **um nível só** (`release/2026-12-04`). O ambiente com `release/*` recusa nomes com barra a mais, como `release/2026/12`: o workflow dispararia e o job seria barrado. Para uma segunda release no mesmo dia, use `release/2026-12-04-2`.
+
+#### Certificado do FTP
+
+O servidor FTP da Hostinger apresenta o certificado `*.hstgr.io` (Let's Encrypt, válido até 10/01/2027), e nenhum nome desse domínio aponta para o servidor do Aciona. A verificação normal do lftp, que confere o nome, recusaria a conexão. Em vez de desligá-la, o `ACIONA_FTP_CERTIFICADO` faz o `publicar-front` aceitar só aquele certificado exato: qualquer outro, mesmo válido, é recusado.
+
+Para obter a impressão (SHA-1, o formato que o lftp usa), de uma máquina que alcance o servidor:
+
+```sh
+HOST=ftp.aciona.techtupa.com.br   # o mesmo de ACIONA_FTP_URL
+openssl s_client -starttls ftp -connect "$HOST:21" -servername "$HOST" </dev/null 2>/dev/null > /tmp/ftp-cert.txt
+openssl x509 -in /tmp/ftp-cert.txt -noout -subject -enddate -fingerprint -sha1
+openssl x509 -in /tmp/ftp-cert.txt -noout -fingerprint -sha256
+```
+
+A saída do SHA-1 vem como `sha1 Fingerprint=AB:CD:...`: o valor da variável é só o que vem depois do `=`, em maiúsculas, com 20 pares separados por `:`. Antes de gravar a variável, rode os comandos de **duas redes diferentes** (por exemplo, a de quem configura e a de outra pessoa do time) e confira se a SHA-256 é a mesma: certificado diferente entre redes indica que alguém está no meio do caminho, e a impressão não deve ser usada.
+
+**Situação atual (03/12/2026).** A variável `ACIONA_FTP_CERTIFICADO` já está cadastrada no ambiente `aciona-front`. A SHA-1 foi conferida pela SHA-256, que era a mesma vista de duas redes. O certificado atual vence em 10/01/2027.
+
+**Renovação.** O certificado é Let's Encrypt, e a Let's Encrypt costuma renovar antes do vencimento, então a impressão pode mudar antes de 10/01/2027. Quando mudar, a publicação falha com `Certificate verification` e a impressão nova aparece no log (`... (AB:CD:...)`). Antes de atualizar a variável, repita a conferência acima, de duas redes, e confirme a SHA-256; só então troque o valor de `ACIONA_FTP_CERTIFICADO` no ambiente `aciona-front` e rode a release de novo.
 
 ### Instalação na VPS (administrador)
 
@@ -355,7 +375,7 @@ web/ops/publicar-front "$BUILD" . release/emergencia-708adf8 "$SHA"
 git branch -D release/emergencia-708adf8
 ```
 
-Use os mesmos valores das variáveis do ambiente `aciona-front`. Depois, corrija pelo caminho normal: uma release nova com o front corrigido.
+Use os mesmos valores das variáveis do ambiente `aciona-front`, inclusive `ACIONA_FTP_CERTIFICADO`, se ela existir lá. Depois, corrija pelo caminho normal: uma release nova com o front corrigido.
 
 ### Encerrar a deploy/aciona
 
