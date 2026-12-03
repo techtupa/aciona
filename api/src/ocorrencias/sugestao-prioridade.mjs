@@ -27,7 +27,7 @@ export function montarMensagens({ local, descricao }) {
 Escolha UM nível da escala abaixo, do mais ao menos urgente:
 ${escala}
 
-Responda "${REVISAO_HUMANA}" só quando o relato não permite saber qual é o problema. Se o problema está claro, escolha o nível pelos fatos descritos, sem pedir mais detalhes sobre o impacto: o que o relato não diz conta como ausente. Não suponha um risco que o relato não descreve. Mas, quando o relato traz um sinal que pode indicar risco a pessoas, mas não o confirma, responda "${REVISAO_HUMANA}" em vez de um nível baixo: o síndico confere.
+Responda "${REVISAO_HUMANA}" só quando o relato não permite saber qual é o problema. Se o problema está claro, escolha o nível pelos fatos descritos, sem pedir mais detalhes sobre o impacto: o que o relato não diz conta como ausente. Não suponha um risco que o relato não descreve.
 
 O motivo explica a escolha em até ${MOTIVO_MAX} caracteres, em português, usando só fatos que estão no relato, para o síndico conferir. Com "${REVISAO_HUMANA}", o motivo diz o que falta no relato. Não invente detalhes.
 
