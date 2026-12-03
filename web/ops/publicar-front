@@ -1,6 +1,9 @@
 #!/bin/bash
 # Publica o build do front na hospedagem, por FTPS (ou SFTP), espelhando a pasta do site.
-# Uso: publicar-front DIST REPOSITORIO BRANCH SHA   (BRANCH é sempre stage)
+# Uso: publicar-front [--previa] DIST REPOSITORIO BRANCH SHA   (BRANCH é sempre stage)
+#
+# --previa: faz todas as conferências, conecta e mostra o que seria enviado e apagado (mirror --dry-run),
+#           mas não envia nem apaga nada.
 #
 # Configuração, pelo ambiente aciona-front:
 #   ACIONA_FTP_URL      servidor, protocolo e porta: ftp://host (FTPS explícito), ftps://host ou sftp://host:porta
@@ -20,8 +23,14 @@ falta() {
   exit 64
 }
 
+previa=nao
+if [[ ${1:-} == --previa ]]; then
+  previa=sim
+  shift
+fi
+
 if [[ $# != 4 ]]; then
-  printf 'Uso: publicar-front DIST REPOSITORIO stage SHA\n' >&2
+  printf 'Uso: publicar-front [--previa] DIST REPOSITORIO stage SHA\n' >&2
   exit 64
 fi
 
@@ -142,8 +151,11 @@ keep='-X .well-known/'
   cat <<EOF
 set cmd:fail-exit yes
 cd $ftp_folder
-echo "==> dry-run: o que a limpeza vai apagar"
+echo "==> dry-run: o que a publicação vai enviar e o que a limpeza vai apagar"
 mirror -R --dry-run --delete --ignore-time --no-perms --verbose $keep $stage .
+EOF
+  if [[ $previa == nao ]]; then
+    cat <<EOF
 echo "==> fase 1: assets"
 mirror -R --parallel=2 --no-perms --verbose $keep -x '^(index\.html|versao\.json|\.htaccess)\$' $stage .
 echo "==> fase 2: .htaccess, index.html e versao.json"
@@ -151,10 +163,15 @@ mput -O . $stage/.htaccess $stage/index.html $stage/versao.json
 echo "==> fase 3: limpeza do que não está no build"
 mirror -R --delete --ignore-time --no-perms --verbose $keep $stage .
 EOF
+  fi
 } >"$work/publicar.lftp"
 
 if ! lftp -f "$work/publicar.lftp" </dev/null; then
   printf 'A publicação falhou no meio: o site pode estar parcialmente atualizado. Rode a publicação de novo.\n' >&2
   exit 1
+fi
+if [[ $previa == sim ]]; then
+  printf 'Prévia concluída: nada foi enviado nem apagado.\n'
+  exit 0
 fi
 printf 'Front publicado em %s (origem %s).\n' "$ftp_folder" "$revision"

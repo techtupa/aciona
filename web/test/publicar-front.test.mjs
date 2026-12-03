@@ -88,11 +88,21 @@ describe('web/ops/publicar-front: conferências que não precisam de servidor', 
     LFTP_PASSWORD: SENHA,
   }
 
-  const publicar = ({ sha = repo.sha, branch = BRANCH, pasta = dist, extra = {}, sem = [] } = {}) => {
+  const publicar = ({ sha = repo.sha, branch = BRANCH, pasta = dist, extra = {}, sem = [], opcoes = [] } = {}) => {
     const env = { ...ambiente, ...configuracao, ...extra }
     for (const nome of sem) delete env[nome]
-    return spawnSync(SCRIPT, [pasta, repo.url, branch, sha], { env, encoding: 'utf8' })
+    return spawnSync(SCRIPT, [...opcoes, pasta, repo.url, branch, sha], { env, encoding: 'utf8' })
   }
+
+  test('opção desconhecida: falha sem conectar', () => {
+    const r = publicar({ opcoes: ['--enviar'] })
+    assert.equal(r.status, 64)
+    assert.match(r.stderr, /Uso: publicar-front/)
+  })
+
+  test('--previa com as mesmas conferências: SHA que não é a ponta da stage é recusado', () => {
+    assert.equal(publicar({ opcoes: ['--previa'], sha: '0'.repeat(40) }).status, 65)
+  })
 
   test('recusa um SHA que não é a ponta da stage, antes de conectar', () => {
     escrever(repo.semente, { 'LEIA.md': 'mais um commit\n' })
@@ -342,7 +352,7 @@ describe('web/ops/publicar-front: espelhamento por FTPS', { skip: pular }, () =>
   })
   afterEach(() => rmSync(tmp, { recursive: true, force: true }))
 
-  const publicar = ({ servidor = tls, extra = {}, sem = [] } = {}) => {
+  const publicar = ({ servidor = tls, extra = {}, sem = [], opcoes = [] } = {}) => {
     const env = {
       ...ambiente,
       ACIONA_FTP_URL: `ftp://localhost:${servidor.porta}`,
@@ -353,7 +363,7 @@ describe('web/ops/publicar-front: espelhamento por FTPS', { skip: pular }, () =>
       ...extra,
     }
     for (const nome of sem) delete env[nome]
-    return spawnSync(SCRIPT, [dist, repo.url, BRANCH, repo.sha], { env, encoding: 'utf8' })
+    return spawnSync(SCRIPT, [...opcoes, dist, repo.url, BRANCH, repo.sha], { env, encoding: 'utf8' })
   }
 
   const intocado = () => {
@@ -422,6 +432,36 @@ describe('web/ops/publicar-front: espelhamento por FTPS', { skip: pular }, () =>
     assert.match(trechoDoPlano, /README\.md/)
     assert.match(trechoDoPlano, /styles\.css/)
     assert.doesNotMatch(trechoDoPlano, /well-known/)
+  })
+
+  test('--previa mostra o que seria enviado e apagado, e não envia nem apaga nada', () => {
+    const pastaAntes = remoto.alteradoEm(tls, 'public_html')
+    const indexAntes = remoto.alteradoEm(tls, 'public_html/index.html')
+    const r = publicar({ opcoes: ['--previa'] })
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    // O que seria enviado e o que seria apagado aparecem no log.
+    assert.match(r.stdout, /index-NOVO\.js/)
+    assert.match(r.stdout, /README\.md/)
+    assert.match(r.stdout, /styles\.css/)
+    assert.doesNotMatch(r.stdout, /well-known/)
+    assert.match(r.stdout, /nada foi enviado nem apagado/)
+    // As fases de envio e de limpeza nem começam.
+    assert.doesNotMatch(r.stdout, /fase [123]/)
+    // O servidor ficou como estava: nenhum envio, nenhum arquivo a mais ou a menos, nada alterado.
+    assert.deepEqual(remoto.envios(tls).filter((e) => e.metodo === 'PUT'), [])
+    intocado()
+    assert.equal(remoto.ler(tls, 'public_html/README.md'), 'README antigo\n')
+    assert.equal(remoto.alteradoEm(tls, 'public_html'), pastaAntes)
+    assert.equal(remoto.alteradoEm(tls, 'public_html/index.html'), indexAntes)
+  })
+
+  test('--previa também recusa o .htaccess que não é do Aciona e o certificado desconhecido', () => {
+    const sem = publicar({ opcoes: ['--previa'], sem: ['ACIONA_FTP_CA'] })
+    assert.notEqual(sem.status, 0)
+    remoto.semear(tls, tmp, { ...SITE_ANTIGO, 'public_html/.htaccess': 'RewriteEngine On\n' })
+    const alheio = publicar({ opcoes: ['--previa'] })
+    assert.equal(alheio.status, 67)
+    assert.deepEqual(remoto.arquivos(tls), Object.keys(SITE_ANTIGO).sort())
   })
 
   test('recusa um .htaccess remoto que não é do Aciona, sem enviar nem apagar nada', () => {
