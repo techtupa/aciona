@@ -1,4 +1,5 @@
-const API_URL = import.meta.env.VITE_API_URL
+// O `?.` deixa os testes do Node (sem Vite) importarem este arquivo.
+const API_URL = import.meta.env?.VITE_API_URL
 
 // Chama a API do Aciona com o token da pessoa.
 // Nunca lança erro: devolve { ok, status, dados }, e status 0 quando nem chegou no servidor.
@@ -69,5 +70,37 @@ export function classificarOcorrencia(token, numero, categoria) {
       method: 'PATCH',
       body: JSON.stringify({ categoria }),
     },
+  )
+}
+
+// GET /condominios/{id}/responsaveis: cada área ativa com o responsável vigente, ou null.
+export function buscarResponsaveis(token, condominioId) {
+  return chamarApi(`/condominios/${condominioId}/responsaveis`, token)
+}
+
+// GET /condominios/{id}/pessoas-elegiveis: uma página (até 100) das pessoas elegíveis, com as áreas de cada uma.
+export function buscarPessoasElegiveis(token, condominioId, pagina = 1) {
+  return chamarApi(
+    `/condominios/${condominioId}/pessoas-elegiveis?pagina=${pagina}&por_pagina=100`,
+    token,
+  )
+}
+
+// PUT /condominios/{id}/areas/{area}/responsavel: associa ou substitui o responsável da área.
+// designacao_atual_id é o designacao_id que a tela viu, ou null se a área estava sem responsável.
+// Se outra pessoa mudou a área nesse meio tempo, a API responde 409 responsavel_alterado.
+export function definirResponsavel(token, condominioId, areaId, { usuario_id, designacao_atual_id }) {
+  return chamarApi(`/condominios/${condominioId}/areas/${areaId}/responsavel`, token, {
+    method: 'PUT',
+    body: JSON.stringify({ usuario_id, designacao_atual_id }),
+  })
+}
+
+// DELETE /condominios/{id}/areas/{area}/responsavel?designacao_id=: desassocia o responsável atual.
+export function removerResponsavel(token, condominioId, areaId, designacaoId) {
+  return chamarApi(
+    `/condominios/${condominioId}/areas/${areaId}/responsavel?designacao_id=${designacaoId}`,
+    token,
+    { method: 'DELETE' },
   )
 }
