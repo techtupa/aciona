@@ -81,11 +81,8 @@ Histórico que ficou no banco local: o histórico de designações é imutável 
 num db reset.
 
 Outras observações:
-- Telefone (ponto em aberto, perguntado ao PO; nenhum código foi alterado): ao escolher o Paulo, a tela mostra "Telefone de contato não informado.", embora
-  ele tenha telefone no banco. É consequência do contrato (a API nunca devolve telefone nem e-mail), então a frase fica enganosa. Duas saídas, a decidir:
-  1. A API passa a devolver o telefone da pessoa selecionada, só no contexto da configuração (como o ORB-19 e o ORB-58 descrevem), e a tela o mostra só junto
-     dela, nunca na lista de associações nem na sugestão. Muda o contrato (api/CONTRATOS.md), a função do banco e a tela.
-  2. A tela deixa de mostrar a linha do telefone enquanto o contrato não o devolver. Muda só a tela, e a regra do telefone fica para depois.
+- Telefone: RESOLVIDO. Era a pergunta ao PO (a tela dizia "não informado" para quem tinha telefone). A decisão do PO, de 04/12, e a conferência
+  local estão na seção "Telefone (decisão do PO)" abaixo.
 - A API foi iniciada com node --env-file=api/.env, como diz o README da API.
 
 Não coberto:
@@ -94,3 +91,60 @@ Não coberto:
 - A rodada no ambiente hospedado (depende da publicação pela stage, PR #50), com as contas fictícias.
 - Leitor de tela, aparelho real e larguras de tela (o ORB-58 cobriu o que foi medido).
 - Autorização, histórico e concorrência no nível do banco: estão nos testes pgTAP (supabase/tests/25 a 31) e na evidência do ORB-57 (duas sessões psql).
+
+Telefone (decisão do PO) — conferência local, 2026-12-04
+---------------------------------------------------------
+Decisão do PO (04/12), resposta à pergunta do telefone acima: o telefone passa a vir SÓ na consulta de pessoas elegíveis
+(GET /condominios/{id}/pessoas-elegiveis), que só o síndico daquele condomínio acessa. A tela mostra o telefone só junto da pessoa selecionada na
+configuração. A lista de responsáveis (GET /condominios/{id}/responsaveis) e a sugestão continuam sem telefone. E-mail continua nunca vindo.
+Entregue em 4 commits: banco (06e388d), API e contrato (75fe9eb), tela (06dcabe) e esta evidência. Ponto em aberto do telefone: RESOLVIDO.
+
+Ambiente: o banco local foi reiniciado com db reset (em primeiro plano, alvo 127.0.0.1:54322) antes desta conferência, então o estado de partida acima
+(linha extra da Marina, histórico 39 a 41) não existe mais; esta seção parte do seed puro. Só telefones fictícios do seed, nenhum real.
+
+A. Banco
+   - pessoas_elegiveis recriada por migração (20261204143551_pessoas_elegiveis_com_telefone.sql). pg_get_functiondef do banco comparado com o arquivo:
+     corpo idêntico byte a byte; retorno TABLE(usuario_id, nome_completo, papel, areas, telefone), STABLE, SECURITY DEFINER, search_path vazio.
+   - pgTAP depois do reset, com o seed intacto: 32 arquivos, 481 testes, PASS. O teste da lista de responsáveis (30) segue garantindo que lá não vem telefone.
+
+B. Seed de partida, só leitura (Vista)
+   - Marina Moradora Vista (morador, Jardinagem e áreas externas, 11 90000-0001) e Paulo Prestador Vista (prestador, Elétrica e Hidráulica, 11 90000-0007) são as
+     elegíveis; o Sérgio Síndico Vista (11 90000-0002) não tem área e não aparece. Aurora: sem elegíveis. Responsáveis do seed: Elétrica = Paulo, Jardinagem = Marina.
+   - O seed não tinha pessoa elegível SEM telefone. A pedido do PO, a Marina ficou sem telefone só durante a conferência (alteração temporária abaixo).
+
+C. Checagens de API (seed intacto, API local com node --env-file=api/.env, tokens sem imprimir, processo encerrado pelo PID)
+   - Síndico do Vista, GET /condominios/1/pessoas-elegiveis: 200, total 2. Chaves de cada pessoa: usuario_id, nome_completo, papel, areas, telefone.
+     Marina "11 90000-0001", Paulo "11 90000-0007". Nenhum "email" nem "@" no corpo.
+   - GET /condominios/1/responsaveis: 200, 11 áreas (Elétrica = Paulo, Jardinagem = Marina). Chaves do responsável: designacao_id, usuario_id, nome_completo,
+     papel, desde, designado_por. Nenhum "telefone", "email" nem "90000" no corpo.
+   - Acesso cruzado (GET responsaveis, GET pessoas-elegiveis, PUT e DELETE da área): 403 sem_acesso nos quatro para Augusto (Aurora) contra o Vista, Sérgio
+     contra o Bosque (condomínio 3), morador do Vista no Vista, morador do Aurora no Aurora e morador do Aurora no Vista. Sem Bearer: 401 nao_autenticado.
+   - Augusto no Aurora: 200, total 0. designacoes_responsavel: 2 antes e 2 depois.
+
+D. Alteração temporária no banco local (127.0.0.1:54322, contêiner supabase_db_aciona-orb25), com aval do PO, em primeiro plano
+   - perfis não tem coluna de atualização nem gatilho (colunas: id, nome_completo, telefone, criado_em; nenhum gatilho não interno); o UPDATE não muda criado_em.
+   - SELECT de antes (id, nome_completo, telefone, criado_em de toda a perfis): 7 linhas, a Marina (id ...0a1) com 11 90000-0001.
+   - Ida: UPDATE perfis SET telefone = NULL WHERE id = '00000000-0000-0000-0000-0000000000a1' AND telefone = '11 90000-0001'  -> UPDATE 1.
+     Diff do SELECT: só a linha da Marina (telefone vazio), mesmo criado_em (2026-12-04 15:10:18.110818+00).
+   - Volta: UPDATE perfis SET telefone = '11 90000-0001' WHERE id = '00000000-0000-0000-0000-0000000000a1' AND telefone IS NULL  -> UPDATE 1.
+     SELECT depois: perfis inteira idêntica à de antes (diff vazio, 7 linhas, incluindo criado_em); telefone = '11 90000-0001' com 13 caracteres.
+   - pgTAP completo depois da volta: 32 arquivos, 481 testes, PASS (rodado só com a Marina restaurada).
+   - Estado de chegada: designacoes_responsavel com 2 linhas, como no seed; nenhuma alteração de dados além da ida e da volta acima.
+
+E. Navegador (Playwright headless, Chromium; feito pelo assistente, não por uma pessoa)
+   Roteiro só de leitura, rodado de uma pasta fora do repositório (/tmp/orb-65-navegador, sem tocar package.json nem package-lock), com a API em
+   127.0.0.1:3000 e o front em localhost:5173 (processos subidos e encerrados por PID; portas 3000 e 5173 livres no fim). Nunca clicou em
+   "Salvar responsável" nem em "Remover associação"; nenhuma requisição diferente de GET/OPTIONS foi feita à API. Login como o síndico do Vista.
+   1. Respostas de rede capturadas (cada uma veio 2 vezes ao abrir a tela; os dois corpos foram conferidos, não investiguei o motivo da repetição):
+      - responsaveis: nenhum "telefone", "90000" nem "@" no corpo.
+      - pessoas-elegiveis (pagina=1, por_pagina=100, 200): Paulo "11 90000-0007", Marina null, nenhum "@" nem chave de e-mail.
+   2. "Configuração atual": Elétrica = Paulo Prestador Vista e Jardinagem e áreas externas = Marina Moradora Vista; as outras 9 áreas "Nenhum responsável
+      configurado". O texto da lista não contém "90000" nem "Telefone".
+   3. Área Elétrica + Paulo Prestador Vista: a linha de contato é exatamente "Telefone de contato · 11 90000-0007".
+   4. Área Jardinagem e áreas externas + Marina Moradora Vista (sem telefone na hora): a linha é exatamente "Telefone de contato não informado.".
+   5. Depois de selecionar (com o Paulo e com a Marina), a lista "Configuração atual" continua sem telefone, e o texto da página inteira não tem "@".
+   6. designacoes_responsavel continuou em 2 (nada foi salvo).
+   Prints (fora do repositório): /tmp/orb-65-navegador/prints/passo-4-paulo.png, passo-5-marina.png e passo-6-lista.png.
+   Resultado: ok. Playwright headless não substitui a conferência de uma pessoa em tela real, leitor de tela ou aparelho (continuam em "Não coberto").
+
+Verificações do código desta mudança: npm test da API (576 passam), npm test da web (100 passam), npm run lint e npm run build da web, sem erro.
