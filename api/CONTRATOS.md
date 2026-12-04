@@ -216,13 +216,15 @@ As pessoas elegíveis a responsável num condomínio, para o síndico escolher q
         "usuario_id": "00000000-0000-0000-0000-000000002402",
         "nome_completo": "Ana Eletricista",
         "papel": "prestador",
-        "areas": [{ "id": 1, "nome": "Elétrica" }, { "id": 2, "nome": "Hidráulica" }]
+        "areas": [{ "id": 1, "nome": "Elétrica" }, { "id": 2, "nome": "Hidráulica" }],
+        "telefone": "11 90000-2402"
       },
       {
         "usuario_id": "00000000-0000-0000-0000-000000002404",
         "nome_completo": "Carla Moradora",
         "papel": "morador",
-        "areas": [{ "id": 7, "nome": "Jardinagem e áreas externas" }]
+        "areas": [{ "id": 7, "nome": "Jardinagem e áreas externas" }],
+        "telefone": null
       }
     ]
   }
@@ -231,7 +233,7 @@ As pessoas elegíveis a responsável num condomínio, para o síndico escolher q
   - Em ordem de nome. `total` e a paginação vêm do banco, sobre essa ordem.
   - `papel`: o papel de acesso da pessoa nesse condomínio: `sindico`, `morador` ou `prestador`.
   - `areas`: só as áreas ativas, em ordem de nome. Quem só tem áreas inativas não aparece. Quem não tem perfil (nome) também não.
-  - Nunca vêm telefone nem e-mail.
+  - `telefone`: o do perfil da pessoa, como texto, ou `null` quando não houver. É a **única** resposta da API que traz telefone, e só o síndico do condomínio a consulta (decisão do PO de 04/12, [decisão 0003](../docs/decisoes/0003-responsavel-por-area.md)). E-mail nunca vem.
   - Quem está com a conta bloqueada aparece (a elegibilidade não depende do login).
   - Sem ninguém elegível, ou com a busca sem resultado: `"pessoas": []` e `"total": 0`.
 - **Erros:**
@@ -247,7 +249,7 @@ As pessoas elegíveis a responsável num condomínio, para o síndico escolher q
   | 405 | `method_not_allowed` | `POST`, `PUT`, `DELETE` ou `HEAD`. Traz `Allow: GET, OPTIONS` | `{"error":"method_not_allowed"}` |
   | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco que não é a recusa acima, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
 
-- **Banco:** `supabase/tests/24_pessoas_elegiveis.test.sql` confere a regra (síndico do condomínio e conta ativa, 42501 nos outros casos, áreas ativas, busca, ordem, sem telefone). A API chama `GET /rest/v1/rpc/pessoas_elegiveis` com `p_condominio_id`, `p_busca`, `limit` e `offset`; o 42501 do banco vira o 403.
+- **Banco:** `supabase/tests/24_pessoas_elegiveis.test.sql` confere a regra (síndico do condomínio e conta ativa, 42501 nos outros casos, áreas ativas, busca, ordem, telefone do perfil ou nulo). A API chama `GET /rest/v1/rpc/pessoas_elegiveis` com `p_condominio_id`, `p_busca`, `limit` e `offset`; o 42501 do banco vira o 403.
 - **Testes:** `test/condominios-pessoas-elegiveis.test.mjs` (contrato), `test/condominios-servico.test.mjs` (montagem da lista, `validarBusca` e a tradução do 42501) e `test/rotas.test.mjs` (405 e CORS).
 
 ## Responsáveis por área e condomínio (ORB-57)
@@ -262,7 +264,7 @@ Quem **é** o responsável de cada área num condomínio. É diferente de quem *
 
 - **Autenticação:** Bearer nas três. Sem ele, 401 `nao_autenticado`. Só o síndico do condomínio, com a conta ativa, consulta e altera; a função do banco confere isso por dentro.
 - **Sem histórico na API.** Substituir e desassociar fecham a designação e guardam quem fez e quando, mas o histórico só existe no banco: nenhuma rota o devolve.
-- **Nunca vêm telefone nem e-mail** em nenhuma resposta.
+- **Nunca vêm telefone nem e-mail** em nenhuma resposta destas três rotas. O telefone só sai em `GET /condominios/{id}/pessoas-elegiveis`; e-mail não sai em rota nenhuma.
 
 ### `GET /condominios/{condominio_id}/responsaveis`
 

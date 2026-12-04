@@ -86,6 +86,7 @@ export function criarServicoCondominios(repositorio) {
     },
 
     // ORB-60: quem tem área no condomínio. Só o síndico com conta ativa consulta: o banco confere e recusa com 42501.
+    // ORB-65: o telefone (string ou null) vem só aqui; e-mail nunca.
     async listarPessoasElegiveis(token, condominioId, busca, paginacao) {
       const { dados, total, falha, erro } = await repositorio.listarPessoasElegiveis(token, condominioId, busca, paginacao);
       if (falha) return { falha };
@@ -95,7 +96,7 @@ export function criarServicoCondominios(repositorio) {
         return { falha: 'falha_consulta' };
       }
       const pessoas = dados.map((p) => ({
-        usuario_id: p.usuario_id, nome_completo: p.nome_completo, papel: p.papel, areas: p.areas,
+        usuario_id: p.usuario_id, nome_completo: p.nome_completo, papel: p.papel, areas: p.areas, telefone: p.telefone,
       }));
       return { total, pessoas };
     },
