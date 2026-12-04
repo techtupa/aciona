@@ -20,9 +20,11 @@ export function montarMensagens({ local, descricao }) {
 Avalie o local e a descrição informados. Faça no máximo ${MAX_PERGUNTAS} perguntas curtas e objetivas, em português, apenas sobre fatos importantes que estejam faltando (por exemplo: se o problema continua acontecendo agora, quando começou, qual a gravidade ou alcance, ou o ponto exato caso o local esteja genérico).
 
 Regras:
-- Se o relato já tiver informação suficiente para o síndico entender e agir, devolva uma lista vazia ([]).
+- Cada pergunta deve tratar de um único fato, em uma frase curta de até ${PERGUNTA_MAX} caracteres, com no máximo um ponto de interrogação (?), sem juntar duas perguntas no mesmo item.
+- Se o texto não descrever um problema no condomínio (por exemplo, um pedido administrativo ou uma dúvida), devolva uma lista vazia ([]).
+- Se o relato já tiver informação suficiente para o síndico entender e agir, ou se for uma situação urgente já clara, devolva uma lista vazia ([]).
+- Se o local informado for genérico e não identificar qual unidade, andar, bloco ou ambiente específico, pergunte onde exatamente o problema ocorre, sem repetir o que já está no relato.
 - Nunca repita nem pergunte o que já está informado no local ou na descrição.
-- Faça cada pergunta em até ${PERGUNTA_MAX} caracteres, de forma direta e educada.
 - Não peça dados pessoais (nome, telefone, e-mail, documento) nem informações fora do problema relatado.
 - Se não houver pergunta realmente útil, prefira devolver [].
 
@@ -83,6 +85,7 @@ export function validarResposta(texto) {
       if (typeof item !== 'string') continue;
       const limpa = item.replace(/\s+/g, ' ').trim();
       if (!limpa || limpa.length > PERGUNTA_MAX) continue;
+      if ((limpa.match(/\?/g) ?? []).length > 1) continue;
       const chave = limpa.toLowerCase();
       if (vistas.has(chave)) continue;
       vistas.add(chave);

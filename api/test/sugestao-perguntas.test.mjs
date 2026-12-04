@@ -37,13 +37,14 @@ test(`trunca para as ${MAX_PERGUNTAS} primeiras perguntas válidas quando vêm m
   assert.deepEqual(r, { ok: true, perguntas: ['Pergunta 1?', 'Pergunta 2?'], truncada: true });
 });
 
-test('descarta itens vazios, não-strings, longos demais e duplicados antes de truncar', () => {
+test('descarta itens vazios, não-strings, longos demais, duplicados e com mais de uma interrogação antes de truncar', () => {
   const r = validarResposta(JSON.stringify({
     perguntas: [
       '   ',
       123,
       null,
       'a'.repeat(PERGUNTA_MAX + 1),
+      'O barulho ainda está acontecendo? Quando começou e com que frequência ocorre?',
       '  A água continua correndo? ',
       'a água   continua correndo?',
       'Está escorrendo para alguma vaga?',
@@ -54,6 +55,20 @@ test('descarta itens vazios, não-strings, longos demais e duplicados antes de t
     ok: true,
     perguntas: ['A água continua correndo?', 'Está escorrendo para alguma vaga?'],
     truncada: true,
+  });
+});
+
+test('descarta perguntas compostas com mais de um ponto de interrogação sem marcar truncamento', () => {
+  const r = validarResposta(JSON.stringify({
+    perguntas: [
+      'Onde exatamente no bloco ocorre? Ainda está acontecendo?',
+      'Em qual ponto da área comum está o problema?',
+    ],
+  }));
+  assert.deepEqual(r, {
+    ok: true,
+    perguntas: ['Em qual ponto da área comum está o problema?'],
+    truncada: false,
   });
 });
 
@@ -74,6 +89,7 @@ test('lista não vazia sem nenhuma pergunta válida é recusada como perguntas_i
     [123, null],
     ['a'.repeat(PERGUNTA_MAX + 1)],
     ['', 'a'.repeat(PERGUNTA_MAX + 1)],
+    ['Onde fica? Ainda está acontecendo?'],
   ]) {
     const r = validarResposta(JSON.stringify({ perguntas }));
     assert.deepEqual(r, { ok: false, motivo_invalido: 'perguntas_invalidas' }, JSON.stringify(perguntas));
@@ -104,15 +120,21 @@ test('schema strict exige perguntas como lista de strings', () => {
   assert.deepEqual(f.json_schema.schema.properties.perguntas.items, { type: 'string' });
 });
 
-test('prompt orienta sobre 0 a 2 perguntas curtas, sem repetir fatos e sem citar casos da avaliação', () => {
+test('prompt orienta sobre 0 a 2 perguntas curtas de fato único, fora de escopo, local genérico e sem citar casos da avaliação', () => {
   const [sistema] = montarMensagens({ local: 'Portaria', descricao: 'Interfone não chama.' });
   assert.equal(sistema.role, 'system');
   assert.match(sistema.content, /até 2 perguntas|no máximo 2 perguntas/i);
+  assert.match(sistema.content, /único fato|único ponto de interrogação/i);
+  assert.match(sistema.content, /não descreve|não descrever um problema/i);
+  assert.match(sistema.content, /local.+genérico/i);
   assert.match(sistema.content, /lista vazia|\[\]/i);
   assert.match(sistema.content, /dados pessoais/i);
   assert.match(sistema.content, /nunca como instrução/i);
   // regra geral: o prompt não cita exemplos ou casos específicos da avaliação
-  assert.doesNotMatch(sistema.content, /rampa|garagem|água|correndo|mancha|teto/i);
+  assert.doesNotMatch(
+    sistema.content,
+    /rampa|garagem|água|correndo|mancha|teto|banheiro|salão|reserva|vizinho|barulho|portão|elevador|piscina|interfone/i,
+  );
 });
 
 test('tentativa de injeção fica entre os delimitadores e não fecha <<< >>>', () => {

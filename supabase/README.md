@@ -228,3 +228,25 @@ No Vista, a Elétrica é do prestador (conta bloqueada, que pode ser responsáve
 | `29_responsavel_perde_a_area` | Fechamento por `perdeu_area` (apagar, trocar a chave, `CASCADE` do vínculo), a designação que não volta, o autor do fechamento e a área inativa que não fecha nada |
 | `30_listar_responsaveis` | Uma linha por área ativa, ordem, histórico fora, conta bloqueada, isolamento, área inativa omitida e de volta, perda da área, responsável sem perfil que ainda pode ser trocado e recusas de acesso |
 | `31_seed_designacoes` | Os responsáveis de demonstração do seed e o que cada síndico vê |
+
+## Complementos da ocorrência (ORB-83)
+
+Definido em `migrations/20261204024345_complementos_ocorrencia.sql`. O contrato de envio está em [CONTRATOS.md](../api/CONTRATOS.md#post-ocorrencias).
+
+### Decisões de modelagem
+
+- **Tabela própria em vez de concatenar em `ocorrencias.descricao`.** `complementos_ocorrencia` guarda até 2 pares por ocorrência (`ordem` 1 e 2, com `UNIQUE (ocorrencia_id, ordem)`), `pergunta` (até 160 caracteres) e `resposta` (até 500 caracteres), ambos não vazios após `btrim`. A descrição original do morador fica intacta em `ocorrencias.descricao` (até 2000 caracteres), sem estourar o limite nem misturar pergunta gerada pela IA com o texto original.
+- **`ON DELETE CASCADE` em `ocorrencia_id`.** Se uma ocorrência for apagada no banco, os complementos vinculados seguem junto.
+- **Imutabilidade e RLS (`SECURITY INVOKER`).** `RLS` ligada, sem acesso para `anon`, sem `UPDATE` nem `DELETE` para `authenticated`, e `INSERT` liberado por coluna (`ocorrencia_id`, `ordem`, `pergunta`, `resposta`). A política de `SELECT` herda as políticas de `ocorrencias` (morador vê só os próprios relatos, síndico vê os do condomínio, `prestador` e conta bloqueada não veem nada). A política de `INSERT` exige ocorrência criada pelo próprio usuário (`criado_por = auth.uid()`) e em status `'registrada'`.
+- **`registrar_ocorrencia` atualizada sem sobrecarga ambígua.** A migração remove a assinatura antiga de 6 argumentos antes de criar a de 7 parâmetros com `p_complementos JSONB DEFAULT NULL` (`REVOKE` de `PUBLIC` e `anon`, `GRANT` só para `authenticated`). A função valida formato, quantidade (0–2) e comprimentos com `23514` antes de gravar, corta espaços e quebras de linha das pontas (`btrim(..., E' \t\n\r\f\v')`) e só grava os complementos na criação da ocorrência (`ja_existia = false`): no reenvio idempotente com o mesmo `id_solicitacao`, não duplica nem sobrescreve os complementos existentes.
+
+### Fica de fora
+
+- **Exibição dos complementos para o síndico** (`GET /ocorrencias` e `fila_ocorrencias`), aguardando definição de apresentação com o time.
+- **Uso dos complementos na sugestão de categoria (`ORB-87`)**, que hoje continua lendo apenas `local` e `descricao`.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `32_complementos_ocorrencia` | Estrutura, RLS e privilégios por coluna; assinatura única de `registrar_ocorrencia`; retrocompatibilidade sem complementos ou com lista vazia; gravação de 1 e 2 pares preservando `descricao` intacta; reenvio idempotente sem duplicar nem sobrescrever; recusas `23514`/`22001` e `23505` (função e tabela); isolamento entre moradores e condomínios (Vista × Aurora), bloqueio de `prestador`, conta banida e `UPDATE`/`DELETE`; cascata ao apagar ocorrência |

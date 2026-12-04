@@ -1,5 +1,7 @@
 import { SEM_CATEGORIA, formatoResposta, montarMensagens, validarResposta } from './sugestao-categoria.mjs';
 import {
+  MAX_PERGUNTAS,
+  PERGUNTA_MAX,
   formatoResposta as formatoRespostaPerguntas,
   montarMensagens as montarMensagensPerguntas,
   validarResposta as validarRespostaPerguntas,
@@ -17,6 +19,7 @@ const PAPEIS_DE_OCORRENCIA = ['morador', 'sindico'];
 const SEM_CONDOMINIO = 'Informe o condomínio.';
 const TOPICO_INVALIDO = 'Tópico inválido.';
 const CATEGORIA_INVALIDA = 'Escolha uma categoria do catálogo.';
+const RESPOSTA_MAX = 500;
 
 // ORB-98: até 5 sugestões pendentes por abertura da fila. O banco também recusa mais que isso.
 const LIMITE_LOTE = 5;
@@ -114,6 +117,32 @@ function validarPedidoPerguntas(dados) {
   return { relato };
 }
 
+function validarComplementos(valor) {
+  if (valor === undefined || valor === null) return { complementos: [] };
+  if (!Array.isArray(valor)) return { erro: 'Envie uma lista de complementos.' };
+  if (valor.length > MAX_PERGUNTAS) return { erro: `Envie no máximo ${MAX_PERGUNTAS} complementos.` };
+
+  const complementos = [];
+  for (const item of valor) {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+      return { erro: 'Cada complemento precisa de pergunta e resposta.' };
+    }
+    const pergunta = typeof item.pergunta === 'string' ? item.pergunta.trim() : '';
+    const resposta = typeof item.resposta === 'string' ? item.resposta.trim() : '';
+    if (!pergunta || !resposta) {
+      return { erro: 'Cada complemento precisa de pergunta e resposta.' };
+    }
+    if (pergunta.length > PERGUNTA_MAX) {
+      return { erro: `Use no máximo ${PERGUNTA_MAX} caracteres em cada pergunta.` };
+    }
+    if (resposta.length > RESPOSTA_MAX) {
+      return { erro: `Use no máximo ${RESPOSTA_MAX} caracteres em cada resposta.` };
+    }
+    complementos.push({ pergunta, resposta });
+  }
+  return { complementos };
+}
+
 // Confere os campos do formulário. Devolve as mensagens por campo,
 // para o formulário mostrar cada erro embaixo do campo certo.
 function validarOcorrencia(dados) {
@@ -126,6 +155,10 @@ function validarOcorrencia(dados) {
   if (typeof dados?.id_solicitacao !== 'string' || !FORMATO_UUID.test(dados.id_solicitacao)) {
     campos.id_solicitacao = 'Identificador de envio ausente ou inválido.';
   }
+  const complementos = validarComplementos(dados?.complementos);
+  if (complementos.erro) {
+    campos.complementos = complementos.erro;
+  }
 
   if (Object.keys(campos).length > 0) return { campos };
   return {
@@ -134,6 +167,7 @@ function validarOcorrencia(dados) {
       categoria,
       origem: 'formulario',
       idSolicitacao: dados.id_solicitacao,
+      ...(complementos.complementos.length > 0 ? { complementos: complementos.complementos } : {}),
     },
   };
 }

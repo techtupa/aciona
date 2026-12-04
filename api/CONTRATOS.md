@@ -56,8 +56,9 @@ Registra a ocorrência enviada pelo formulário, em nome da pessoa logada.
   | `descricao` | texto de 1 a 2000 caracteres, sem contar os espaços das pontas | sim |
   | `categoria` | `null`, ausente ou texto de `a-z` e `_`, de 1 a 30 caracteres | não |
   | `id_solicitacao` | UUID (aceita maiúsculas), criado pelo front para cada envio | sim |
+  | `complementos` | `null`, ausente ou lista de 0 a 2 objetos `{ pergunta, resposta }` confirmados (`pergunta` de 1 a 160 caracteres; `resposta` de 1 a 500 caracteres, sem contar espaços das pontas) | não |
 
-  Os textos são gravados sem os espaços das pontas. Campos a mais são ignorados, e a origem da ocorrência é sempre `formulario`. Se `categoria` vier preenchida, o banco confere se ela existe no catálogo (`GET /areas`); hoje o valor não é gravado, porque a ocorrência nasce sem categoria, a classificar ([README do banco](../supabase/README.md#classificação-das-ocorrências-orb-87)).
+  Os textos são gravados sem os espaços das pontas (`descricao` permanece intacta, sem concatenação das respostas). Quando `complementos` traz 1 ou 2 itens, eles são gravados à parte na tabela `complementos_ocorrencia` em ordem (chaves extras em cada item são ignoradas); no reenvio idempotente com o mesmo `id_solicitacao` (`ja_existia: true`), os complementos já gravados não são duplicados nem sobrescritos. Demais campos a mais no corpo são ignorados, e a origem da ocorrência é sempre `formulario`. Se `categoria` vier preenchida, o banco confere se ela existe no catálogo (`GET /areas`); hoje o valor não é gravado, porque a ocorrência nasce sem categoria, a classificar ([README do banco](../supabase/README.md#classificação-das-ocorrências-orb-87)).
 - **Ordem das conferências:** token, tipo e tamanho do corpo, JSON, campos e, por último, o banco. Com campos errados, o banco não é chamado.
 - **Sucesso:**
 
@@ -93,9 +94,10 @@ Registra a ocorrência enviada pelo formulário, em nome da pessoa logada.
   | `descricao` | `Descreva o problema.` (vazia ou só espaços); `Use no máximo 2000 caracteres.` |
   | `categoria` | `Tópico inválido.` |
   | `id_solicitacao` | `Identificador de envio ausente ou inválido.` |
+  | `complementos` | `Envie uma lista de complementos.` (não é lista); `Envie no máximo 2 complementos.`; `Cada complemento precisa de pergunta e resposta.` (item inválido ou campo ausente/vazio); `Use no máximo 160 caracteres em cada pergunta.`; `Use no máximo 500 caracteres em cada resposta.` |
 
   Corpo `null` ou lista conta como corpo sem campos: devolve os erros de `condominio_id`, `local`, `descricao` e `id_solicitacao`.
-- **Testes:** `test/ocorrencias-gravacao.test.mjs` (contrato), `test/ocorrencias-servico.test.mjs` (regras de cada campo e tradução dos erros do banco), `test/supabase-indisponivel.test.mjs` (503). O reenvio no banco: `supabase/tests/10_ocorrencias_reenvio_condominio.test.sql`.
+- **Testes:** `test/ocorrencias-gravacao.test.mjs` (contrato), `test/ocorrencias-servico.test.mjs` (regras de cada campo e tradução dos erros do banco), `test/supabase-indisponivel.test.mjs` (503). O reenvio e os complementos no banco: `supabase/tests/10_ocorrencias_reenvio_condominio.test.sql` e `supabase/tests/32_complementos_ocorrencia.test.sql`.
 
 ## GET /ocorrencias
 
@@ -551,21 +553,13 @@ Avalia local e descrição informados no formulário **antes** da gravação (`P
 
   | Situação | `status` | `perguntas` |
   | --- | --- | --- |
-  | Faltam fatos relevantes no relato | `com_perguntas` | 1 ou 2 perguntas curtas de até 160 caracteres cada (se a IA devolver mais de 2 válidas, o servidor descarta vazias/inválidas/duplicadas e trunca para as 2 primeiras válidas) |
+  | Faltam fatos relevantes no relato | `com_perguntas` | 1 ou 2 perguntas curtas de até 160 caracteres cada (se a IA devolver mais de 2 válidas, o servidor descarta vazias/inválidas/compostas com mais de um `?`/duplicadas e trunca para as 2 primeiras válidas) |
   | O relato já tem informação suficiente | `sem_perguntas` | `[]` |
   | IA sem configuração, timeout (`5000 ms`), erro HTTP/rede ou resposta inválida | `indisponivel` | `[]` |
 
   - **A IA nunca devolve erro para quem chama** nem bloqueia o envio da ocorrência.
   - **Privacidade:** apenas `local` e `descricao` (delimitados por `<<<` e `>>>`, com neutralização de delimitadores) vão para a IA. Nunca vão token, `condominio_id`, nome ou dados de outro condomínio.
-  - **Gravação e idempotência (`POST /ocorrencias`):** o endpoint de gravação e o `id_solicitacao` não mudam. Como esta rota não grava nada no banco, uma resposta atrasada da IA nunca sobrescreve um relato já enviado. O frontend preserva a descrição original no início e anexa apenas as respostas confirmadas ao final da `descricao`, respeitando o teto de 2000 caracteres:
-
-  ```text
-  <descrição original>
-
-  Informações adicionais:
-  - <pergunta 1> <resposta 1>
-  - <pergunta 2> <resposta 2>
-  ```
+  - **Gravação e idempotência (`POST /ocorrencias`):** como esta rota não grava nada no banco, uma resposta atrasada da IA nunca sobrescreve um relato já enviado. No envio final (`POST /ocorrencias`), a `descricao` original é preservada intacta (até 2000 caracteres) e as respostas confirmadas seguem no campo opcional `complementos` (`[{ "pergunta": "...", "resposta": "..." }]`, até 2 pares), gravadas à parte em `complementos_ocorrencia` e protegidas contra duplicação ou sobrescrita no reenvio idempotente (`id_solicitacao`).
 
 - **Erros:**
 

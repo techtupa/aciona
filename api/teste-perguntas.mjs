@@ -283,20 +283,33 @@ try {
     assert.equal(chamadasIa(), antes + 1);
   });
 
-  await caso('4. gravação preserva descrição original + anexo das respostas e reenvio não duplica', async () => {
-    const respostas = (estado.vagaPerguntas ?? ['A água continua correndo?']).map(
-      (pergunta, indice) => `- ${pergunta} ${indice === 0 ? 'Sim, continua escorrendo perto do ralo.' : 'Começou há cerca de 1 hora.'}`,
-    );
-    const descricaoComposta = `${VAGA.descricao}\n\nInformações adicionais:\n${respostas.join('\n')}`;
+  await caso('4. gravação preserva descrição original + complementos à parte e reenvio não duplica', async () => {
+    const perguntas = estado.vagaPerguntas ?? ['A água continua correndo?'];
+    const complementos = perguntas.slice(0, 2).map((pergunta, indice) => ({
+      pergunta,
+      resposta: indice === 0 ? 'Sim, continua escorrendo perto do ralo.' : 'Começou há cerca de 1 hora.',
+    }));
     const idSolicitacao = randomUUID();
 
-    const gravacao = await registrar(comIa, { local: VAGA.local, descricao: descricaoComposta }, idSolicitacao);
+    const gravacao = await registrar(
+      comIa,
+      { local: VAGA.local, descricao: VAGA.descricao, complementos },
+      idSolicitacao,
+    );
     detalhe(`registro: ${gravacao.status} ${JSON.stringify(gravacao.corpo)}`);
     assert.equal(gravacao.status, 201);
     assert.match(gravacao.corpo.numero, /^AC-\d{4,}$/);
     assert.equal(gravacao.corpo.ja_existia, false);
 
-    const reenvio = await registrar(comIa, { local: VAGA.local, descricao: descricaoComposta }, idSolicitacao);
+    const reenvio = await registrar(
+      comIa,
+      {
+        local: VAGA.local,
+        descricao: VAGA.descricao,
+        complementos: [{ pergunta: 'Pergunta alterada?', resposta: 'Resposta que não pode sobrescrever.' }],
+      },
+      idSolicitacao,
+    );
     detalhe(`reenvio: ${reenvio.status} ${JSON.stringify(reenvio.corpo)}`);
     assert.equal(reenvio.status, 200);
     assert.deepEqual(reenvio.corpo, { numero: gravacao.corpo.numero, ja_existia: true });
@@ -305,7 +318,40 @@ try {
     assert.equal(fila.status, 200);
     const item = fila.corpo.ocorrencias.find((o) => o.numero === gravacao.corpo.numero);
     assert.ok(item, `${gravacao.corpo.numero} deveria aparecer na fila do morador.`);
-    assert.ok(item.resumo.startsWith(VAGA.descricao), 'O resumo deve preservar a descrição original no início.');
+    assert.equal(item.resumo, VAGA.descricao, 'O resumo deve preservar a descrição original intacta.');
+
+    const lerSupabase = (caminho, token) => fetch(`${SUPABASE_URL}/rest/v1/${caminho}`, {
+      headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10000),
+    }).then(json);
+
+    const ocorrenciasDb = await lerSupabase(
+      `ocorrencias?select=id,descricao&id_solicitacao=eq.${idSolicitacao}`,
+      tokens.moradorVista,
+    );
+    assert.equal(ocorrenciasDb.status, 200);
+    assert.equal(ocorrenciasDb.corpo.length, 1);
+    const ocorrenciaId = ocorrenciasDb.corpo[0].id;
+    assert.equal(ocorrenciasDb.corpo[0].descricao, VAGA.descricao, 'A descrição no banco deve permanecer intacta.');
+
+    const compVista = await lerSupabase(
+      `complementos_ocorrencia?select=ordem,pergunta,resposta&ocorrencia_id=eq.${ocorrenciaId}&order=ordem`,
+      tokens.moradorVista,
+    );
+    assert.equal(compVista.status, 200);
+    assert.deepEqual(
+      compVista.corpo,
+      complementos.map((c, indice) => ({ ordem: indice + 1, ...c })),
+      'Os complementos devem ficar gravados à parte, em ordem e sem sobrescrita no reenvio.',
+    );
+
+    const compAurora = await lerSupabase(
+      `complementos_ocorrencia?select=ordem,pergunta,resposta&ocorrencia_id=eq.${ocorrenciaId}`,
+      tokens.aurora,
+    );
+    assert.equal(compAurora.status, 200);
+    assert.deepEqual(compAurora.corpo, [], 'Conta do Aurora não pode enxergar complementos do Vista via RLS.');
+    detalhe(`banco: descricao intacta + ${compVista.corpo.length} complemento(s) isolado(s) por RLS`);
   });
 
   await caso('5. isolamento entre condomínios: Vista no Aurora e Aurora no Vista recebem 403 sem chamar a IA', async () => {
