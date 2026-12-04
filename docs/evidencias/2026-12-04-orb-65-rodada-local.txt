@@ -131,11 +131,12 @@ D. Alteração temporária no banco local (127.0.0.1:54322, contêiner supabase_
    - pgTAP completo depois da volta: 32 arquivos, 481 testes, PASS (rodado só com a Marina restaurada).
    - Estado de chegada: designacoes_responsavel com 2 linhas, como no seed; nenhuma alteração de dados além da ida e da volta acima.
 
-E. Navegador (Playwright headless, Chromium; feito pelo assistente, não por uma pessoa)
+E. Navegador (conferência automatizada com Playwright headless (Chromium), script fora do repositório, só leitura)
    Roteiro só de leitura, rodado de uma pasta fora do repositório (/tmp/orb-65-navegador, sem tocar package.json nem package-lock), com a API em
    127.0.0.1:3000 e o front em localhost:5173 (processos subidos e encerrados por PID; portas 3000 e 5173 livres no fim). Nunca clicou em
    "Salvar responsável" nem em "Remover associação"; nenhuma requisição diferente de GET/OPTIONS foi feita à API. Login como o síndico do Vista.
-   1. Respostas de rede capturadas (cada uma veio 2 vezes ao abrir a tela; os dois corpos foram conferidos, não investiguei o motivo da repetição):
+   1. Respostas de rede capturadas (cada uma veio 2 vezes ao abrir a tela; os dois corpos foram conferidos. Em desenvolvimento o StrictMode
+      (web/src/main.jsx) monta a tela duas vezes, por isso cada chamada aparece em dobro):
       - responsaveis: nenhum "telefone", "90000" nem "@" no corpo.
       - pessoas-elegiveis (pagina=1, por_pagina=100, 200): Paulo "11 90000-0007", Marina null, nenhum "@" nem chave de e-mail.
    2. "Configuração atual": Elétrica = Paulo Prestador Vista e Jardinagem e áreas externas = Marina Moradora Vista; as outras 9 áreas "Nenhum responsável
