@@ -94,4 +94,26 @@ const areasMetodoErrado = await request('/areas', 'POST');
 assert.equal(areasMetodoErrado.status, 405);
 assert.equal(areasMetodoErrado.headers.get('allow'), 'GET, OPTIONS');
 
+// POST /ocorrencias/sugestao-perguntas (testes que não precisam do Supabase)
+const perguntasSemLogin = await request('/ocorrencias/sugestao-perguntas', 'POST', {
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({}),
+});
+assert.equal(perguntasSemLogin.status, 401);
+assert.equal((await perguntasSemLogin.json()).error, 'nao_autenticado');
+
+const perguntasCamposVazios = await request('/ocorrencias/sugestao-perguntas', 'POST', {
+  headers: { 'Content-Type': 'application/json', Authorization: 'Bearer token-de-teste' },
+  body: JSON.stringify({ condominio_id: 1, local: '   ', descricao: '' }),
+});
+assert.equal(perguntasCamposVazios.status, 400);
+const erroPerguntas = await perguntasCamposVazios.json();
+assert.equal(erroPerguntas.error, 'dados_invalidos');
+assert.ok(erroPerguntas.campos.local);
+assert.ok(erroPerguntas.campos.descricao);
+
+const perguntasMetodoErrado = await request('/ocorrencias/sugestao-perguntas', 'GET');
+assert.equal(perguntasMetodoErrado.status, 405);
+assert.equal(perguntasMetodoErrado.headers.get('allow'), 'POST, OPTIONS');
+
 console.log(`Aciona API OK em ${baseUrl} (${body.revision})`);

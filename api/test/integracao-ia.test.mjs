@@ -78,6 +78,23 @@ test('timeout devolve status timeout', async () => {
   assert.ok(r.duracaoMs >= 25);
 });
 
+test('timeoutMs por chamada sobrescreve o prazo padrão da integração', async () => {
+  const fetchLento = (url, init) => new Promise((resolve, reject) => {
+    const socketFalso = setTimeout(() => resolve(new Response('{}')), 6000);
+    init.signal.addEventListener('abort', () => {
+      clearTimeout(socketFalso);
+      reject(init.signal.reason);
+    });
+  });
+  const r = await integracao(fetchLento, { timeoutMs: 5000 }).completar({
+    mensagens: MENSAGENS, formato: FORMATO, timeoutMs: 30,
+  });
+  assert.equal(r.status, 'timeout');
+  assert.equal(r.conteudo, null);
+  assert.ok(r.duracaoMs >= 25);
+  assert.ok(r.duracaoMs < 1000);
+});
+
 test('erro HTTP devolve erro_http sem a chave na mensagem', async () => {
   const r = await integracao(respostaFalsa(401, {
     error: { message: `Incorrect API key provided: ${CHAVE}. Also sk-proj-****abcd.`, param: null, code: 'invalid_api_key' },

@@ -15,7 +15,7 @@ export function criarIntegracaoIa({ baseUrl, chave, modelo, reasoningEffort, tim
   const ativa = Boolean(baseUrl && chave && modelo);
   const url = ativa ? `${String(baseUrl).replace(/\/+$/, '')}/chat/completions` : null;
 
-  async function completar({ mensagens, formato }) {
+  async function completar({ mensagens, formato, timeoutMs: prazoMs = timeoutMs }) {
     if (!ativa) return { status: 'desligada', conteudo: null, usage: null, duracaoMs: 0 };
 
     // temperature não vai: nem todo modelo aceita outro valor além do padrão (gpt-5-nano recusa 0).
@@ -32,7 +32,7 @@ export function criarIntegracaoIa({ baseUrl, chave, modelo, reasoningEffort, tim
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${chave}` },
         body: JSON.stringify(corpo),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(prazoMs),
       });
       bruto = await resposta.text();
     } catch (erro) {
