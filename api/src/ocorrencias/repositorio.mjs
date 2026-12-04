@@ -22,6 +22,7 @@ export const repositorioOcorrencias = {
     p_categoria: ocorrencia.categoria,
     p_origem: ocorrencia.origem,
     p_id_solicitacao: ocorrencia.idSolicitacao,
+    ...(ocorrencia.complementos?.length ? { p_complementos: ocorrencia.complementos } : {}),
   }, token),
 
   // ORB-87: estado da classificação de uma ocorrência, pela fila.

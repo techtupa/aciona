@@ -22,4 +22,6 @@ export const ia = {
   modelo: process.env.OPENAI_MODEL,
   reasoningEffort: process.env.OPENAI_REASONING_EFFORT || null,
   timeoutMs: 10000,
+  // Prazo fixo da avaliação síncrona de perguntas complementares (o morador espera na tela).
+  timeoutPerguntasMs: 5000,
 };

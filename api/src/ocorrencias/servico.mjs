@@ -1,4 +1,11 @@
 import { SEM_CATEGORIA, formatoResposta, montarMensagens, validarResposta } from './sugestao-categoria.mjs';
+import {
+  MAX_PERGUNTAS,
+  PERGUNTA_MAX,
+  formatoResposta as formatoRespostaPerguntas,
+  montarMensagens as montarMensagensPerguntas,
+  validarResposta as validarRespostaPerguntas,
+} from './sugestao-perguntas.mjs';
 
 const FORMATO_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FORMATO_CATEGORIA = /^[a-z_]{1,30}$/;
@@ -6,12 +13,13 @@ const FORMATO_ID = /^[1-9][0-9]{0,8}$/;
 
 const FORMATO_NUMERO = /^AC-(\d{4,9})$/;
 
-// Quem consulta a fila: morador e síndico. O prestador tem vínculo, mas não vê ocorrências (ORB-60).
-const PAPEIS_DA_FILA = ['morador', 'sindico'];
+// Quem consulta a fila e pede sugestões de relato: morador e síndico. O prestador tem vínculo, mas não opera ocorrências (ORB-60).
+const PAPEIS_DE_OCORRENCIA = ['morador', 'sindico'];
 
 const SEM_CONDOMINIO = 'Informe o condomínio.';
 const TOPICO_INVALIDO = 'Tópico inválido.';
 const CATEGORIA_INVALIDA = 'Escolha uma categoria do catálogo.';
+const RESPOSTA_MAX = 500;
 
 // ORB-98: até 5 sugestões pendentes por abertura da fila. O banco também recusa mais que isso.
 const LIMITE_LOTE = 5;
@@ -58,12 +66,12 @@ function interpretarErroDaClassificacao({ status, corpo }) {
 // O contrato do ORB-87 tem um 503 só para o banco indisponível: falha_consulta, também na gravação.
 const comoConsulta = (falha) => (falha === 'falha_gravacao' ? 'falha_consulta' : falha);
 
-// Telemetria da sugestão: uma linha por chamada, nunca com o texto do relato.
+// Telemetria da IA: uma linha JSON por chamada, nunca com o texto do relato nem a chave.
 // "origem" só aparece nas chamadas do lote da fila (ORB-98); as da rota seguem como no ORB-87.
-function registrarTelemetria({ numero, modelo, chamada, motivoInvalido, resultado, origem }) {
+function registrarTelemetriaIa(evento, { modelo, chamada, motivoInvalido, resultado, origem, ...extras }) {
   console.log(JSON.stringify({
-    evento: 'sugestao_categoria',
-    numero,
+    evento,
+    ...extras,
     modelo,
     status: motivoInvalido ? 'resposta_invalida' : chamada.status,
     motivo_invalido: motivoInvalido ?? null,
@@ -81,9 +89,8 @@ export function validarCondominio(texto) {
   return { condominioId: Number(texto) };
 }
 
-// Confere os campos do formulário. Devolve as mensagens por campo,
-// para o formulário mostrar cada erro embaixo do campo certo.
-function validarOcorrencia(dados) {
+// Confere os campos básicos do relato (compartilhado entre o registro e a sugestão de perguntas).
+function validarBaseRelato(dados) {
   const campos = {};
   const texto = (valor) => (typeof valor === 'string' ? valor.trim() : '');
 
@@ -98,6 +105,49 @@ function validarOcorrencia(dados) {
   if (!descricao) campos.descricao = 'Descreva o problema.';
   else if (descricao.length > 2000) campos.descricao = 'Use no máximo 2000 caracteres.';
 
+  return {
+    campos,
+    relato: { condominioId: dados?.condominio_id, local, descricao },
+  };
+}
+
+function validarPedidoPerguntas(dados) {
+  const { campos, relato } = validarBaseRelato(dados);
+  if (Object.keys(campos).length > 0) return { campos };
+  return { relato };
+}
+
+function validarComplementos(valor) {
+  if (valor === undefined || valor === null) return { complementos: [] };
+  if (!Array.isArray(valor)) return { erro: 'Envie uma lista de complementos.' };
+  if (valor.length > MAX_PERGUNTAS) return { erro: `Envie no máximo ${MAX_PERGUNTAS} complementos.` };
+
+  const complementos = [];
+  for (const item of valor) {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+      return { erro: 'Cada complemento precisa de pergunta e resposta.' };
+    }
+    const pergunta = typeof item.pergunta === 'string' ? item.pergunta.trim() : '';
+    const resposta = typeof item.resposta === 'string' ? item.resposta.trim() : '';
+    if (!pergunta || !resposta) {
+      return { erro: 'Cada complemento precisa de pergunta e resposta.' };
+    }
+    if (pergunta.length > PERGUNTA_MAX) {
+      return { erro: `Use no máximo ${PERGUNTA_MAX} caracteres em cada pergunta.` };
+    }
+    if (resposta.length > RESPOSTA_MAX) {
+      return { erro: `Use no máximo ${RESPOSTA_MAX} caracteres em cada resposta.` };
+    }
+    complementos.push({ pergunta, resposta });
+  }
+  return { complementos };
+}
+
+// Confere os campos do formulário. Devolve as mensagens por campo,
+// para o formulário mostrar cada erro embaixo do campo certo.
+function validarOcorrencia(dados) {
+  const { campos, relato } = validarBaseRelato(dados);
+
   const categoria = dados?.categoria ?? null;
   if (categoria !== null && (typeof categoria !== 'string' || !FORMATO_CATEGORIA.test(categoria))) {
     campos.categoria = TOPICO_INVALIDO;
@@ -105,16 +155,19 @@ function validarOcorrencia(dados) {
   if (typeof dados?.id_solicitacao !== 'string' || !FORMATO_UUID.test(dados.id_solicitacao)) {
     campos.id_solicitacao = 'Identificador de envio ausente ou inválido.';
   }
+  const complementos = validarComplementos(dados?.complementos);
+  if (complementos.erro) {
+    campos.complementos = complementos.erro;
+  }
 
   if (Object.keys(campos).length > 0) return { campos };
   return {
     ocorrencia: {
-      condominioId: dados.condominio_id,
-      local,
-      descricao,
+      ...relato,
       categoria,
       origem: 'formulario',
       idSolicitacao: dados.id_solicitacao,
+      ...(complementos.complementos.length > 0 ? { complementos: complementos.complementos } : {}),
     },
   };
 }
@@ -135,7 +188,7 @@ function interpretarErroDoBanco({ status, corpo }) {
   return { falha: 'falha_gravacao' };
 }
 
-export function criarServicoOcorrencias(repositorio, ia) {
+export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 5000 } = {}) {
   // ORB-98: condomínios com lote de sugestões em andamento neste processo (no máximo um por condomínio).
   // A reserva no banco é o que impede chamada duplicada; este controle só evita trabalho repetido.
   const lotesEmAndamento = new Set();
@@ -148,7 +201,7 @@ export function criarServicoOcorrencias(repositorio, ia) {
       if (vinculo.falha) return vinculo;
       if (vinculo.dados.length === 0) return { falha: 'sem_acesso' };
       const { papel } = vinculo.dados[0];
-      if (!PAPEIS_DA_FILA.includes(papel)) return { falha: 'sem_acesso' };
+      if (!PAPEIS_DE_OCORRENCIA.includes(papel)) return { falha: 'sem_acesso' };
 
       // 2. A fila
       const fila = await repositorio.listarFila(token, condominioId, paginacao);
@@ -171,6 +224,50 @@ export function criarServicoOcorrencias(repositorio, ia) {
       // sem número: o identificador já foi usado num registro que esta conta não enxerga
       if (!registro?.numero) return { falha: 'conflito' };
       return { registro: { numero: registro.numero, ja_existia: registro.ja_existia } };
+    },
+
+    // Sugestão de até 2 perguntas complementares antes do registro (stateless).
+    // Falha ou ausência da IA devolve status "indisponivel" sem bloquear o envio.
+    async sugerirPerguntas(token, dados) {
+      const { campos, relato } = validarPedidoPerguntas(dados);
+      if (campos) return { falha: 'dados_invalidos', campos };
+
+      const vinculo = await repositorio.buscarVinculo(token, relato.condominioId);
+      if (vinculo.falha) return vinculo;
+      if (vinculo.dados.length === 0) return { falha: 'sem_acesso' };
+      if (!PAPEIS_DE_OCORRENCIA.includes(vinculo.dados[0].papel)) return { falha: 'sem_acesso' };
+
+      if (!ia?.ativa) {
+        console.warn('IA desligada: configure OPENAI_BASE_URL, OPENAI_API_KEY e OPENAI_MODEL para sugerir perguntas.');
+        return { resposta: { status: 'indisponivel', perguntas: [] } };
+      }
+
+      const chamada = await ia.completar({
+        mensagens: montarMensagensPerguntas({ local: relato.local, descricao: relato.descricao }),
+        formato: formatoRespostaPerguntas(),
+        timeoutMs: timeoutPerguntasMs,
+      });
+      const validada = chamada.status === 'ok' ? validarRespostaPerguntas(chamada.conteudo) : null;
+      const motivoInvalido = validada && !validada.ok ? validada.motivo_invalido : null;
+
+      let resposta;
+      if (validada?.ok) {
+        resposta = validada.perguntas.length > 0
+          ? { status: 'com_perguntas', perguntas: validada.perguntas }
+          : { status: 'sem_perguntas', perguntas: [] };
+      } else {
+        resposta = { status: 'indisponivel', perguntas: [] };
+      }
+
+      registrarTelemetriaIa('sugestao_perguntas', {
+        qtd_perguntas: resposta.perguntas.length,
+        truncada: Boolean(validada?.truncada),
+        modelo: ia.modelo,
+        chamada,
+        motivoInvalido,
+        resultado: resposta.status,
+      });
+      return { resposta };
     },
 
     // ORB-87: sugestão de categoria pela IA. Falha da IA não é erro: a ocorrência fica em a_classificar.
@@ -230,7 +327,7 @@ export function criarServicoOcorrencias(repositorio, ia) {
         resultado = responder(linha);
       }
 
-      registrarTelemetria({
+      registrarTelemetriaIa('sugestao_categoria', {
         numero: linha.numero, modelo: ia.modelo, chamada, motivoInvalido,
         resultado: resultado.resposta?.classificacao.estado ?? resultado.falha,
         origem,
