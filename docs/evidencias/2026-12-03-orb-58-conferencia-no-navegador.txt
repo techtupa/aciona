@@ -1,0 +1,42 @@
+ORB-58 — conferência da tela de responsáveis no navegador — 2026-12-03
+
+Objetivo: registrar o que foi conferido na tela real, contra o stack local, e o que não foi. A renderização da tela
+não tem teste automatizado (o front não tem jsdom nem Testing Library, decisão do PO no card); ela é conferida por
+lint, build e navegador. Os testes automáticos cobrem a lógica (cliente da API, filtro por área, reducer, resultado da API).
+
+Ambiente (só local): Supabase local (banco do ORB-57 e ORB-60 já aplicado, sem db reset), API em 127.0.0.1:3000 e
+front em localhost:5173 (o CORS da API exige a origem localhost:5173). Conta de síndico do seed: sindico.vista@teste.local,
+que também administra o Aurora. Dados fictícios do seed.
+
+Preparo no banco local, a pedido de quem conferiu, para testar a substituição: uma linha em vinculos_areas (Marina do Vista
+com a área Elétrica). Não está no seed.sql e some num db reset.
+
+1. Conferência manual feita pelo autor do PR, em 03/12/2026. Resultado: tudo ok.
+   1. Associar: Hidráulica com o Paulo. Apareceu "Responsável salvo." e a lista de configuração atual foi atualizada.
+   2. Substituir: Elétrica do Paulo para a Marina (com a área Elétrica da Marina inserida só no banco local).
+   3. Remover: apareceu "Associação removida." e a área voltou a "Nenhum responsável configurado".
+   4. 409 com duas abas: o aviso "O responsável desta área foi alterado por outra pessoa. A lista foi atualizada; confira
+      antes de salvar." apareceu e a lista foi recarregada.
+   5. Offline no DevTools: a falha ao salvar preservou a seleção; a falha de consulta mostrou "Tentar de novo", e a tela
+      voltou ao normal ao desligar o offline.
+   6. Troca entre Vista e Aurora, sem misturar dados.
+   7. Teclado, com o foco sempre visível, e 375 px sem rolagem lateral.
+
+2. Medidas feitas por script no navegador, com a tela numa moldura de 320 px de largura (viewport real de 318 px, por
+   causa da borda da moldura), logado como o síndico do Vista:
+   - Sem rolagem horizontal: scrollWidth 303 = clientWidth 303 (a diferença para 318 é a barra de rolagem vertical);
+     nenhum elemento de <main> passa da largura. Vale para /responsaveis e para a fila (/ocorrencias/fila), onde entrou o
+     botão "Responsáveis".
+   - Altura dos controles (todos com pelo menos 44 px): Sair 44, Voltar à fila 47, seletor de condomínio 48, área 48,
+     responsável 48, Salvar responsável 45, Remover associação 47, Responsáveis (fila) 47. Largura mínima: 48 px (Sair).
+   - Foco visível: em todo controle que recebe foco (Sair, Voltar à fila, os seletores e o botão da fila), o contorno é
+     sólido de 2 a 3 px na cor de foco (#126C60). Os controles desabilitados não recebem foco.
+   - Não medido por script: o foco dos botões Salvar e Remover habilitados (na medição eles estavam desabilitados, e o
+     script não conseguiu habilitá-los num campo controlado pelo React). Eles usam as mesmas classes do botão da fila,
+     que mede 3 px, e o foco com teclado foi visto na conferência manual (item 1.7).
+
+3. Não coberto:
+   - Leitor de tela (não foi testado com nenhum), teclado virtual em aparelho real e as larguras de 430 e 390 px (o 375
+     foi visto na conferência manual, o 320 foi medido acima).
+   - Autorização: quem não é síndico não chega aos dados; isso é do backend (ORB-57 e ORB-60) e está nos testes de lá.
+   - A sugestão no encaminhamento (ORB-20) e a integração ponta a ponta (ORB-65).

@@ -55,6 +55,15 @@
     color: var(--color-text-secondary);
 }
 
+.occurrence-queue__action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: auto;
+    text-decoration: none;
+}
+
 .occurrence-queue__list {
     display: flex;
     flex-direction: column;

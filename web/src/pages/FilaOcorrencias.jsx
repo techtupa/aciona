@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Navigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import PageHeader from '../components/PageHeader'
 import CondominiumSelector from '../components/CondominiumSelector'
 import OccurrenceItem from '../components/OccurrenceItem'
@@ -179,6 +179,12 @@ function CondominiumQueue({ condominium, categories }) {
                 <span className="occurrence-queue__count" role="status">
                     {queue && (queue.total === 1 ? '1 ocorrência' : `${queue.total} ocorrências`)}
                 </span>
+                <Link
+                    className="button button--secondary occurrence-queue__action"
+                    to={`/responsaveis?condominio=${condominium.id}`}
+                >
+                    Responsáveis
+                </Link>
             </div>
 
             <div className="occurrence-queue__list">
