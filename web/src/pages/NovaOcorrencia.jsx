@@ -6,6 +6,7 @@ import FeedbackMessage from '../components/FeedbackMessage'
 import Input from '../components/Input'
 import PageHeader from '../components/PageHeader'
 import Textarea from '../components/Textarea'
+import PerguntasComplementares from '../components/PerguntasComplementares'
 import { lerToken, supabase } from '../lib/supabase'
 import { buscarMeusCondominios, criarOcorrencia, sugerirCategoria } from '../services/api'
 import './NovaOcorrencia.css'
@@ -66,6 +67,16 @@ function NovaOcorrencia() {
     const condominioParam = searchParams.get('condominio')
     const condominioIdUrl = lerCondominioIdDaUrl(condominioParam)
 
+    const perguntasDemonstracao = import.meta.env.DEV &&
+        searchParams.get('demoPerguntas') === '1'
+        ? [
+            {
+                id: 'agua-rampa',
+                texto: 'A água continua correndo ou o local está apenas molhado?',
+            },
+        ]
+        : []
+
     const [tentativaCondominio, setTentativaCondominio] = useState(0)
     const [estadoCondominio, setEstadoCondominio] = useState(() => ({
         param: condominioParam,
@@ -77,10 +88,18 @@ function NovaOcorrencia() {
 
     const [local, setLocal] = useState('')
     const [descricao, setDescricao] = useState('')
+    const [respostasComplementares, setRespostasComplementares] = useState({})
     const [errors, setErrors] = useState({})
     const [enviando, setEnviando] = useState(false)
     const [erroEnvio, setErroEnvio] = useState(null)
     const [numeroConfirmado, setNumeroConfirmado] = useState('')
+
+    function atualizarRespostaComplementar(idPergunta, resposta) {
+        setRespostasComplementares((atuais) => ({
+            ...atuais,
+            [idPergunta]: resposta,
+        }))
+    }
 
     const enviandoRef = useRef(false)
     const idSolicitacaoRef = useRef(null)
@@ -199,6 +218,7 @@ function NovaOcorrencia() {
         idSolicitacaoRef.current = null
         setLocal('')
         setDescricao('')
+        setRespostasComplementares({})
         setErrors({})
         setErroEnvio(null)
         setNumeroConfirmado('')
@@ -455,7 +475,11 @@ function NovaOcorrencia() {
                             required
                             error={errors.descricao}
                         />
-
+                        <PerguntasComplementares
+                            perguntas={perguntasDemonstracao}
+                            respostas={respostasComplementares}
+                            onRespostaChange={atualizarRespostaComplementar}
+                        />
                         {erroEnvio && (
                             <FeedbackMessage
                                 variant="error"
