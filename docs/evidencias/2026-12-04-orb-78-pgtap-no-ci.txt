@@ -85,6 +85,6 @@ Logs completos (fora do repositório): ~/aciona-pr/orb-78/orb78-db-start.log, or
 Ainda não provado
 - A execução real do verify-db.yml no GitHub. Falta ver: o tempo no runner (cache frio, o db start medido aqui levou cerca de 2 minutos), o docker exec com o nome do contêiner
   supabase_db_<project_id> e o resumo da execução na página do PR. A execução verde fica no PR do card; a vermelha, num PR de rascunho "NÃO MESCLAR" de uma branch separada
-  (feat/ORB-78-prova-teste-quebrado), que quebra um teste e nunca entra na branch do card. Os links das duas execuções entram na descrição do PR.
+  (feat/ORB-78-prova-falha), que quebra um teste e nunca entra na branch do card. Os links das duas execuções entram na descrição do PR.
 - Que o check seja obrigatório: decisão do PO e da administração do repositório. O workflow só informa o resultado no PR.
 - A suíte na CLI 3.4.0 depois do merge da develop atual: passo seguinte, em outra cópia descartável, com o resultado registrado no PR.
