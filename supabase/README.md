@@ -20,6 +20,34 @@ npx supabase db reset    # apaga tudo do banco local (inclusive o que foi gravad
 npx supabase test db     # roda os testes de supabase/tests/
 ```
 
+## Testes no CI (ORB-78)
+
+O workflow [`verify-db.yml`](../.github/workflows/verify-db.yml) ("Validar banco") roda os testes pgTAP de `tests/` em todo PR para a `develop` que mexe em `supabase/**` ou no próprio workflow. PR que não mexe nesses caminhos não dispara o check.
+
+- **Onde roda:** num banco descartável do runner (`supabase db start` e depois `supabase test db`), que aplica as migrações e o seed num banco limpo. Sem segredo, sem `environment` e sem acesso ao Supabase hospedado.
+- **O que a guarda confere:** `Files=` do relatório igual ao número de arquivos de `tests/*.test.sql` (um arquivo ignorado não passa em silêncio) e `Result: PASS`. O resumo da execução mostra a versão da CLI, quantas migrações foram aplicadas no banco limpo, os arquivos, os testes e o resultado.
+- **Só informa:** o check mostra o resultado no PR, mas não é obrigatório. Torná-lo obrigatório é decisão do PO e da administração do repositório (e, com o filtro de caminhos, PRs fora de `supabase/**` ficariam sem o check).
+
+### Por que a CLI do CI é a 2.122.0
+
+É a CLI que aplica as migrações em produção, no job `api` de [`publicar-stage.yml`](../.github/workflows/publicar-stage.yml): o CI testa as migrações com a CLI que vai aplicá-las. O time usa a 3.4.0 no dia a dia. Cada versão traz as próprias imagens (medido no ORB-78: Postgres 17.11.0.006 na 2.122.0 e 17.12.0.002 na 3.4.0), então passar numa não prova a outra. Se a CLI do deploy mudar de versão, o `SUPABASE_CLI_VERSION` do `verify-db.yml` muda junto; nada confere isso sozinho.
+
+### Rodar o mesmo comando localmente
+
+Com a CLI do CI:
+
+```sh
+npx --yes supabase@2.122.0 db start   # banco descartável, com migrações e seed
+npx --yes supabase@2.122.0 test db    # os mesmos testes do CI
+npx --yes supabase@2.122.0 stop       # encerra o banco
+```
+
+Esses comandos usam o `project_id` e as portas do `config.toml`, os mesmos do seu Supabase local. Para reproduzir o CI sem mexer no seu banco, copie `config.toml`, `migrations/`, `tests/` e `seed.sql` para uma pasta fora do repositório, troque o `project_id` e as portas e passe `--workdir <pasta>` nos três comandos.
+
+Com a CLI do time, no Supabase local de sempre: `npx --yes supabase@3.4.0 test db` (veja "Como rodar").
+
+A preparação do Supabase local no CI pode ser reaproveitada pelo ORB-80 (teste ponta a ponta); nada do ORB-80 foi feito aqui.
+
 ## Catálogo de áreas de atendimento (ORB-55)
 
 Definido em `migrations/20261124162740_catalogo_areas_atendimento.sql`. A consulta pela API é o `GET /areas`, descrito no [README da API](../api/README.md#consulta-de-áreas-orb-55).
