@@ -1,5 +1,5 @@
 import { elegiveisDaArea } from './elegiveis.js'
-import { rotuloDoResponsavel, TEXTOS } from './textos.js'
+import { rotuloDoResponsavel, TEXTOS, textoDeContato } from './textos.js'
 
 // Estado da tela de responsáveis de um condomínio. Tudo aqui é puro: a página faz as chamadas
 // à API e conta o que aconteceu por ações.
@@ -174,8 +174,8 @@ export function reducer(estado, acao) {
   return tratar ? tratar(estado, acao) : estado
 }
 
-// O que a tela mostra, calculado do estado. O telefone não vem do contrato, então
-// com uma pessoa escolhida a linha de contato diz que ele não foi informado.
+// O que a tela mostra, calculado do estado. Com uma pessoa escolhida, a linha de contato traz o telefone dela
+// (ou diz que não foi informado); só essa pessoa mostra telefone, a lista de responsáveis não.
 export function derivar(estado) {
   const opcoes = opcoesDaArea(estado)
   const escolhida = pessoaEscolhida(estado)
@@ -184,7 +184,7 @@ export function derivar(estado) {
   let contato = TEXTOS.escolhaUmaPessoa
   if (!estado.pessoas.length) contato = TEXTOS.semElegivel
   else if (!opcoes.length) contato = TEXTOS.semElegivelNaArea
-  else if (escolhida) contato = TEXTOS.semTelefone
+  else if (escolhida) contato = textoDeContato(estado.pessoas.find((p) => p.usuario_id === estado.pessoaId)?.telefone)
 
   return {
     carregando: estado.carga === 'carregando',
