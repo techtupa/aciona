@@ -130,6 +130,7 @@ function ResponsaveisDoCondominio({ condominium }) {
 function Responsaveis() {
     const [searchParams, setSearchParams] = useSearchParams()
     const [condominiumsResponse, setCondominiumsResponse] = useState(null)
+    const [tentativa, setTentativa] = useState(0)
 
     useEffect(() => {
         let active = true
@@ -142,7 +143,12 @@ function Responsaveis() {
         return () => {
             active = false
         }
-    }, [])
+    }, [tentativa])
+
+    function tentarDeNovo() {
+        setCondominiumsResponse(null)
+        setTentativa((n) => n + 1)
+    }
 
     const list = condominiumsResponse?.dados?.condominios
     const condominiums =
@@ -195,9 +201,12 @@ function Responsaveis() {
         )
     } else if (condominiumsResponse) {
         conteudo = (
-            <p className="responsaveis__estado" role="alert">
-                {TEXTOS.falhaConsulta}
-            </p>
+            <div className="responsaveis__estado">
+                <p role="alert">{TEXTOS.falhaConsulta}</p>
+                <Button variant="secondary" onClick={tentarDeNovo}>
+                    Tentar de novo
+                </Button>
+            </div>
         )
     }
 
