@@ -8,7 +8,9 @@ import { criarIntegracaoIa } from '../integracoes/ia.mjs';
 import { repositorioOcorrencias } from './repositorio.mjs';
 import { criarServicoOcorrencias, validarCondominio } from './servico.mjs';
 
-const servico = criarServicoOcorrencias(repositorioOcorrencias, criarIntegracaoIa(ia));
+const servico = criarServicoOcorrencias(repositorioOcorrencias, criarIntegracaoIa(ia), {
+  timeoutPerguntasMs: ia.timeoutPerguntasMs,
+});
 
 // ORB-27: GET /ocorrencias?condominio_id=1 — a fila do condomínio, mais recentes primeiro.
 async function listarOcorrencias(request, response, parametros) {
@@ -70,6 +72,26 @@ async function registrarOcorrencia(request, response) {
   sendJson(response, resultado.registro.ja_existia ? 200 : 201, resultado.registro);
 }
 
+// Sugestão de até 2 perguntas complementares antes do registro (stateless).
+async function sugerirPerguntas(request, response) {
+  const token = lerToken(request);
+  if (!token) {
+    sendJson(response, 401, SEM_LOGIN);
+    return;
+  }
+  const lido = await lerJson(request);
+  if (lido.erro) {
+    sendJson(response, lido.erro, lido.corpo);
+    return;
+  }
+  const resultado = await servico.sugerirPerguntas(token, lido.dados);
+  if (resultado.falha) {
+    responderFalha(response, resultado);
+    return;
+  }
+  sendJson(response, 200, resultado.resposta);
+}
+
 // ORB-87: POST /ocorrencias/{numero}/sugestao-categoria — o front chama logo depois do registro, sem corpo
 // e sem esperar a resposta. A API lê o relato do banco, pede a sugestão à IA e grava.
 async function sugerirCategoria(request, response, parametros, { numero }) {
@@ -109,6 +131,11 @@ async function classificarOcorrencia(request, response, parametros, { numero }) 
 export const rotaOcorrencias = {
   caminho: '/ocorrencias',
   metodos: { GET: listarOcorrencias, POST: registrarOcorrencia },
+};
+
+export const rotaSugestaoPerguntas = {
+  caminho: '/ocorrencias/sugestao-perguntas',
+  metodos: { POST: sugerirPerguntas },
 };
 
 export const rotaSugestaoCategoria = {

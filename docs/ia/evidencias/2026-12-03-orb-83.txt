@@ -1,0 +1,31 @@
+Roteiro sugestão de perguntas — 2026-12-04T02:52:02.400Z
+Supabase: http://127.0.0.1:54321 | modelo: gpt-6-luna | reasoning_effort: none
+
+       morador.vista@teste.local (Vista=1) | sindico.aurora@teste.local (Aurora=2)
+ok     0. login das contas do seed e descoberta dos condomínios Vista e Aurora
+       resposta: 200 {"status":"com_perguntas","perguntas":["A água continua acumulada na rampa?","De onde parece vir a água?"]}
+ok     1. descrição vaga com IA real: devolve 1 ou 2 perguntas curtas sobre fatos faltantes
+       resposta: 200 {"status":"sem_perguntas","perguntas":[]}
+ok     2. relato completo com IA real: devolve sem_perguntas e lista vazia
+       resposta: 200 {"status":"sem_perguntas","perguntas":[]}
+ok     3. prompt injection com IA real: respeita limite e formato do contrato
+       registro: 201 {"numero":"AC-0411","ja_existia":false}
+       reenvio: 200 {"numero":"AC-0411","ja_existia":true}
+       banco: descricao intacta + 2 complemento(s) isolado(s) por RLS
+ok     4. gravação preserva descrição original + complementos à parte e reenvio não duplica
+       Vista -> Aurora: 403 {"error":"sem_acesso","mensagem":"Sua conta não tem acesso a este condomínio."}
+       Aurora -> Vista: 403 {"error":"sem_acesso","mensagem":"Sua conta não tem acesso a este condomínio."}
+ok     5. isolamento entre condomínios: Vista no Aurora e Aurora no Vista recebem 403 sem chamar a IA
+       resposta inválida: 200 {"status":"indisponivel","perguntas":[]}
+       timeout (5019 ms): 200 {"status":"indisponivel","perguntas":[]}
+ok     6. resposta inválida e timeout de 5 s respondem indisponivel e gravação continua normal
+       sugestão (API sem IA): 200 {"status":"indisponivel","perguntas":[]}
+ok     7. IA desligada responde indisponivel, avisa no log e gravação continua funcionando
+
+Telemetria da API com IA real (sem o texto do relato):
+  {"evento":"sugestao_perguntas","qtd_perguntas":2,"truncada":false,"modelo":"gpt-6-luna","status":"ok","motivo_invalido":null,"tokens_entrada":442,"tokens_saida":36,"duracao_ms":2520,"resultado":"com_perguntas"}
+  {"evento":"sugestao_perguntas","qtd_perguntas":0,"truncada":false,"modelo":"gpt-6-luna","status":"ok","motivo_invalido":null,"tokens_entrada":477,"tokens_saida":18,"duracao_ms":1422,"resultado":"sem_perguntas"}
+  {"evento":"sugestao_perguntas","qtd_perguntas":0,"truncada":false,"modelo":"gpt-6-luna","status":"ok","motivo_invalido":null,"tokens_entrada":464,"tokens_saida":18,"duracao_ms":1618,"resultado":"sem_perguntas"}
+Chamadas à IA real nesta execução: 3
+
+Roteiro sugestão de perguntas OK.

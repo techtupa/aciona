@@ -92,6 +92,61 @@ describe('POST /ocorrencias', () => {
     });
   }
 
+  for (const [nome, complementos] of [['nulos', null], ['lista vazia', []]]) {
+    test(`aceita complementos ${nome} sem enviar p_complementos`, async () => {
+      cenario.supabase.responder(gravado);
+      const resposta = await enviar({ ...ENVIO, complementos });
+      assert.equal(resposta.status, 201);
+      assert.equal('p_complementos' in dadosEnviados(), false);
+    });
+  }
+
+  test('envia 1 complemento limpo mantendo a descrição intacta', async () => {
+    cenario.supabase.responder(gravado);
+    const resposta = await enviar({
+      ...ENVIO,
+      complementos: [{ pergunta: '  Onde?  ', resposta: '  No 2º andar. \n', ordem: 99 }],
+    });
+    assert.equal(resposta.status, 201);
+    assert.deepEqual(dadosEnviados(), {
+      p_condominio_id: 1,
+      p_local: 'Hall da Torre A',
+      p_descricao: 'Lâmpada apagada',
+      p_categoria: 'eletrica',
+      p_origem: 'formulario',
+      p_id_solicitacao: ENVIO.id_solicitacao,
+      p_complementos: [{ pergunta: 'Onde?', resposta: 'No 2º andar.' }],
+    });
+  });
+
+  test('envia 2 complementos nos limites (160 e 500) junto com descrição de 2000 caracteres', async () => {
+    cenario.supabase.responder(gravado);
+    const descricao = 'd'.repeat(2000);
+    const pergunta = 'p'.repeat(160);
+    const respostaTexto = 'r'.repeat(500);
+    const resposta = await enviar({
+      ...ENVIO,
+      descricao,
+      complementos: [
+        { pergunta: ` ${pergunta} `, resposta: ` ${respostaTexto} ` },
+        { pergunta: 'Continua agora?', resposta: 'Sim, desde ontem.' },
+      ],
+    });
+    assert.equal(resposta.status, 201);
+    assert.deepEqual(dadosEnviados(), {
+      p_condominio_id: 1,
+      p_local: 'Hall da Torre A',
+      p_descricao: descricao,
+      p_categoria: 'eletrica',
+      p_origem: 'formulario',
+      p_id_solicitacao: ENVIO.id_solicitacao,
+      p_complementos: [
+        { pergunta, resposta: respostaTexto },
+        { pergunta: 'Continua agora?', resposta: 'Sim, desde ontem.' },
+      ],
+    });
+  });
+
   test('aceita Content-Type com charset', async () => {
     cenario.supabase.responder(gravado);
     const resposta = await enviarCorpo(JSON.stringify(ENVIO), 'application/json; charset=utf-8');
@@ -147,6 +202,16 @@ describe('POST /ocorrencias', () => {
     ['id_solicitacao', 'ausente', undefined],
     ['id_solicitacao', 'fora do formato', 'abc'],
     ['id_solicitacao', 'que não é texto', 123],
+    ['complementos', 'que não é lista', { pergunta: 'Onde?', resposta: 'Aqui' }, 'Envie uma lista de complementos.'],
+    ['complementos', 'com mais de 2 itens', [
+      { pergunta: '1?', resposta: 'a' },
+      { pergunta: '2?', resposta: 'b' },
+      { pergunta: '3?', resposta: 'c' },
+    ], 'Envie no máximo 2 complementos.'],
+    ['complementos', 'com item inválido', ['texto'], 'Cada complemento precisa de pergunta e resposta.'],
+    ['complementos', 'com pergunta vazia', [{ pergunta: '   ', resposta: 'Sim' }], 'Cada complemento precisa de pergunta e resposta.'],
+    ['complementos', 'com pergunta de 161 caracteres', [{ pergunta: 'p'.repeat(161), resposta: 'Sim' }], 'Use no máximo 160 caracteres em cada pergunta.'],
+    ['complementos', 'com resposta de 501 caracteres', [{ pergunta: 'Onde?', resposta: 'r'.repeat(501) }], 'Use no máximo 500 caracteres em cada resposta.'],
   ];
   for (const [campo, nome, valor, mensagem = CAMPOS[campo]] of casos) {
     test(`${campo} ${nome} responde 400 com a mensagem do campo`, async () => {
@@ -160,6 +225,8 @@ describe('POST /ocorrencias', () => {
   const { categoria, ...obrigatorios } = CAMPOS;
   for (const [nome, dados, campos] of [
     ['com todos os campos errados', { categoria: 1 }, CAMPOS],
+    ['com todos os campos errados (incluindo complementos)', { complementos: 'x', categoria: 1 },
+      { ...CAMPOS, complementos: 'Envie uma lista de complementos.' }],
     ['com objeto vazio', {}, obrigatorios],
     ['nulo', null, obrigatorios],
     ['em lista', [], obrigatorios],
