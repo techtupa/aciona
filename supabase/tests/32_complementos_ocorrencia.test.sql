@@ -1,7 +1,7 @@
 -- ORB-83: complementos_ocorrencia. Perguntas e respostas complementares separadas da descrição,
 -- com limite de até 2 pares, pergunta até 160, resposta até 500, reenvio idempotente, RLS e bloqueios.
 BEGIN;
-SELECT plan(54);
+SELECT plan(55);
 
 -- 1. Estrutura, RLS e privilégios mínimos
 SELECT has_table('public', 'complementos_ocorrencia', 'a tabela complementos_ocorrencia existe');
@@ -318,6 +318,17 @@ SELECT throws_ok(
   $$ INSERT INTO complementos_ocorrencia (ocorrencia_id, ordem, pergunta, resposta)
      VALUES (current_setting('teste.oc_simples')::int, 2, 'Tardia?', 'Sim') $$,
   '42501', NULL, 'morador não insere complemento direto em ocorrência que não está mais registrada'
+);
+
+RESET ROLE;
+UPDATE ocorrencias SET criado_em = now() - interval '1 second'
+WHERE id = current_setting('teste.oc_sem')::int;
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000003201","role":"authenticated"}';
+SELECT throws_ok(
+  $$ INSERT INTO complementos_ocorrencia (ocorrencia_id, ordem, pergunta, resposta)
+     VALUES (current_setting('teste.oc_sem')::int, 1, 'Tardia?', 'Sim') $$,
+  '42501', NULL, 'morador não insere complemento direto em ocorrência existente de outra transação'
 );
 
 SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000003204","role":"authenticated"}';

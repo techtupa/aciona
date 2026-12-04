@@ -32,6 +32,7 @@ CREATE POLICY "complementos_ocorrencia: registrar na minha ocorrencia" ON comple
       SELECT o.id FROM ocorrencias o
       WHERE o.criado_por = (SELECT auth.uid())
         AND o.status = 'registrada'
+        AND o.criado_em = now()
     )
   );
 
