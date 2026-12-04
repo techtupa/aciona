@@ -86,8 +86,7 @@ Outras observações:
 - A API foi iniciada com node --env-file=api/.env, como diz o README da API.
 
 Não coberto:
-- A sugestão no encaminhamento (C4 do ORB-65): depende da tela do ORB-20 (Sprint 5). PENDENTE, não marcado como feito. Aguarda a resposta do PO sobre fechar o ORB-65
-  sem ele ou deixá-lo aberto até o ORB-20.
+- A sugestão no encaminhamento (critério 4): a parte que não é do ORB-65 está na seção "Critério 4" abaixo e fica para o ORB-20.
 - A rodada no ambiente hospedado (depende da publicação pela stage, PR #50), com as contas fictícias.
 - Leitor de tela, aparelho real e larguras de tela (o ORB-58 cobriu o que foi medido).
 - Autorização, histórico e concorrência no nível do banco: estão nos testes pgTAP (supabase/tests/25 a 31) e na evidência do ORB-57 (duas sessões psql).
@@ -149,3 +148,32 @@ E. Navegador (conferência automatizada com Playwright headless (Chromium), scri
    Resultado: ok. Playwright headless não substitui a conferência de uma pessoa em tela real, leitor de tela ou aparelho (continuam em "Não coberto").
 
 Verificações do código desta mudança: npm test da API (576 passam), npm test da web (100 passam), npm run lint e npm run build da web, sem erro.
+
+Critério 4 (sugestão de responsável no encaminhamento) — como ficou dividido
+-----------------------------------------------------------------------------
+Pelos próprios cards, não há pendência de decisão do PO.
+
+Coberto no ORB-65: a configuração por área, que é a FONTE da sugestão. Ela foi conferida nesta rodada: associar, substituir e remover pela tela com
+persistência conferida no banco (itens 1 e 8), 409 com duas abas (2), Vista e Aurora sem mistura (3), acesso negado pelo servidor (4), e o telefone da pessoa
+selecionada (seção "Telefone (decisão do PO)").
+
+Fica para o ORB-20: a sugestão aparecer no encaminhamento, a confirmação e a decisão manual quando não há sugestão. Trechos dos cards:
+- ORB-65, "Dependências e ponto de partida": "A confirmação do encaminhamento é responsabilidade do fluxo do ORB-20."
+- ORB-19: "A sugestão de responsável é manual: não delega nem altera ocorrências automaticamente. A confirmação do encaminhamento pertence ao ORB-20."
+- ORB-20, checklist: "Integrar a lista de pessoas elegíveis e a sugestão do ORB-19."
+Nenhuma tela de encaminhamento com sugestão existe ainda; nada disso foi conferido aqui nem marcado como feito.
+
+"Ocorrências já encaminhadas preservam seu histórico": onde o código garante isso (verificado por leitura do código e do banco local; nada foi gravado):
+- A configuração vive só em designacoes_responsavel, e a tabela ocorrencias não tem coluna de responsável nem de encaminhamento (colunas: id,
+  condominio_id, categoria, local, descricao, origem, status, id_solicitacao, criado_em, atualizado_em, criado_por, classificacao, sugestao_*,
+  sugerida_em, classificada_por, classificada_em).
+- Só quatro migrações citam designacoes_responsavel (supabase/migrations/20261203020705_designacoes_responsavel.sql, ..021615_definir_e_desassociar_responsavel.sql,
+  ..022120_fechar_designacao_e_listar_responsaveis.sql e ..022511_listagem_mostra_a_designacao_aberta.sql), e nenhuma delas cita "ocorrencias". As funções que
+  gravam são definir_responsavel e desassociar_responsavel, mais o gatilho fechar_designacao_da_area_perdida (em vinculos_areas); listar_responsaveis só lê.
+- Não há chave estrangeira entre designacoes_responsavel e ocorrencias, nem nenhuma outra tabela que aponte para designacoes_responsavel (consulta ao banco local,
+  só leitura). Fora de condominios (rotas dos responsáveis), a API não referencia a configuração.
+- Teste: supabase/tests/27_definir_responsavel.test.sql guarda um resumo (md5) de todas as ocorrências antes de associar e substituir e confere no fim: "nenhuma
+  ocorrência mudou". Esse teste cobre o caminho de definir_responsavel; para desassociar_responsavel e para o gatilho de vinculos_areas a garantia vem da leitura
+  das migrações acima (nenhum deles toca em ocorrencias), não de um teste que compare as ocorrências.
+- Limite: hoje a ocorrência não guarda quem foi sugerido nem encaminhado; o que a ocorrência "preserva" é a ausência de qualquer escrita nela. Preservar o
+  responsável de uma ocorrência já encaminhada depende de o ORB-20 gravar essa informação na própria ocorrência. Isso não existe ainda e fica para o ORB-20.
