@@ -15,7 +15,7 @@ SELECT set_eq(
     ('Resíduos e saneamento',       'residuos-e-saneamento',       TRUE),
     ('Convivência e administração', 'convivencia-e-administracao', TRUE),
     ('Geral e triagem',             'geral-e-triagem',             TRUE),
-    ('Gás e instalações',           'gas-e-instalacoes',           TRUE) $$,
+    ('Gás e instalaçõesX',         'gas-e-instalacoes',           TRUE) $$,
   'o catálogo tem exatamente as 11 áreas, todas ativas'
 );
 
