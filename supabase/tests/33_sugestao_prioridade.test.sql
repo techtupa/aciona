@@ -1,8 +1,8 @@
 -- ORB-95: prioridade sugerida (registrar_sugestao_prioridade, relato_para_prioridade e a fila).
 -- Os quatro níveis e a revisão humana, base do que foi analisado, relato alterado depois da análise,
--- quem pode pedir (síndico e autor) e quem não pode (outro morador, Aurora, prestador, conta bloqueada, anon).
+-- quem pode pedir (síndico e autor, que enxergam a mesma base com complementos) e quem não pode (outro morador, Aurora, prestador, conta bloqueada, anon).
 BEGIN;
-SELECT plan(43);
+SELECT plan(46);
 
 INSERT INTO auth.users (id) VALUES
   ('00000000-0000-0000-0000-000000009501'),  -- morador do Vista, autor dos relatos
@@ -228,6 +228,47 @@ SELECT results_eq(
   $$ VALUES ('a_classificar'::text, NULL::text) $$,
   'a prioridade não mexe na classificação de categoria');
 
+-- 9b. Síndico e autor enxergam a mesma base com complementos (base_do_relato roda com o acesso de quem consulta)
+SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000009501","role":"authenticated"}';
+SELECT set_config('teste.cruz_autor', numero, TRUE) FROM registrar_ocorrencia(
+  current_setting('teste.vista')::int, 'Casa de máquinas', 'A bomba d''água está fazendo barulho alto.',
+  p_id_solicitacao => '00000000-0000-0000-0000-000000009528',
+  p_complementos => '[{"pergunta":"A água está chegando aos apartamentos?","resposta":"Sim, mas com pouca pressão."},
+                      {"pergunta":"Desde quando?","resposta":"Desde ontem à noite."}]'::jsonb);
+SELECT set_config('teste.cruz_sindico', numero, TRUE) FROM registrar_ocorrencia(
+  current_setting('teste.vista')::int, 'Escada da Torre B', 'O corrimão do 2º andar está solto.',
+  p_id_solicitacao => '00000000-0000-0000-0000-000000009529',
+  p_complementos => '[{"pergunta":"Alguém se machucou?","resposta":"Não, mas as crianças usam a escada."}]'::jsonb);
+
+-- o autor lê a base e grava; o síndico lê a mesma base e vê a sugestão em dia
+SELECT set_config('teste.base_cruz_autor', base, TRUE)
+FROM relato_para_prioridade(substr(current_setting('teste.cruz_autor'), 4)::int);
+SELECT sugestao_prioridade FROM registrar_sugestao_prioridade(current_setting('teste.cruz_autor'), 'media',
+  'Bomba com barulho e pouca pressão.', 'modelo-teste', current_setting('teste.base_cruz_autor'));
+SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000009503","role":"authenticated"}';
+SELECT is(
+  (SELECT base FROM relato_para_prioridade(substr(current_setting('teste.cruz_autor'), 4)::int)),
+  current_setting('teste.base_cruz_autor'),
+  'com complementos, o síndico lê a mesma base que o autor leu');
+SELECT results_eq(
+  $$ SELECT sugestao_prioridade::text, prioridade_desatualizada FROM fila_ocorrencias
+     WHERE numero = current_setting('teste.cruz_autor') $$,
+  $$ VALUES ('media'::text, FALSE) $$,
+  'o autor grava com complementos e o síndico vê na fila a sugestão em dia');
+
+-- o inverso: o síndico lê a base e grava; o autor vê a sugestão em dia
+SELECT set_config('teste.base_cruz_sindico', base, TRUE)
+FROM relato_para_prioridade(substr(current_setting('teste.cruz_sindico'), 4)::int);
+SELECT sugestao_prioridade FROM registrar_sugestao_prioridade(current_setting('teste.cruz_sindico'), 'alta',
+  'Corrimão solto numa escada usada por crianças.', 'modelo-teste', current_setting('teste.base_cruz_sindico'));
+SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000009501","role":"authenticated"}';
+SELECT results_eq(
+  $$ SELECT sugestao_prioridade::text, prioridade_desatualizada FROM fila_ocorrencias
+     WHERE numero = current_setting('teste.cruz_sindico') $$,
+  $$ VALUES ('alta'::text, FALSE) $$,
+  'o síndico grava com complementos e o autor vê na própria fila a sugestão em dia');
+SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000009503","role":"authenticated"}';
+
 -- 10. O que ficou gravado
 RESET ROLE;
 SELECT results_eq(
@@ -285,7 +326,7 @@ SELECT results_eq(
 
 SELECT is(
   (SELECT count(*) FROM ocorrencias WHERE id_solicitacao::text LIKE '00000000-0000-0000-0000-0000000095%'),
-  7::bigint,
+  9::bigint,
   'nenhuma chamada de prioridade duplicou ocorrência');
 
 SELECT * FROM finish();
