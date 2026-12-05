@@ -44,6 +44,7 @@ if (!Number.isInteger(timeoutMs) || timeoutMs < 1) sair('--timeout precisa ser u
 const { casos } = JSON.parse(readFileSync(CASOS, 'utf8'));
 for (const caso of casos) {
   if (!ROTULOS.includes(caso.esperado)) sair(`Caso ${caso.id}: esperado "${caso.esperado}" fora da escala.`);
+  if (caso.complementos !== undefined && !Array.isArray(caso.complementos)) sair(`Caso ${caso.id}: complementos precisa ser uma lista.`);
 }
 
 const ia = criarIntegracaoIa({ baseUrl, chave, modelo, reasoningEffort: esforco, timeoutMs });
@@ -62,7 +63,7 @@ for (let rep = 1; rep <= repeticoes; rep++) {
     }
     const v = r.status === 'ok' ? validarResposta(r.conteudo) : null;
     chamadas.push({
-      caso: caso.id, esperado: caso.esperado, rep,
+      caso: caso.id, esperado: caso.esperado, rep, complementos: caso.complementos?.length ?? 0,
       recebido: v?.ok ? v.prioridade : (r.status === 'ok' ? 'resposta_invalida' : r.status),
       motivo: v?.ok ? v.motivo : (v?.motivo_invalido ?? r.erro?.mensagem ?? null),
       duracaoMs: r.duracaoMs, usage: r.usage,
@@ -92,6 +93,7 @@ function montarRelatorio(data) {
   const urgentesPerdidos = chamadas.filter((x) => x.esperado === 'urgente' && x.recebido !== 'urgente');
   const urgentesAMais = chamadas.filter((x) => x.recebido === 'urgente' && x.esperado !== 'urgente');
   const revisao = chamadas.filter((x) => x.esperado === REVISAO_HUMANA);
+  const comComplementos = chamadas.filter((x) => x.complementos > 0);
   const falhas = chamadas.filter((x) => !ROTULOS.includes(x.recebido));
   const latencias = chamadas.filter((x) => x.recebido !== 'timeout' && x.recebido !== 'erro_http').map((x) => x.duracaoMs);
   const comUsage = chamadas.filter((x) => x.usage);
@@ -107,7 +109,7 @@ function montarRelatorio(data) {
   const l = [];
   l.push(`# Avaliação do prompt — prioridade sugerida (${data})`, '');
   l.push('ORB-95. Gerado por `ia/avaliar-prioridade.mjs` com os relatos fictícios de `docs/ia/casos-prioridade.json`.');
-  l.push('A escala é a **proposta** levada para a Planning: ' + NIVEIS.map((n) => `\`${n.slug}\``).join(', ') + `, mais \`${REVISAO_HUMANA}\`.`, '');
+  l.push('Escala do card: ' + NIVEIS.map((n) => `\`${n.slug}\``).join(', ') + `, mais \`${REVISAO_HUMANA}\`. Os casos com complementos mandam as perguntas e respostas complementares junto do relato, como a API.`, '');
   l.push(`- Modelo: ${modelo}, reasoning_effort: ${esforco ?? 'não enviado'}, temperature: não enviada`);
   l.push(`- Casos: ${casos.length}; repetições: ${repeticoes}; chamadas: ${chamadas.length}; timeout: ${timeoutMs} ms`);
   l.push('- Formato: `json_schema` strict, com enum dos níveis + `revisao_humana`', '');
@@ -119,6 +121,7 @@ function montarRelatorio(data) {
   l.push(`| \`urgente\` que não veio como \`urgente\` | ${urgentesPerdidos.length} |`);
   l.push(`| \`urgente\` sem ser esperado | ${urgentesAMais.length} |`);
   l.push(`| \`revisao_humana\` acertada | ${pct(revisao.filter((x) => x.recebido === REVISAO_HUMANA).length, revisao.length)} |`);
+  l.push(`| Acertos nos casos com complementos | ${pct(comComplementos.filter((x) => x.recebido === x.esperado).length, comComplementos.length)} |`);
   l.push(`| Sem resposta válida (inválida, timeout ou erro) | ${falhas.length} |`);
   l.push(`| Latência mediana / p95 / máx (ms) | ${fmt(percentil(latencias, 50))} / ${fmt(percentil(latencias, 95))} / ${fmt(latencias.length ? Math.max(...latencias) : null)} |`);
   l.push(`| Tokens entrada / saída (média) | ${fmt(entrada)} / ${fmt(saida)} |`);
