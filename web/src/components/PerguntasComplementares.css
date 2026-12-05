@@ -38,6 +38,13 @@
     gap: var(--spacing-16);
 }
 
+.complementary-questions__error {
+    margin: 0;
+    color: var(--color-error);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
 .complementary-questions__hint {
     margin: 0;
     color: var(--color-text-secondary);
