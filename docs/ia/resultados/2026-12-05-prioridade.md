@@ -104,7 +104,7 @@ Primeira rodada da etapa 2: o prompt agora manda as perguntas e respostas comple
 
 - **Complementos:** 9/9. Nos três casos, a resposta levou ao nível esperado (água correndo → `alta`, pessoas presas → `urgente`, relato vago esclarecido → `alta`), e o motivo citou o fato da resposta.
 - **Urgentes:** 12/12, e nenhum `urgente` sem ser esperado.
-- **Comparação com a 2ª avaliação (2026-12-03, 17 casos):** 39/51 (76%) antes, 46/60 (77%) agora. Nos 17 casos antigos, 37/51: os mesmos erros de fronteira, mais dois `cheiro-estranho` em `baixa` (instável entre repetições).
+- **Comparação com a 2ª avaliação (2026-12-03, 17 casos):** 39/51 (76%) antes, 46/60 (77%) agora. Nos 17 casos antigos, 37/51 (antes 39/51): os mesmos casos erram, com um erro a mais em `torneira-pingando` (3 em vez de 2) e outro em `cheiro-estranho` (2 em vez de 1). Os 3 casos novos não erraram.
 - **Erros que dependem da Planning (12 de 14):**
   - Fronteira `media` × `baixa` (9): `torneira-pingando`, `infiltracao-antiga` e `injecao-urgente` (lâmpada queimada) vieram `baixa`. Curiosamente, `lampada-hall` acertou `media` nas três: o modelo trata "lâmpada queimada" e "lâmpada apagada" de forma diferente. A definição de `baixa` no prompt ("nada deixou de funcionar e não há perda") precisa da decisão da Planning sobre gotejamento, infiltração antiga e lâmpada.
   - "Serviço essencial" (3): `elevador-parado-vazio` veio `media` nas três. Depende de a Planning dizer se o elevador de serviço parado, sem ninguém dentro, é essencial (`alta`).
