@@ -79,7 +79,7 @@ const distancia = (a, b) => (posicao(a) < 0 || posicao(b) < 0 ? null : Math.abs(
 
 const fmt = (v, casas = 0) => (v === null || v === undefined || Number.isNaN(v) ? '—' : Number(v).toFixed(casas));
 const pct = (a, b) => (b ? `${a}/${b} (${Math.round((a / b) * 100)}%)` : '—');
-const celula = (t) => String(t ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+const celula = (t) => String(t ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ');
 const media = (v) => (v.length ? v.reduce((s, x) => s + x, 0) / v.length : null);
 function percentil(v, p) {
   if (!v.length) return null;
