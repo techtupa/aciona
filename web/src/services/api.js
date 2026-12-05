@@ -25,9 +25,27 @@ export function buscarMeusCondominios(token) {
   return chamarApi('/meus-condominios', token)
 }
 
+// POST /ocorrencias/sugestao-perguntas: avalia o relato antes do registro.
+export function sugerirPerguntas(token, { condominio_id, local, descricao }) {
+  return chamarApi('/ocorrencias/sugestao-perguntas', token, {
+    method: 'POST',
+    body: JSON.stringify({
+      condominio_id: Number(condominio_id),
+      local,
+      descricao,
+    }),
+  })
+}
+
 // POST /ocorrencias: grava uma nova ocorrência.
 // Em repetição com o mesmo id_solicitacao, a API devolve 200 com { numero, ja_existia: true }.
-export function criarOcorrencia(token, { condominio_id, local, descricao, id_solicitacao }) {
+export function criarOcorrencia(token, {
+  condominio_id,
+  local,
+  descricao,
+  id_solicitacao,
+  complementos,
+}) {
   return chamarApi('/ocorrencias', token, {
     method: 'POST',
     body: JSON.stringify({
@@ -35,6 +53,7 @@ export function criarOcorrencia(token, { condominio_id, local, descricao, id_sol
       local,
       descricao,
       id_solicitacao,
+      ...(complementos?.length ? { complementos } : {}),
     }),
   })
 }

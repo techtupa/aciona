@@ -1,5 +1,4 @@
-
-import Textarea from './Textarea'
+﻿import Textarea from './Textarea'
 import './PerguntasComplementares.css'
 
 function PerguntasComplementares({
@@ -28,21 +27,22 @@ function PerguntasComplementares({
             </div>
 
             <div className="complementary-questions__list">
-                {perguntas.slice(0, 2).map((pergunta) => (
+                {perguntas.slice(0, 2).map((pergunta, indice) => (
                     <div
                         className="complementary-questions__item"
-                        key={pergunta.id}
+                        key={indice}
                     >
                         <Textarea
-                            label={pergunta.texto}
-                            id={`resposta-${pergunta.id}`}
-                            name={`resposta-${pergunta.id}`}
+                            label={pergunta}
+                            id={`resposta-${indice}`}
+                            name={`resposta-${indice}`}
                             placeholder="Escreva sua resposta (opcional)"
-                            value={respostas[pergunta.id] ?? ''}
+                            value={respostas[indice] ?? ''}
                             onChange={(event) => {
-                                onRespostaChange?.(pergunta.id, event.target.value)
+                                onRespostaChange?.(indice, event.target.value)
                             }}
                             rows={2}
+                            maxLength={500}
                         />
                     </div>
                 ))}
