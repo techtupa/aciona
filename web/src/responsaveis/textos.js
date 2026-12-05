@@ -22,3 +22,10 @@ export function rotuloDoResponsavel(responsavel) {
   const nome = typeof responsavel.nome_completo === 'string' ? responsavel.nome_completo.trim() : ''
   return nome || TEXTOS.semNome
 }
+
+// A linha de contato da pessoa selecionada (ORB-65). O telefone vem só da consulta de pessoas elegíveis;
+// sem ele (nulo ou em branco), a linha diz que não foi informado. E-mail nunca aparece.
+export function textoDeContato(telefone) {
+  const numero = typeof telefone === 'string' ? telefone.trim() : ''
+  return numero ? `Telefone de contato · ${numero}` : TEXTOS.semTelefone
+}

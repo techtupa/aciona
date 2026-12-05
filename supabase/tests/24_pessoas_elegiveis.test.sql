@@ -1,7 +1,7 @@
 -- ORB-60: pessoas_elegiveis. O síndico do condomínio consulta quem tem pelo menos uma área no vínculo,
--- em qualquer papel e mesmo com a conta bloqueada. Nome, papel e áreas; nunca telefone nem e-mail.
+-- em qualquer papel e mesmo com a conta bloqueada. Nome, papel, áreas e telefone (ORB-65, decisão do PO); nunca e-mail.
 BEGIN;
-SELECT plan(33);
+SELECT plan(35);
 
 -- as áreas associadas pelo seed ficam fora: este teste controla exatamente quem é elegível
 DELETE FROM vinculos_areas;
@@ -21,8 +21,8 @@ SELECT is(has_function_privilege('anon', 'public.pessoas_elegiveis(integer,text)
   'anon não executa (nem por PUBLIC)');
 SELECT is(
   pg_get_function_result('public.pessoas_elegiveis(integer,text)'::regprocedure),
-  'TABLE(usuario_id uuid, nome_completo text, papel text, areas jsonb)',
-  'devolve só id, nome, papel e áreas: nunca telefone nem e-mail'
+  'TABLE(usuario_id uuid, nome_completo text, papel text, areas jsonb, telefone text)',
+  'devolve id, nome, papel, áreas e telefone: nunca e-mail'
 );
 
 -- Vista: síndico (S), síndico banido (S2), Ana e Bruno prestadores com área (Bruno com a conta bloqueada),
@@ -83,6 +83,11 @@ SELECT results_eq(
             ('Bruno Bloqueado', 'prestador', '["Elétrica"]'::jsonb),
             ('Carla Moradora', 'morador', '["Jardinagem e áreas externas"]'::jsonb) $$,
   'o síndico vê quem tem área no Vista, por nome, com papel e áreas'
+);
+SELECT is(
+  (SELECT telefone FROM pessoas_elegiveis(current_setting('teste.vista')::int) WHERE nome_completo = 'Ana Eletricista'),
+  '11 90000-2402',
+  'o telefone vem do perfil da pessoa'
 );
 SELECT is(
   (SELECT (areas -> 0 ->> 'id')::int FROM pessoas_elegiveis(current_setting('teste.vista')::int)
@@ -219,6 +224,11 @@ SELECT is(
   (SELECT count(*) FROM pessoas_elegiveis(current_setting('teste.vista')::int) WHERE nome_completo = 'Gabi do Gás'),
   1::bigint,
   'com uma área ativa, a pessoa aparece'
+);
+SELECT is(
+  (SELECT telefone FROM pessoas_elegiveis(current_setting('teste.vista')::int) WHERE nome_completo = 'Gabi do Gás'),
+  NULL,
+  'sem telefone no perfil, o telefone vem nulo'
 );
 RESET ROLE;
 UPDATE areas_atendimento SET ativo = FALSE WHERE slug IN ('gas-e-instalacoes', 'hidraulica');
