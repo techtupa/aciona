@@ -6,6 +6,13 @@ import {
   montarMensagens as montarMensagensPerguntas,
   validarResposta as validarRespostaPerguntas,
 } from './sugestao-perguntas.mjs';
+import {
+  NIVEIS,
+  REVISAO_HUMANA,
+  formatoResposta as formatoRespostaPrioridade,
+  montarMensagens as montarMensagensPrioridade,
+  validarResposta as validarRespostaPrioridade,
+} from './sugestao-prioridade.mjs';
 
 const FORMATO_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FORMATO_CATEGORIA = /^[a-z_]{1,30}$/;
@@ -46,10 +53,24 @@ function montarClassificacao(linha) {
   };
 }
 
-function itemDaFila({ classificacao, categoria_slug, sugestao_slug, sugestao_nome, sugestao_motivo, ...item }) {
+// ORB-95: a prioridade no formato do contrato, a partir da fila ou da função do banco.
+// O nome de exibição vem de NIVEIS ("Média", com acento). Desatualizada não mostra o nível antigo.
+const NOME_DO_NIVEL = Object.fromEntries(NIVEIS.map((n) => [n.slug, n.nome]));
+function montarPrioridade({ sugestao_prioridade: nivel, prioridade_motivo: motivo, prioridade_desatualizada: desatualizada }) {
+  if (!nivel) return { estado: 'indisponivel', nivel: null, nome: null, motivo: null };
+  if (desatualizada) return { estado: 'desatualizada', nivel: null, nome: null, motivo: null };
+  if (nivel === REVISAO_HUMANA) return { estado: 'revisao_humana', nivel: null, nome: null, motivo };
+  return { estado: 'sugerida', nivel, nome: NOME_DO_NIVEL[nivel], motivo };
+}
+
+function itemDaFila({
+  classificacao, categoria_slug, sugestao_slug, sugestao_nome, sugestao_motivo,
+  sugestao_prioridade, prioridade_motivo, prioridade_desatualizada, ...item
+}) {
   return {
     ...item,
     classificacao: montarClassificacao({ classificacao, categoria: item.categoria, categoria_slug, sugestao_slug, sugestao_nome, sugestao_motivo }),
+    prioridade: montarPrioridade({ sugestao_prioridade, prioridade_motivo, prioridade_desatualizada }),
   };
 }
 
@@ -331,6 +352,68 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
         numero: linha.numero, modelo: ia.modelo, chamada, motivoInvalido,
         resultado: resultado.resposta?.classificacao.estado ?? resultado.falha,
         origem,
+      });
+      return resultado;
+    },
+
+    // ORB-95: prioridade sugerida pela IA. Falha da IA não é erro: a resposta fica indisponível.
+    // Relato, complementos e base vêm de uma leitura só; o banco descarta a resposta se a base mudou.
+    async sugerirPrioridade(token, numero) {
+      const id = lerNumero(numero);
+      if (!id) return { falha: 'nao_encontrada' };
+
+      // 1. O estado atual. Quem não enxerga a ocorrência (RLS) recebe o mesmo que um número que não existe.
+      const atual = await repositorio.buscarPrioridade(token, id);
+      if (atual.falha) return atual;
+      if (atual.dados.length === 0) return { falha: 'nao_encontrada' };
+      const linha = atual.dados[0];
+      const responder = (dados) => ({ resposta: { numero: linha.numero, prioridade: montarPrioridade(dados) } });
+
+      // 2. Já sugerida, em revisão humana ou desatualizada: devolve como está, sem chamar a IA (nova tentativa é o ORB-102).
+      if (linha.sugestao_prioridade) return responder(linha);
+
+      // 3. Sem configuração, nada é registrado: a ocorrência ainda pode receber sugestão quando a IA for ligada.
+      if (!ia?.ativa) {
+        console.warn('IA desligada: configure OPENAI_BASE_URL, OPENAI_API_KEY e OPENAI_MODEL para sugerir prioridades.');
+        return responder(linha);
+      }
+
+      // 4. Só local, descrição e complementos vão para a IA; a base fica na API para a gravação.
+      const lido = await repositorio.buscarRelatoPrioridade(token, id);
+      if (lido.falha) return lido;
+      if (lido.dados.length === 0) return { falha: 'nao_encontrada' };
+      const { local, descricao, complementos, base } = lido.dados[0];
+
+      const chamada = await ia.completar({
+        mensagens: montarMensagensPrioridade({ local, descricao, complementos }),
+        formato: formatoRespostaPrioridade(),
+      });
+      const validada = chamada.status === 'ok' ? validarRespostaPrioridade(chamada.conteudo) : null;
+      const motivoInvalido = validada && !validada.ok ? validada.motivo_invalido : null;
+      const nivel = validada?.ok ? validada.prioridade : null;
+
+      // 5. Grava pelo banco, que não sobrescreve uma sugestão e descarta a resposta sobre um relato que mudou.
+      // Sem sugestão válida, a chamada só registra a tentativa.
+      const gravacao = await repositorio.registrarPrioridade(token, {
+        numero: linha.numero, nivel, motivo: nivel ? validada.motivo : null, modelo: ia.modelo, base,
+      });
+      const gravada = gravacao.dados?.[0];
+      let resultado;
+      if (gravada) {
+        resultado = responder(gravada);
+      } else if (nivel) {
+        if (gravacao.erro) console.error('Erro do banco ao gravar a prioridade:', gravacao.erro.status, gravacao.erro.corpo);
+        resultado = { falha: comoConsulta(gravacao.falha ?? 'falha_consulta') };
+      } else {
+        console.error('Sugestão de prioridade: o banco não registrou a tentativa.', gravacao.falha ?? gravacao.erro?.corpo?.code);
+        resultado = responder(linha);
+      }
+
+      registrarTelemetriaIa('sugestao_prioridade', {
+        numero: linha.numero,
+        qtd_complementos: Array.isArray(complementos) ? complementos.length : 0,
+        modelo: ia.modelo, chamada, motivoInvalido,
+        resultado: resultado.resposta?.prioridade.estado ?? resultado.falha,
       });
       return resultado;
     },

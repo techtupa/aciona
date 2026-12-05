@@ -2,6 +2,8 @@ import { consultar, gravarPorRpc } from '../supabase.mjs';
 
 // ORB-87: colunas da classificação na fila (view security_invoker: a RLS vale aqui também).
 const CLASSIFICACAO = 'classificacao,categoria_slug,sugestao_slug,sugestao_nome,sugestao_motivo';
+// ORB-95: colunas da prioridade sugerida na fila.
+const PRIORIDADE = 'sugestao_prioridade,prioridade_motivo,prioridade_desatualizada';
 
 export const repositorioOcorrencias = {
   // O vínculo da pessoa com o condomínio (a RLS só mostra os vínculos dela).
@@ -10,7 +12,7 @@ export const repositorioOcorrencias = {
 
   // A fila, pela view do ORB-25 (security_invoker: a RLS vale aqui também), mais recentes primeiro.
   listarFila: (token, condominioId, paginacao) => consultar(
-    `fila_ocorrencias?select=numero,categoria,local,resumo,status,origem,criado_em,${CLASSIFICACAO}`
+    `fila_ocorrencias?select=numero,categoria,local,resumo,status,origem,criado_em,${CLASSIFICACAO},${PRIORIDADE}`
       + `&condominio_id=eq.${condominioId}&order=criado_em.desc,id.desc`,
     token, { paginacao }),
 
@@ -44,6 +46,19 @@ export const repositorioOcorrencias = {
   // O banco confere se quem chama é síndico do condomínio e devolve os números reservados, das mais antigas.
   reservarSugestoes: (token, condominioId, limite) => gravarPorRpc('reservar_sugestoes_pendentes', {
     p_condominio_id: condominioId, p_limite: limite,
+  }, token),
+
+  // ORB-95: estado da prioridade de uma ocorrência, pela fila.
+  buscarPrioridade: (token, id) => consultar(`fila_ocorrencias?select=numero,${PRIORIDADE}&id=eq.${id}`, token),
+
+  // ORB-95: o que vai para a IA (local, descrição e complementos em ordem) e a base, numa leitura só.
+  // A função roda com o token da pessoa: quem não enxerga a ocorrência recebe a lista vazia.
+  buscarRelatoPrioridade: (token, id) => consultar(`rpc/relato_para_prioridade?p_id=${id}`, token),
+
+  // ORB-95: grava a prioridade (ou só a tentativa, com nível nulo). O banco não sobrescreve uma sugestão
+  // e descarta a resposta se a base mudou.
+  registrarPrioridade: (token, { numero, nivel, motivo, modelo, base }) => gravarPorRpc('registrar_sugestao_prioridade', {
+    p_numero: numero, p_nivel: nivel, p_motivo: motivo, p_modelo: modelo, p_base: base,
   }, token),
 
   // ORB-87: decisão do síndico. O banco confere o papel e decide entre confirmada e corrigida.
