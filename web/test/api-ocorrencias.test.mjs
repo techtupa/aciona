@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, test } from 'node:test'
-import { criarOcorrencia, sugerirPerguntas } from '../src/services/api.js'
+import { criarOcorrencia, sugerirPerguntas, sugerirPrioridade } from '../src/services/api.js'
 
 const TOKEN = 'token-de-teste'
 let chamadas
@@ -144,5 +144,42 @@ describe('criarOcorrencia', () => {
       const r = await criarOcorrencia(TOKEN, base)
       assert.deepEqual(r, { ok: false, status, dados: corpo })
     }
+  })
+})
+
+// ORB-96: o front pede a prioridade logo depois do registro, sem esperar a resposta (contrato do ORB-95).
+describe('sugerirPrioridade', () => {
+  test('faz POST sem corpo em /ocorrencias/{numero}/sugestao-prioridade, com token e keepalive', async () => {
+    const prioridade = { estado: 'sugerida', nivel: 'media', nome: 'Média', motivo: 'Lâmpada apagada no hall.' }
+    responder(200, { numero: 'AC-0042', prioridade })
+    const r = await sugerirPrioridade(TOKEN, 'AC-0042')
+
+    assert.equal(chamadas.length, 1)
+    assert.match(chamadas[0].url, /\/ocorrencias\/AC-0042\/sugestao-prioridade$/)
+    assert.equal(chamadas[0].opcoes.method, 'POST')
+    assert.equal(chamadas[0].opcoes.keepalive, true, 'o pedido segue mesmo se a pessoa sair da página')
+    assert.equal(chamadas[0].opcoes.body, undefined)
+    assert.equal(chamadas[0].opcoes.headers.Authorization, `Bearer ${TOKEN}`)
+    assert.equal(chamadas[0].opcoes.headers['Content-Type'], undefined)
+    assert.deepEqual(r, { ok: true, status: 200, dados: { numero: 'AC-0042', prioridade } })
+  })
+
+  test('codifica o número no caminho', async () => {
+    responder(404, { error: 'nao_encontrada', mensagem: 'Ocorrência não encontrada.' })
+    await sugerirPrioridade(TOKEN, 'AC-0042/../x')
+    assert.match(chamadas[0].url, /\/ocorrencias\/AC-0042%2F..%2Fx\/sugestao-prioridade$/)
+  })
+
+  test('devolve erros e falha de rede sem lançar', async () => {
+    for (const [status, corpo] of [
+      [401, { error: 'sessao_invalida', mensagem: 'Sua sessão expirou. Entre de novo.' }],
+      [404, { error: 'nao_encontrada', mensagem: 'Ocorrência não encontrada.' }],
+      [503, { error: 'falha_consulta', mensagem: 'Não foi possível carregar agora. Tente de novo.', recuperavel: true }],
+    ]) {
+      responder(status, corpo)
+      assert.deepEqual(await sugerirPrioridade(TOKEN, 'AC-0042'), { ok: false, status, dados: corpo })
+    }
+    globalThis.fetch = async () => { throw new TypeError('Failed to fetch') }
+    assert.deepEqual(await sugerirPrioridade(TOKEN, 'AC-0042'), { ok: false, status: 0, dados: null })
   })
 })
