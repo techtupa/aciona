@@ -2,7 +2,7 @@
 
 O contrato muda no mesmo PR que muda a rota; rota nova chega com a sua seção, escrita por quem faz o card.
 
-O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /meus-condominios`, `GET /condominios/{condominio_id}/pessoas-elegiveis`, `GET /condominios/{condominio_id}/responsaveis`, `PUT` e `DELETE /condominios/{condominio_id}/areas/{area_id}/responsavel`, `GET /areas`, `POST /ocorrencias/sugestao-perguntas`, `POST /ocorrencias/{numero}/sugestao-categoria` e `PATCH /ocorrencias/{numero}/categoria`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. O que depende de regra do banco (RLS, funções, restrições) foi conferido contra as migrações e os testes pgTAP de `supabase/tests/`, porque o Supabase falso dos testes da API não prova essas regras. Em cada seção, "Testes" diz qual arquivo confere o contrato.
+O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /meus-condominios`, `GET /condominios/{condominio_id}/pessoas-elegiveis`, `GET /condominios/{condominio_id}/responsaveis`, `PUT` e `DELETE /condominios/{condominio_id}/areas/{area_id}/responsavel`, `GET /areas`, `POST /ocorrencias/sugestao-perguntas`, `POST /ocorrencias/{numero}/sugestao-categoria`, `PATCH /ocorrencias/{numero}/categoria` e `POST /ocorrencias/{numero}/sugestao-prioridade`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. O que depende de regra do banco (RLS, funções, restrições) foi conferido contra as migrações e os testes pgTAP de `supabase/tests/`, porque o Supabase falso dos testes da API não prova essas regras. Em cada seção, "Testes" diz qual arquivo confere o contrato.
 
 ## Comum a todas as rotas
 
@@ -130,7 +130,8 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
         "status": "registrada",
         "origem": "formulario",
         "criado_em": "2026-11-20T12:00:00Z",
-        "classificacao": { "estado": "a_classificar", "sugestao": null, "categoria": null }
+        "classificacao": { "estado": "a_classificar", "sugestao": null, "categoria": null },
+        "prioridade": { "estado": "indisponivel", "nivel": null, "nome": null, "motivo": null }
       }
     ]
   }
@@ -143,6 +144,7 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
   - `origem`: `formulario`, `whatsapp`, `portaria` ou `app`.
   - `criado_em`: data e hora no formato do banco.
   - `classificacao`: o mesmo objeto das rotas de [classificação de categoria](#classificação-de-categoria-orb-87).
+  - `prioridade`: o mesmo objeto da [prioridade sugerida](#prioridade-sugerida-orb-95). Não muda a ordem da fila.
 - **Erros:**
 
   | Status | Código | Quando | Corpo |
@@ -155,7 +157,7 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
   | 405 | `method_not_allowed` | `PUT`, `PATCH`, `DELETE` ou `HEAD`. Traz `Allow: GET, POST, OPTIONS` | `{"error":"method_not_allowed"}` |
   | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
 
-- **Testes:** `test/ocorrencias-consulta.test.mjs` (contrato) e `test/ocorrencias-servico.test.mjs` (`validarCondominio` e a regra do vínculo). A `classificacao` de cada item está em `test/ocorrencias-consulta.test.mjs`.
+- **Testes:** `test/ocorrencias-consulta.test.mjs` (contrato) e `test/ocorrencias-servico.test.mjs` (`validarCondominio` e a regra do vínculo). A `classificacao` e a `prioridade` de cada item estão em `test/ocorrencias-consulta.test.mjs` e `test/ocorrencias-prioridade-servico.test.mjs`.
 
 ## GET /meus-condominios
 
@@ -526,6 +528,78 @@ O síndico confirma ou corrige a categoria de uma ocorrência. O mesmo slug da s
 
   Aqui o 503 é sempre `falha_consulta`, também na gravação, como no contrato do ORB-87.
 - **Testes:** `test/ocorrencias-classificacao.test.mjs` (contrato) e `test/ocorrencias-classificacao-servico.test.mjs` (regras do serviço). As regras do banco (papel e decisão) estão em `supabase/tests/13_decisao_sindico.test.sql`.
+
+## Prioridade sugerida (ORB-95)
+
+| Rota | Quem chama | O que faz |
+| --- | --- | --- |
+| `POST /ocorrencias/{numero}/sugestao-prioridade` | O front, logo depois do registro (ORB-96), com o token de quem registrou. Sem corpo. | Lê do banco o local, a descrição e as respostas complementares, pede a prioridade à IA, valida e grava. Se já houver sugestão, devolve o estado atual sem chamar a IA. |
+| `GET /ocorrencias?condominio_id=` | Já existia. | Cada item ganha o objeto `prioridade`, depois de `classificacao`. A ordem da fila não muda. |
+
+As duas respondem com o mesmo objeto:
+
+```json
+{
+  "numero": "AC-0042",
+  "prioridade": {
+    "estado": "sugerida",
+    "nivel": "alta",
+    "nome": "Alta",
+    "motivo": "A água continua espalhando pelo piso da garagem."
+  }
+}
+```
+
+| `estado` | `nivel` | `nome` | `motivo` | Quando |
+| --- | --- | --- | --- | --- |
+| `indisponivel` | `null` | `null` | `null` | Ainda sem sugestão: não tentada, IA desligada, ou a IA falhou, demorou ou respondeu fora da escala |
+| `sugerida` | `urgente`, `alta`, `media` ou `baixa` | `Urgente`, `Alta`, `Média` ou `Baixa` | o porquê, só com fatos do relato (até 200 caracteres) | A IA sugeriu um nível |
+| `revisao_humana` | `null` | `null` | o que falta no relato | O relato não sustenta uma conclusão |
+| `desatualizada` | `null` | `null` | `null` | O local, a descrição ou as respostas complementares mudaram depois da análise |
+
+- **Escala:** `urgente` (risco imediato a pessoas), `alta`, `media` e `baixa`. O `nome` vem da API, com acento em "Média"; o front não traduz o `nivel`.
+- **`urgente` é só um rótulo.** Não avisa ninguém e não muda a ordem da fila. Escalar o risco é o ORB-16.
+- **`revisao_humana` fica no lugar do nível**, nunca junto com ele. Quando o relato já descreve risco imediato, a falta de outros detalhes mantém `urgente`.
+- **A IA nunca é erro para quem chama.** Sem configuração, timeout (10 s), erro ou resposta fora da escala: 200 com `indisponivel`.
+- **Tentativa:** com a IA ligada, toda chamada fica registrada no banco, mesmo sem sugestão. Com a IA desligada, não, para a ocorrência ainda poder receber sugestão depois. A nova tentativa depois de uma falha é o ORB-102.
+- **O que vai para a IA:** só local, descrição e as perguntas e respostas complementares (`complementos_ocorrencia`), cada uma entre `<<<` e `>>>`, tratadas como dado. Nada de token, nome, número ou dado de outro condomínio.
+- **Desatualizada:** o banco guarda, com a sugestão, um resumo (md5) do que foi analisado: local, descrição e complementos em ordem. Se o resumo atual ficar diferente, o estado passa a `desatualizada`, e a sugestão antiga deixa de ser mostrada. Uma resposta da IA que chega depois de o relato mudar é descartada, e conta só a tentativa. Hoje ninguém edita o relato pela API; a regra protege a edição que vier depois ([README do banco](../supabase/README.md#prioridade-sugerida-orb-95)).
+- **Só relatos avulsos.** Os incidentes do ORB-90 ficam fora.
+- **Quem não enxerga a ocorrência recebe 404**, igual a um número que não existe. O prestador não enxerga ocorrências e também recebe 404.
+- **Não há decisão do síndico aqui.** Confirmar ou trocar a prioridade é o ORB-15.
+
+## POST /ocorrencias/{numero}/sugestao-prioridade
+
+Pede à IA a prioridade de uma ocorrência e grava a sugestão. O front chama logo depois do registro, sem corpo e sem esperar a resposta. As regras gerais e o objeto da resposta estão em [Prioridade sugerida](#prioridade-sugerida-orb-95).
+
+- **Autenticação:** Bearer, de quem registrou a ocorrência (morador ou síndico com conta ativa) ou do síndico do condomínio. Sem ele, 401 `nao_autenticado`.
+- **Entrada:** só o `{numero}` no caminho, no formato que o banco gera (`AC-0042`; nunca `AC-42`, `AC-00042` nem `ac-0042`). A API não lê o corpo.
+- **Ordem das conferências:** token, número, estado da prioridade no banco e, só se ela ainda estiver `indisponivel` e a IA estiver ligada, o relato com os complementos, a IA e a gravação. Número fora do formato responde 404 sem consultar o banco.
+- **Sucesso:** 200, sempre com o objeto `{ numero, prioridade }`.
+
+  | Situação | `estado` | A IA é chamada? |
+  | --- | --- | --- |
+  | A IA sugeriu um nível da escala | `sugerida` | sim |
+  | A IA disse que o relato não basta | `revisao_humana` | sim |
+  | A IA falhou, demorou (10 s) ou respondeu fora da escala | `indisponivel` | sim; o banco registra só a tentativa |
+  | IA sem configuração | `indisponivel` | não; nada é registrado |
+  | Já `sugerida`, `revisao_humana` ou `desatualizada` | o atual | não |
+  | O relato mudou enquanto a IA respondia | `indisponivel` | sim; a resposta é descartada e conta só a tentativa |
+
+  Se o banco não conseguir registrar só a tentativa, a resposta continua 200 `indisponivel`, e o erro vai para o log.
+- **Telemetria:** uma linha JSON por chamada à IA (`evento: "sugestao_prioridade"`), com número, quantidade de complementos, modelo, status, motivo da recusa, tokens, duração e resultado. Nunca o texto do relato, das perguntas ou das respostas.
+- **Erros:**
+
+  | Status | Código | Quando | Corpo |
+  | --- | --- | --- | --- |
+  | 401 | `nao_autenticado` | sem `Authorization: Bearer`, com outro esquema ou com `Bearer` vazio | `{"error":"nao_autenticado","mensagem":"Entre na sua conta."}` |
+  | 401 | `sessao_invalida` | token inválido ou expirado | `{"error":"sessao_invalida","mensagem":"Sua sessão expirou. Entre de novo."}` |
+  | 404 | `nao_encontrada` | número fora do formato, que não existe ou que a pessoa não enxerga (outro condomínio, prestador, conta bloqueada) | `{"error":"nao_encontrada","mensagem":"Ocorrência não encontrada."}` |
+  | 405 | `method_not_allowed` | qualquer método que não seja `POST` ou `OPTIONS`. Traz `Allow: POST, OPTIONS` | `{"error":"method_not_allowed"}` |
+  | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, falha ao gravar uma sugestão válida, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
+
+  Esta rota não responde 403: quem não enxerga a ocorrência recebe 404.
+- **Testes:** `test/ocorrencias-prioridade.test.mjs` (contrato, com o Supabase e a IA falsos), `test/ocorrencias-prioridade-servico.test.mjs` (regras do serviço), `test/sugestao-prioridade.test.mjs` (prompt, complementos e validação da resposta da IA) e `test/rotas.test.mjs` (401, 405 e CORS). As regras do banco: `supabase/tests/33_sugestao_prioridade.test.sql`.
 
 ## POST /ocorrencias/sugestao-perguntas
 
