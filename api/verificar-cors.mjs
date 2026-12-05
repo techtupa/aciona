@@ -5,7 +5,11 @@ assert.ok(baseUrl && origin, 'Informe a URL da API e a origem exata do frontend.
 assert.equal(new URL(origin).origin, origin, 'A origem deve estar sem caminho ou barra final.');
 
 // Um "pré-voo" por rota chamada pelo navegador, com o método que o frontend usa nela.
-for (const [rota, metodo] of [['/ocorrencias', 'POST'], ['/areas', 'GET']]) {
+for (const [rota, metodo] of [
+  ['/ocorrencias', 'POST'],
+  ['/ocorrencias/sugestao-perguntas', 'POST'],
+  ['/areas', 'GET'],
+]) {
   const response = await fetch(new URL(rota, baseUrl), {
     method: 'OPTIONS',
     headers: {
@@ -23,4 +27,4 @@ for (const [rota, metodo] of [['/ocorrencias', 'POST'], ['/areas', 'GET']]) {
   assert.ok(methods.includes(metodo), `Método ${metodo} ausente no preflight de ${rota}.`);
   assert.ok(headers.includes('authorization') && headers.includes('content-type'), `Cabeçalhos da demo ausentes no preflight de ${rota}.`);
 }
-console.log('Preflight do registro de ocorrência e da consulta de áreas validado.');
+console.log('Preflight do registro de ocorrência, sugestão de perguntas e consulta de áreas validado.');

@@ -11,12 +11,14 @@ Valem para qualquer alteração em `web/`. Como rodar e a organização do códi
 
 - Componentes em `src/components`, um por arquivo, com o `.css` ao lado quando tem estilo. Os tokens ficam em `src/styles/variables.css`.
 - Páginas em `src/pages`. As rotas ficam no `App.jsx`, e a tela de quem está logado vai dentro de `RotaProtegida`.
+- Tela de responsáveis (`src/responsaveis/`): a regra fica em módulos puros, sem React, e o `pages/Responsaveis.jsx` e os componentes só mostram o que eles calculam. Os testes ficam em `test/`, são escritos antes do código e rodam com o `node --test`. As outras telas não seguem esse formato.
 
 ## Ambiente
 
 - Variáveis `VITE_*` num arquivo `.env` da pasta `web/`, que o git ignora, seguindo o `.env.example`; variável nova entra também no `.env.example`.
 - Toda variável `VITE_*` vai para o navegador: só valor público, como a chave publicável do Supabase. Segredo (chave de IA, `service_role`) nunca entra no front.
+- O `.htaccess` fica em `public/` e entra no build. O `versao.json` não existe no repositório: a publicação o gera (`{"sha"}`). O front sai da `stage` por FTPS para a hospedagem, sem branch de implantação, em duas aprovações (prévia e envio), e a hospedagem só é escrita por `ops/publicar-front` ([como publicar](../api/README.md#publicar-pela-stage)).
 
 ## Antes do PR
 
-- `npm run lint` e `npm run build`, sem erro.
+- `npm test`, `npm run lint` e `npm run build`, sem erro.

@@ -11,6 +11,7 @@ Aciona é uma plataforma de triagem e encaminhamento de ocorrências condominiai
 - `supabase/`: o banco (migrações, RLS, testes pgTAP e seed). Regras em [supabase/AGENTS.md](supabase/AGENTS.md).
 - `ia/`: a comparação de modelos da sugestão de categoria. A sugestão em si fica na API (`api/src/ocorrencias/sugestao-categoria.mjs`).
 - `docs/`: decisões em [docs/decisoes/](docs/decisoes/), glossário e guias do time, e os resultados e as evidências da IA do produto em `docs/ia/` (`resultados/` e `evidencias/`).
+- `docs/evidencias/`: evidências de verificações do time, fora da IA do produto (uma por card, em texto com data).
 
 ## Princípios
 

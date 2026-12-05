@@ -1,0 +1,109 @@
+.responsaveis {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    background-color: var(--color-canvas);
+}
+
+.responsaveis__main {
+    width: 100%;
+    max-width: 960px;
+    margin: 0 auto;
+    padding: var(--spacing-32) var(--spacing-24);
+}
+
+.responsaveis__voltar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: auto;
+    margin-bottom: var(--spacing-16);
+    text-decoration: none;
+}
+
+.responsaveis__heading {
+    margin-bottom: var(--spacing-24);
+}
+
+.responsaveis__heading h1 {
+    margin-bottom: var(--spacing-8);
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--color-text-primary);
+}
+
+.responsaveis__heading p {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: 14px;
+}
+
+.responsaveis__section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-20);
+}
+
+.responsaveis__active {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-8);
+    padding: var(--spacing-12) var(--spacing-16);
+    border-radius: var(--radius-md);
+    background-color: var(--color-primary-light);
+    color: var(--color-text-primary);
+    font-size: 14px;
+}
+
+.responsaveis__active strong {
+    color: var(--color-primary);
+    overflow-wrap: anywhere;
+}
+
+.responsaveis__estado {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spacing-12);
+    margin: 0;
+    padding: var(--spacing-24) var(--spacing-16);
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-md);
+    color: var(--color-text-secondary);
+    font-size: 14px;
+}
+
+.responsaveis__estado p {
+    margin: 0;
+}
+
+.responsaveis__estado .button {
+    width: auto;
+}
+
+.responsaveis__grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--spacing-20);
+    align-items: start;
+}
+
+@media (max-width: 680px) {
+    .responsaveis__main {
+        padding: var(--spacing-24) var(--spacing-16);
+    }
+
+    .responsaveis__heading h1 {
+        font-size: 24px;
+    }
+
+    .responsaveis__grid {
+        grid-template-columns: 1fr;
+    }
+
+    .responsaveis__voltar {
+        width: 100%;
+    }
+}

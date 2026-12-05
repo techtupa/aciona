@@ -68,6 +68,22 @@ describe('serviço de ocorrências: fila', () => {
     assert.deepEqual(repositorio.chamadas, [['buscarVinculo', 'token', 1]]);
   });
 
+  test('prestador não consulta a fila', async () => {
+    const repositorio = repositorioFalso({ buscarVinculo: { dados: [{ papel: 'prestador' }] } });
+    const resultado = await criarServicoOcorrencias(repositorio).listarFila('token', 1, { pagina: 1, porPagina: 20 });
+    assert.deepEqual(resultado, { falha: 'sem_acesso' });
+    assert.deepEqual(repositorio.chamadas, [['buscarVinculo', 'token', 1]]);
+  });
+
+  test('morador consulta a fila e recebe o papel dele', async () => {
+    const repositorio = repositorioFalso({
+      buscarVinculo: { dados: [{ papel: 'morador' }] },
+      listarFila: { dados: [], total: 0 },
+    });
+    const resultado = await criarServicoOcorrencias(repositorio).listarFila('token', 1, { pagina: 1, porPagina: 20 });
+    assert.deepEqual(resultado, { papel: 'morador', total: 0, ocorrencias: [] });
+  });
+
   test('com vínculo, devolve o papel, o total e as ocorrências', async () => {
     const paginacao = { pagina: 1, porPagina: 20 };
     const repositorio = repositorioFalso({
@@ -165,6 +181,105 @@ describe('serviço de ocorrências: registro', () => {
     const resultado = await criarServicoOcorrencias(repositorio).registrar('token', ENVIO);
     assert.deepEqual(resultado, { registro: { numero: 'AC-0001', ja_existia: false } });
     assert.deepEqual(repositorio.chamadas, [['registrar', 'token', OCORRENCIA]]);
+  });
+
+  for (const [nome, valor, mensagem] of [
+    ['que não é lista (texto)', 'nao é lista', 'Envie uma lista de complementos.'],
+    ['que não é lista (número)', 12, 'Envie uma lista de complementos.'],
+    ['que não é lista (objeto)', { pergunta: 'Onde?', resposta: 'Aqui.' }, 'Envie uma lista de complementos.'],
+    ['com mais de 2 itens', [
+      { pergunta: '1?', resposta: 'a' },
+      { pergunta: '2?', resposta: 'b' },
+      { pergunta: '3?', resposta: 'c' },
+    ], 'Envie no máximo 2 complementos.'],
+    ['com item nulo', [null], 'Cada complemento precisa de pergunta e resposta.'],
+    ['com item em lista', [['Onde?', 'Aqui']], 'Cada complemento precisa de pergunta e resposta.'],
+    ['com item em texto', ['Onde?'], 'Cada complemento precisa de pergunta e resposta.'],
+    ['sem pergunta', [{ resposta: 'Sim.' }], 'Cada complemento precisa de pergunta e resposta.'],
+    ['sem resposta', [{ pergunta: 'Continua?' }], 'Cada complemento precisa de pergunta e resposta.'],
+    ['com pergunta que não é texto', [{ pergunta: 1, resposta: 'Sim.' }], 'Cada complemento precisa de pergunta e resposta.'],
+    ['com resposta que não é texto', [{ pergunta: 'Continua?', resposta: true }], 'Cada complemento precisa de pergunta e resposta.'],
+    ['com pergunta só com espaços', [{ pergunta: ' \n ', resposta: 'Sim.' }], 'Cada complemento precisa de pergunta e resposta.'],
+    ['com resposta só com espaços', [{ pergunta: 'Continua?', resposta: '   ' }], 'Cada complemento precisa de pergunta e resposta.'],
+    ['com pergunta de 161 caracteres', [{ pergunta: 'p'.repeat(161), resposta: 'Sim.' }], 'Use no máximo 160 caracteres em cada pergunta.'],
+    ['com resposta de 501 caracteres', [{ pergunta: 'Onde?', resposta: 'r'.repeat(501) }], 'Use no máximo 500 caracteres em cada resposta.'],
+  ]) {
+    test(`recusa complementos ${nome}, sem chegar ao repositório`, async () => {
+      const repositorio = repositorioFalso({ registrar: GRAVADO });
+      const resultado = await criarServicoOcorrencias(repositorio).registrar('token', { ...ENVIO, complementos: valor });
+      assert.deepEqual(resultado, { falha: 'dados_invalidos', campos: { complementos: mensagem } });
+      assert.deepEqual(repositorio.chamadas, []);
+    });
+  }
+
+  test('envio com todos os campos errados incluindo complementos mantém a ordem dos campos', async () => {
+    const repositorio = repositorioFalso({ registrar: GRAVADO });
+    const resultado = await criarServicoOcorrencias(repositorio).registrar('token', {
+      complementos: 'x',
+      id_solicitacao: 'abc',
+      categoria: 1,
+      descricao: '',
+      local: '',
+      condominio_id: 0,
+    });
+    assert.equal(resultado.falha, 'dados_invalidos');
+    assert.deepEqual(
+      Object.entries(resultado.campos),
+      Object.entries({ ...CAMPOS, complementos: 'Envie uma lista de complementos.' }),
+    );
+    assert.deepEqual(repositorio.chamadas, []);
+  });
+
+  for (const [nome, valor] of [['nulos', null], ['lista vazia', []]]) {
+    test(`aceita complementos ${nome} sem acrescentar complementos ao repositório`, async () => {
+      const repositorio = repositorioFalso({ registrar: GRAVADO });
+      await criarServicoOcorrencias(repositorio).registrar('token', { ...ENVIO, complementos: valor });
+      assert.deepEqual(repositorio.chamadas, [['registrar', 'token', OCORRENCIA]]);
+    });
+  }
+
+  test('aceita 1 complemento válido e preserva a descrição intacta', async () => {
+    const repositorio = repositorioFalso({ registrar: GRAVADO });
+    const resultado = await criarServicoOcorrencias(repositorio).registrar('token', {
+      ...ENVIO,
+      complementos: [{ pergunta: '  Onde fica?  ', resposta: '  Na garagem. \n', extra: 'ignorado' }],
+    });
+    assert.deepEqual(resultado, { registro: { numero: 'AC-0001', ja_existia: false } });
+    assert.deepEqual(repositorio.chamadas, [[
+      'registrar',
+      'token',
+      {
+        ...OCORRENCIA,
+        complementos: [{ pergunta: 'Onde fica?', resposta: 'Na garagem.' }],
+      },
+    ]]);
+  });
+
+  test('aceita 2 complementos nos limites (160 e 500) junto com descrição de 2000 caracteres', async () => {
+    const repositorio = repositorioFalso({ registrar: GRAVADO });
+    const descricao2000 = 'd'.repeat(2000);
+    const pergunta160 = 'p'.repeat(160);
+    const resposta500 = 'r'.repeat(500);
+    await criarServicoOcorrencias(repositorio).registrar('token', {
+      ...ENVIO,
+      descricao: `  ${descricao2000}  `,
+      complementos: [
+        { pergunta: `  ${pergunta160}  `, resposta: ` \n ${resposta500} ` },
+        { pergunta: 'Quando começou?', resposta: 'Há 2 horas.' },
+      ],
+    });
+    assert.deepEqual(repositorio.chamadas, [[
+      'registrar',
+      'token',
+      {
+        ...OCORRENCIA,
+        descricao: descricao2000,
+        complementos: [
+          { pergunta: pergunta160, resposta: resposta500 },
+          { pergunta: 'Quando começou?', resposta: 'Há 2 horas.' },
+        ],
+      },
+    ]]);
   });
 
   const categoriaRecusada = { falha: 'dados_invalidos', campos: { categoria: CAMPOS.categoria } };

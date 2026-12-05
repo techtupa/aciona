@@ -85,6 +85,22 @@
   margin-top: var(--spacing-16);
 }
 
+.occurrence-evaluating {
+  padding: var(--spacing-12) var(--spacing-16);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.occurrence-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-12);
+}
+
 @media (max-width: 600px) {
   .occurrence-content {
     width: calc(100% - 32px);

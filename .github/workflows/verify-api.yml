@@ -6,7 +6,7 @@ on:
     paths:
       - 'api/**'
       - '.github/workflows/verify-api.yml'
-      - '.github/workflows/deploy-api.yml'
+      - '.github/workflows/publicar-stage.yml'
 
 permissions:
   contents: read

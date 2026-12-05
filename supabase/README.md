@@ -134,3 +134,119 @@ Definida em `migrations/20261202135455_reserva_sugestoes_pendentes.sql`. Recuper
 | `15_reserva_sugestoes` | `anon`, morador e síndico de outro condomínio não reservam; limite 0 e 6 recusados; o lote traz até 5 elegíveis, das mais antigas; a segunda reserva não repete nenhuma; criada há menos de 2 minutos, já tentada, sugerida e decidida ficam fora; cada condomínio reserva só as próprias; a reserva marca a data sem somar tentativa; depois da gravação a contagem é 1, com ou sem sugestão; decisão do síndico entre a reserva e a gravação é preservada |
 
 O pgTAP roda numa sessão só. A concorrência real foi conferida à mão com duas sessões `psql` ao mesmo tempo: a primeira reservou 2 e esperou 3 s antes do `COMMIT`; a segunda não esperou e reservou outras 2, sem repetir nenhuma.
+
+## Perfis, contas bloqueadas, áreas do vínculo e papel prestador (ORB-60)
+
+Migrações `20261202164935_criar_perfis.sql`, `20261202170500_conta_ativa.sql`, `20261202180000_classificacao_exige_conta_ativa.sql`, `20261202190000_papel_prestador.sql`, `20261202200000_sugestao_recusa_prestador.sql`, `20261202210000_reserva_exige_conta_ativa.sql`, `20261202220000_vinculos_areas.sql` e `20261202230000_pessoas_elegiveis.sql`. A decisão sobre as funções que dão acesso a dados está na [decisão 0001](../docs/decisoes/0001-acesso-ao-banco.md). A rota que lê as pessoas elegíveis está em [CONTRATOS.md](../api/CONTRATOS.md#get-condominioscondominio_idpessoas-elegiveis).
+
+### Decisões de modelagem
+
+- **Perfil (`perfis`)**: uma linha por conta do Supabase Auth (`id` é a chave de `auth.users`, apagada junto com ela), com `nome_completo` e `telefone` opcional. Cada pessoa lê só o próprio perfil; ninguém grava pela API (a equipe grava por SQL). Não há `atualizado_em`, de propósito. O nome de quem é elegível chega ao síndico só pela função `pessoas_elegiveis`; telefone e e-mail nunca saem dela.
+- **Um papel de acesso por pessoa em cada condomínio**: `morador`, `sindico` ou `prestador` (`vinculos.papel`). Quem mora e presta serviço no mesmo condomínio fica como `morador`; a habilidade de prestar serviço é a área (abaixo), não o papel.
+- **Papel `prestador`**: não lê nem registra ocorrências, no banco (as políticas de `ocorrencias` aceitam só `morador` e `sindico`, e `registrar_sugestao_categoria` recusa o prestador) e na API (`GET /ocorrencias` responde 403 `sem_acesso`). As políticas do síndico não mudaram. O prestador continua lendo o próprio vínculo e o próprio condomínio, porque a API precisa do papel; o front ainda não trata esse papel (a jornada é do ORB-99).
+- **Áreas do vínculo (`vinculos_areas`)**: associam áreas do catálogo (ORB-55) ao vínculo, pela chave `(usuario_id, condominio_id, area_id)`. Chave composta para `vinculos` com `ON DELETE CASCADE` (apagar o vínculo apaga as áreas) e para `areas_atendimento` com `RESTRICT` (área em uso não se apaga). Uma pessoa pode ter várias áreas num vínculo e áreas diferentes em condomínios diferentes. A associação vale para qualquer papel e não muda o papel de acesso. RLS ligada e sem nenhum acesso direto para `authenticated`: a leitura é pela função `pessoas_elegiveis`, e a escrita é da equipe, por SQL.
+- **Só áreas ativas contam.** Uma área inativa não recebe associação nova (gatilho `impedir_area_inativa_no_vinculo`), não aparece na lista de áreas de ninguém e, se for a única da pessoa, tira a pessoa da lista de elegíveis. As associações que já existiam ficam gravadas, e a área reativada volta. A regra vem do ORB-54 (área inativa sai de uso). O gatilho é separado do `impedir_area_inativa` do ORB-55 só porque a mensagem é outra: reaproveitá-lo exigiria trocar uma função já publicada.
+- **Elegível** é quem tem pelo menos uma área ativa no vínculo daquele condomínio e tem perfil, em qualquer papel e mesmo com a conta bloqueada (a elegibilidade não depende do login).
+- **`pessoas_elegiveis(condominio_id, busca = NULL)`**: `SECURITY DEFINER` com `SET search_path = ''`, `STABLE`, só `authenticated` executa. Confere por dentro que quem chama é síndico daquele condomínio e que a conta está ativa; `42501` para os outros, inclusive para condomínio que não existe. Devolve `usuario_id`, `nome_completo`, `papel` e `areas` (id e nome), em ordem de nome, com a busca por parte do nome. A paginação e o total vêm do PostgREST (`limit`, `offset`, `Content-Range`).
+
+### Conta bloqueada
+
+- **Login**: bloquear uma conta é preencher `auth.users.banned_until`. O Supabase recusa o login (`user_banned`) e a renovação da sessão.
+- **Dados**: o `banned_until` não derruba o token que já foi emitido, que continua valendo no PostgREST até expirar. Por isso o banco confere por conta própria: `conta_ativa()` (`SECURITY DEFINER`, `STABLE`, `search_path` vazio, só `authenticated`) diz se `banned_until` é nulo ou já passou, e uma política `RESTRICTIVE` em `vinculos` (`"vinculos: conta ativa"`) esconde os vínculos de quem está bloqueado. As políticas que consultam `vinculos` herdam o bloqueio. As funções `SECURITY DEFINER` não herdam, então cada uma chama `public.conta_ativa()` depois de conferir o vínculo (`registrar_sugestao_categoria`, `classificar_ocorrencia`, `reservar_sugestoes_pendentes` e `pessoas_elegiveis`). A regra está na decisão 0001.
+- **Cadastro público desligado** (`enable_signup = false` em `config.toml`): só a equipe cria contas. Isso vale para o banco local; na nuvem o ajuste é do painel (Authentication, Sign In / Providers), e o teste de acesso se repete depois de publicar.
+
+### Procedimento da equipe
+
+1. **Criar a conta**: no painel do Supabase, Authentication, Users, Add user, com e-mail e senha e a opção de confirmação automática (Auto Confirm User) marcada. Não há cadastro pela API.
+2. **Criar o perfil**: `INSERT INTO perfis (id, nome_completo, telefone)`, com o `id` da conta criada. Sem perfil a pessoa não aparece como elegível.
+3. **Criar o vínculo**: `INSERT INTO vinculos (usuario_id, condominio_id, papel)` com `morador`, `sindico` ou `prestador`.
+4. **Associar as áreas** (se a pessoa pode ser responsável): `INSERT INTO vinculos_areas (usuario_id, condominio_id, area_id)`, só com áreas ativas.
+5. **Bloquear**: no painel, na conta, Ban user. Os dados dela somem para a API (vínculos e funções) e o login é recusado. A pessoa continua elegível.
+6. **Liberar**: Unban user, que zera `banned_until`.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `16_perfis` | Estrutura e restrições do perfil (nome obrigatório, telefone opcional, sem e-mail nem nascimento); RLS ligada; cada pessoa lê só o próprio; sem criar, mudar nem apagar pela API; `anon` não lê; apagar a conta apaga o perfil |
+| `17_conta_ativa` | `conta_ativa()` só para `authenticated`; conta bloqueada com token válido não lê vínculo, condomínio nem fila, não registra e não muda status; bloqueio vencido vale como ativo; desbloqueada volta ao normal; conta que não existe no Auth não é ativa |
+| `18_classificacao_conta_ativa` | `registrar_sugestao_categoria` e `classificar_ocorrencia` recusam conta bloqueada |
+| `19_seed_perfis` | O seed traz perfil de cada conta, a conta provisionada bloqueada e sem vínculo, o prestador bloqueado do Vista com Elétrica e Hidráulica, e a moradora com uma área; o síndico vê as duas pessoas |
+| `20_papel_prestador` | O prestador não lê nem registra ocorrências, mesmo com conta ativa; morador e síndico seguem iguais |
+| `21_sugestao_recusa_prestador` | A sugestão de categoria recusa o prestador, inclusive no caminho de quem registrou o relato |
+| `22_reserva_conta_ativa` | `reservar_sugestoes_pendentes` recusa conta bloqueada; o prestador não a alcança |
+| `23_vinculos_areas` | Várias áreas por vínculo e áreas diferentes por condomínio; qualquer papel; cascata ao apagar o vínculo; área repetida, inexistente ou sem vínculo recusadas; área inativa não recebe associação nova; sem acesso direto |
+| `24_pessoas_elegiveis` | O síndico vê só o próprio condomínio; morador, prestador, conta bloqueada, outro condomínio, condomínio inexistente e nulo, e `anon` são recusados; pessoa bloqueada aparece e quem não tem área não; busca e ordem; só áreas ativas contam; a moradora com área aparece e mantém o acesso de morador |
+
+## Responsáveis por área e condomínio (ORB-57)
+
+Migrações `20261203020705_designacoes_responsavel.sql`, `20261203021615_definir_e_desassociar_responsavel.sql`, `20261203022120_fechar_designacao_e_listar_responsaveis.sql` e `20261203022511_listagem_mostra_a_designacao_aberta.sql`. As rotas que usam estas funções estão em [CONTRATOS.md](../api/CONTRATOS.md); as decisões deste card, na [decisão 0003](../docs/decisoes/0003-responsavel-por-area.md).
+
+`vinculos_areas` (ORB-60) diz quem **pode** atender uma área num condomínio. `designacoes_responsavel` diz quem **é** o responsável: um por área e condomínio, com histórico.
+
+### Decisões de modelagem
+
+- **Uma linha por período.** `designacoes_responsavel` guarda condomínio, área, pessoa, `inicio_em`, `designado_por` e, quando termina, `fim_em`, `fim_motivo` (`substituida`, `desassociada` ou `perdeu_area`) e `encerrado_por`. Trocar o responsável fecha a linha e abre outra no mesmo instante; desassociar só fecha. Nada se apaga: um gatilho barra o `DELETE` e qualquer `UPDATE` que não seja fechar uma linha aberta, para qualquer papel do banco. A única exceção é o `SET NULL` de `designado_por` e `encerrado_por` quando o Auth apaga a conta de quem agiu.
+- **Sem duplicidade.** Um índice único parcial (`condominio_id`, `area_id` onde `fim_em` é nulo) permite um responsável aberto por condomínio e área. A mesma pessoa pode responder por várias áreas e por áreas de condomínios diferentes.
+- **Sem chave para `vinculos` nem `vinculos_areas`.** Com `CASCADE`, apagar o vínculo levaria o histórico junto. A elegibilidade é conferida ao gravar (`pessoa_elegivel_na_area`) e, ao perder a área, a designação é fechada (abaixo). `usuario_id` aponta para o Auth com `RESTRICT`: quem já foi designado não se apaga do Auth sem decisão da equipe sobre o histórico.
+- **Elegível para aquela área**, não só "no condomínio": a pessoa precisa ter a área ativa no vínculo daquele condomínio e ter perfil, em qualquer papel e mesmo com a conta bloqueada (a designação não concede acesso). É a mesma regra de `pessoas_elegiveis`, escrita uma vez em `pessoa_elegivel_na_area`, função interna que ninguém de fora executa. Pessoa de outro condomínio, sem perfil ou que não existe recebe o mesmo `22023`, para ninguém descobrir quem existe em outro condomínio.
+- **Perdeu a área, deixa de ser responsável.** Um gatilho em `vinculos_areas` fecha a designação aberta com `perdeu_area` quando a área é apagada (inclusive pelo `CASCADE` de quem apaga o vínculo) ou quando a pessoa, o condomínio ou a área da linha muda. **Recuperar a área não traz a designação de volta**: voltar sozinha seria uma designação sem autor, e o ORB-19 exige autor e data em cada mudança. O síndico designa de novo, se quiser. `encerrado_por` leva `auth.uid()` quando há sessão e fica nulo quando a equipe mexe direto no banco.
+- **Área inativa.** O ORB-54 só impede associações novas e preserva o histórico: `definir_responsavel` recusa a área inativa (`23514`), a designação aberta não se fecha nem se apaga, `desassociar_responsavel` continua possível, e `listar_responsaveis` omite a área (como o `GET /areas`). Reativada a área, a designação volta à listagem como estava.
+- **A listagem mostra a designação aberta como está no banco.** Esconder quem ficou sem perfil deixaria a tela com "sem responsável" e travaria a troca em `23505` (a versão nula não é a aberta). Sem perfil, o responsável vem com `nome_completo` nulo; o front decide como mostrá-lo (ORB-58).
+- **Nada de telefone nem e-mail** nas respostas. O histórico fica só no banco, sem rota: o ORB-58 não pede tela de histórico.
+- **Ocorrências não mudam.** Nenhuma função toca em `ocorrencias`, então alterar a configuração nunca reatribui uma ocorrência já encaminhada. A sugestão de responsável por ocorrência é do ORB-20.
+- **Acesso.** RLS ligada e `REVOKE ALL` para `anon` e `authenticated`: ninguém lê nem grava a tabela direto. As funções `SECURITY DEFINER` (`definir_responsavel`, `desassociar_responsavel`, `listar_responsaveis`) usam `search_path` vazio, conferem que quem chama é síndico daquele condomínio, depois chamam `public.conta_ativa()` (decisão 0001), e só `authenticated` executa.
+
+### Concorrência e repetição
+
+- O pedido de `definir_responsavel` traz `p_designacao_atual_id`: a designação que o cliente viu, ou nulo se a área estava sem responsável. A linha aberta é travada com `FOR UPDATE` e conferida com ele; se mudou, a função recusa com `23505`. O índice único parcial recusa com o mesmo `23505` quando duas sessões abrem a área ao mesmo tempo.
+- Pedir o que já é verdade não muda nada (`alterado = false`): a mesma pessoa que já é a responsável, ou desassociar uma designação que já foi desassociada.
+- Dentro do pgTAP, que roda numa sessão só, isso é provado pelos conflitos de versão antiga. A corrida entre duas sessões está em `docs/evidencias/2026-12-02-orb-57-corrida-de-duas-sessoes.txt`.
+
+### Erros das funções
+
+| Código | Quando |
+| --- | --- |
+| `42501` | não é síndico do condomínio (inclusive condomínio que não existe) ou a conta não está ativa |
+| `P0002` | a área não existe, ou a designação não é daquela área e daquele condomínio |
+| `23514` | a área está inativa e não aceita responsável |
+| `22023` | a pessoa não é elegível para a área neste condomínio |
+| `23505` | o responsável da área mudou desde o que o cliente viu |
+
+### Dados de demonstração (seed)
+
+No Vista, a Elétrica é do prestador (conta bloqueada, que pode ser responsável) e a Jardinagem da moradora, designadas pelo síndico do Vista; a Hidráulica fica sem responsável. O Aurora não tem nenhum, para mostrar o estado vazio e o isolamento. Os testes que controlam as próprias designações desligam o gatilho do histórico só dentro da transação para limpar o que o seed trouxe.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `25_designacoes_responsavel` | Estrutura, RLS e sem acesso direto; um aberto por condomínio e área; coerência do fim; histórico imutável (`DELETE` e `UPDATE` barrados, só se fecha); contas apagadas e `RESTRICT` |
+| `26_pessoa_elegivel_na_area` | Elegibilidade: área no vínculo, outro condomínio, sem perfil, conta bloqueada, qualquer papel, área inativa |
+| `27_definir_responsavel` | Associar, repetir, substituir, conflito de versão, várias áreas, não elegíveis, conta bloqueada, área inexistente e inativa, 6 recusas de acesso, isolamento Vista × Aurora e ocorrências intactas |
+| `28_desassociar_responsavel` | Desassociar, repetir, conflito, designação de outra área ou condomínio, área inativa, recusas de acesso e isolamento |
+| `29_responsavel_perde_a_area` | Fechamento por `perdeu_area` (apagar, trocar a chave, `CASCADE` do vínculo), a designação que não volta, o autor do fechamento e a área inativa que não fecha nada |
+| `30_listar_responsaveis` | Uma linha por área ativa, ordem, histórico fora, conta bloqueada, isolamento, área inativa omitida e de volta, perda da área, responsável sem perfil que ainda pode ser trocado e recusas de acesso |
+| `31_seed_designacoes` | Os responsáveis de demonstração do seed e o que cada síndico vê |
+
+## Complementos da ocorrência (ORB-83)
+
+Definido em `migrations/20261204024345_complementos_ocorrencia.sql`. O contrato de envio está em [CONTRATOS.md](../api/CONTRATOS.md#post-ocorrencias).
+
+### Decisões de modelagem
+
+- **Tabela própria em vez de concatenar em `ocorrencias.descricao`.** `complementos_ocorrencia` guarda até 2 pares por ocorrência (`ordem` 1 e 2, com `UNIQUE (ocorrencia_id, ordem)`), `pergunta` (até 160 caracteres) e `resposta` (até 500 caracteres), ambos não vazios após `btrim`. A descrição original do morador fica intacta em `ocorrencias.descricao` (até 2000 caracteres), sem estourar o limite nem misturar pergunta gerada pela IA com o texto original.
+- **`ON DELETE CASCADE` em `ocorrencia_id`.** Se uma ocorrência for apagada no banco, os complementos vinculados seguem junto.
+- **Imutabilidade e RLS (`SECURITY INVOKER`).** `RLS` ligada, sem acesso para `anon`, sem `UPDATE` nem `DELETE` para `authenticated`, e `INSERT` liberado por coluna (`ocorrencia_id`, `ordem`, `pergunta`, `resposta`). A política de `SELECT` herda as políticas de `ocorrencias` (morador vê só os próprios relatos, síndico vê os do condomínio, `prestador` e conta bloqueada não veem nada). A política de `INSERT` exige ocorrência criada pelo próprio usuário (`criado_por = auth.uid()`), em status `'registrada'` e na mesma transação (`criado_em = now()`), bloqueando inserções diretas posteriores pela API REST do Supabase.
+- **`registrar_ocorrencia` atualizada sem sobrecarga ambígua.** A migração remove a assinatura antiga de 6 argumentos antes de criar a de 7 parâmetros com `p_complementos JSONB DEFAULT NULL` (`REVOKE` de `PUBLIC` e `anon`, `GRANT` só para `authenticated`). A função valida formato, quantidade (0–2) e comprimentos com `23514` antes de gravar, corta espaços e quebras de linha das pontas (`btrim(..., E' \t\n\r\f\v')`) e só grava os complementos na criação da ocorrência (`ja_existia = false`): no reenvio idempotente com o mesmo `id_solicitacao`, não duplica nem sobrescreve os complementos existentes.
+
+### Fica de fora
+
+- **Exibição dos complementos para o síndico** (`GET /ocorrencias` e `fila_ocorrencias`), aguardando definição de apresentação com o time.
+- **Uso dos complementos na sugestão de categoria (`ORB-87`)**, que hoje continua lendo apenas `local` e `descricao`.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `32_complementos_ocorrencia` | Estrutura, RLS e privilégios por coluna; assinatura única de `registrar_ocorrencia`; retrocompatibilidade sem complementos ou com lista vazia; gravação de 1 e 2 pares preservando `descricao` intacta; reenvio idempotente sem duplicar nem sobrescrever; recusas `23514`/`22001` e `23505` (função e tabela); isolamento entre moradores e condomínios (Vista × Aurora), bloqueio de `prestador`, conta banida, `INSERT` direto posterior e `UPDATE`/`DELETE`; cascata ao apagar ocorrência |

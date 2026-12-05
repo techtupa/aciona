@@ -1,4 +1,5 @@
-const API_URL = import.meta.env.VITE_API_URL
+// O `?.` deixa os testes do Node (sem Vite) importarem este arquivo.
+const API_URL = import.meta.env?.VITE_API_URL
 
 // Chama a API do Aciona com o token da pessoa.
 // Nunca lança erro: devolve { ok, status, dados }, e status 0 quando nem chegou no servidor.
@@ -24,17 +25,38 @@ export function buscarMeusCondominios(token) {
   return chamarApi('/meus-condominios', token)
 }
 
-// POST /ocorrencias: grava uma nova ocorrência.
-// Em repetição com o mesmo id_solicitacao, a API devolve 200 com { numero, ja_existia: true }.
-export function criarOcorrencia(token, { condominio_id, local, descricao, id_solicitacao }) {
-  return chamarApi('/ocorrencias', token, {
+// POST /ocorrencias/sugestao-perguntas: avalia local e descrição antes do registro
+// e devolve até 2 perguntas curtas opcionais (status: com_perguntas | sem_perguntas | indisponivel).
+export function sugerirPerguntas(token, { condominio_id, local, descricao }, opcoes = {}) {
+  return chamarApi('/ocorrencias/sugestao-perguntas', token, {
+    ...opcoes,
     method: 'POST',
     body: JSON.stringify({
       condominio_id: Number(condominio_id),
       local,
       descricao,
-      id_solicitacao,
     }),
+  })
+}
+
+// POST /ocorrencias: grava uma nova ocorrência.
+// Em repetição com o mesmo id_solicitacao, a API devolve 200 com { numero, ja_existia: true }.
+export function criarOcorrencia(
+  token,
+  { condominio_id, local, descricao, id_solicitacao, complementos },
+) {
+  const corpo = {
+    condominio_id: Number(condominio_id),
+    local,
+    descricao,
+    id_solicitacao,
+  }
+  if (Array.isArray(complementos) && complementos.length > 0) {
+    corpo.complementos = complementos
+  }
+  return chamarApi('/ocorrencias', token, {
+    method: 'POST',
+    body: JSON.stringify(corpo),
   })
 }
 
@@ -44,12 +66,62 @@ export function buscarOcorrencias(token, condominioId, pagina = 1) {
   return chamarApi(`/ocorrencias?condominio_id=${condominioId}&pagina=${pagina}`, token)
 }
 
-// POST /ocorrencias/{numero}/sugestao-categoria: pede à API a sugestão de categoria (ORB-87). Sem corpo.
-// keepalive: o pedido segue mesmo se a pessoa sair da página logo depois de ver o protocolo.
+// GET /areas: consulta o catálogo oficial de áreas e categorias.
+export function buscarAreas(token) {
+  return chamarApi('/areas', token)
+}
+
+// POST /ocorrencias/{numero}/sugestao-categoria: pede à API a sugestão de categoria (ORB-87).
+// Sem corpo. O pedido segue mesmo se a pessoa sair da página logo depois de ver o protocolo.
 // A rota é idempotente: se já houver sugestão ou decisão do síndico, devolve o estado atual sem chamar a IA.
 export function sugerirCategoria(token, numero) {
   return chamarApi(`/ocorrencias/${encodeURIComponent(numero)}/sugestao-categoria`, token, {
     method: 'POST',
     keepalive: true,
   })
+}
+
+// PATCH /ocorrencias/:numero/categoria:
+// confirma ou corrige a categoria escolhida pelo síndico.
+export function classificarOcorrencia(token, numero, categoria) {
+  return chamarApi(
+    `/ocorrencias/${numero}/categoria`,
+    token,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ categoria }),
+    },
+  )
+}
+
+// GET /condominios/{id}/responsaveis: cada área ativa com o responsável vigente, ou null.
+export function buscarResponsaveis(token, condominioId) {
+  return chamarApi(`/condominios/${condominioId}/responsaveis`, token)
+}
+
+// GET /condominios/{id}/pessoas-elegiveis: uma página (até 100) das pessoas elegíveis, com as áreas de cada uma.
+export function buscarPessoasElegiveis(token, condominioId, pagina = 1) {
+  return chamarApi(
+    `/condominios/${condominioId}/pessoas-elegiveis?pagina=${pagina}&por_pagina=100`,
+    token,
+  )
+}
+
+// PUT /condominios/{id}/areas/{area}/responsavel: associa ou substitui o responsável da área.
+// designacao_atual_id é o designacao_id que a tela viu, ou null se a área estava sem responsável.
+// Se outra pessoa mudou a área nesse meio tempo, a API responde 409 responsavel_alterado.
+export function definirResponsavel(token, condominioId, areaId, { usuario_id, designacao_atual_id }) {
+  return chamarApi(`/condominios/${condominioId}/areas/${areaId}/responsavel`, token, {
+    method: 'PUT',
+    body: JSON.stringify({ usuario_id, designacao_atual_id }),
+  })
+}
+
+// DELETE /condominios/{id}/areas/{area}/responsavel?designacao_id=: desassocia o responsável atual.
+export function removerResponsavel(token, condominioId, areaId, designacaoId) {
+  return chamarApi(
+    `/condominios/${condominioId}/areas/${areaId}/responsavel?designacao_id=${designacaoId}`,
+    token,
+    { method: 'DELETE' },
+  )
 }

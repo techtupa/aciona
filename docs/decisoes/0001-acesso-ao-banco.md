@@ -1,6 +1,6 @@
 # 0001. Acesso ao banco
 
-Registra como o acesso aos dados já funciona. Não cria regra nova.
+Registra como o acesso aos dados funciona. O ORB-60 acrescentou a regra da conta bloqueada (item 7) e a função de leitura do item 5.
 
 ## Contexto
 
@@ -13,13 +13,15 @@ O morador só vê os relatos dele, e o síndico vê a fila do condomínio dele. 
 3. **Escrita liberada por coluna, não por tabela.** Em `ocorrencias`, `INSERT` e `UPDATE` passam por `REVOKE` e depois `GRANT` só das colunas permitidas (`vinculos_e_acesso.sql:61-79`; `sugestao_categoria.sql:84-85`). O catálogo é só de leitura: `REVOKE ALL` e `GRANT SELECT` (`catalogo_areas_atendimento.sql:18-19`). As views usam `security_invoker = true` (`registro_e_fila.sql:47`; `sugestao_categoria.sql:145`).
 4. **Quem executa cada função.** `REVOKE EXECUTE` de `PUBLIC` e `anon`, e `GRANT` só para `authenticated` (`vinculos_e_acesso.sql:82-83`; `sugestao_categoria.sql:296-299`). Função auxiliar não é chamada de fora: `EXECUTE` revogado de todos (`sugestao_categoria.sql:300-301`).
 5. **Uma função `SECURITY DEFINER` só é aceita quando:**
-   - grava uma coluna que a RLS e os `GRANT`s não liberam para ninguém (`sugestao_categoria.sql:167-168`);
+   - grava uma coluna que a RLS e os `GRANT`s não liberam para ninguém (`sugestao_categoria.sql:167-168`), ou lê dados de outras pessoas que a RLS não libera para ninguém (`pessoas_elegiveis`, ORB-60: perfis, vínculos e áreas dos outros);
    - confere por dentro quem chama: `auth.uid()` e a tabela `vinculos`, no condomínio da ocorrência (`registrar_sugestao_categoria`: `:210`, `:221-224`; `classificar_ocorrencia`: `:263`, `:272-275`);
+   - chama `public.conta_ativa()` depois de conferir o vínculo: **toda função `SECURITY DEFINER` que dá acesso a dados faz isso** (item 7);
    - usa `SET search_path = ''` e nomes qualificados (`:207`, `:260`), para nenhum objeto criado por outra pessoa entrar no lugar dos nossos;
-   - tem teste pgTAP de quem pode e de quem não pode (`supabase/tests/12_sugestao_categoria.test.sql`, `13_decisao_sindico.test.sql`, `14_classificacao_bloqueios.test.sql`).
+   - tem teste pgTAP de quem pode e de quem não pode (`supabase/tests/12_sugestao_categoria.test.sql`, `13_decisao_sindico.test.sql`, `14_classificacao_bloqueios.test.sql`, `15_reserva_sugestoes.test.sql`, `24_pessoas_elegiveis.test.sql`).
 
-   As duas funções de hoje também travam a linha com `FOR UPDATE` (`:215`, `:266`) e recusam com `P0002`, `42501` ou `23503`.
+   As funções de gravação (`registrar_sugestao_categoria`, `classificar_ocorrencia`) também travam a linha com `FOR UPDATE` (`:215`, `:266`) e recusam com `P0002`, `42501` ou `23503`. `reservar_sugestoes_pendentes` (ORB-98) e `pessoas_elegiveis` (ORB-60) recusam com `42501`.
 6. **A regra de acesso se testa no banco**, em pgTAP, um arquivo `.test.sql` por assunto (`supabase/README.md:9`).
+7. **Conta bloqueada** (ORB-60). Bloquear é preencher `auth.users.banned_until`: o login e a renovação da sessão são recusados, mas o token já emitido continua valendo no PostgREST até expirar. Por isso o banco confere por conta própria. `public.conta_ativa()` (`SECURITY DEFINER`, `STABLE`, `search_path` vazio, só `authenticated`) diz se `banned_until` é nulo ou já passou, e uma política `RESTRICTIVE` em `vinculos` (`20261202170500_conta_ativa.sql`) esconde os vínculos de quem está bloqueado; as políticas que consultam `vinculos` herdam o bloqueio. A função `SECURITY DEFINER` não herda, então **toda função `SECURITY DEFINER` que dá acesso a dados chama `public.conta_ativa()` depois de conferir o vínculo**, com o mesmo `42501` da recusa de vínculo. Hoje são `registrar_sugestao_categoria`, `classificar_ocorrencia`, `reservar_sugestoes_pendentes` e `pessoas_elegiveis`. Função nova do tipo sem essa chamada não passa na revisão.
 
 ## Consequências
 
@@ -38,3 +40,5 @@ O morador só vê os relatos dele, e o síndico vê a fila do condomínio dele. 
 - ORB-55, catálogo de áreas (PRs #15 e #26).
 - ORB-87, primeiras funções `SECURITY DEFINER` (PR #29).
 - ORB-73, regra escrita em `api/AGENTS.md` (PR #33).
+- ORB-98, `reservar_sugestoes_pendentes` (PR #40).
+- ORB-60, perfis, conta bloqueada, papel prestador e `pessoas_elegiveis`.

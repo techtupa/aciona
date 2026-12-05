@@ -1,0 +1,177 @@
+#!/bin/bash
+# Publica o build do front na hospedagem, por FTPS (ou SFTP), espelhando a pasta do site.
+# Uso: publicar-front [--previa] DIST REPOSITORIO BRANCH SHA   (BRANCH é sempre stage)
+#
+# --previa: faz todas as conferências, conecta e mostra o que seria enviado e apagado (mirror --dry-run),
+#           mas não envia nem apaga nada.
+#
+# Configuração, pelo ambiente aciona-front:
+#   ACIONA_FTP_URL      servidor, protocolo e porta: ftp://host (FTPS explícito), ftps://host ou sftp://host:porta
+#   ACIONA_FTP_PASTA    pasta do site no servidor, por exemplo /public_html
+#   ACIONA_FTP_USUARIO  usuário (segredo)
+#   LFTP_PASSWORD       senha (segredo), lida pelo lftp só do ambiente: nunca vai para a linha de comando
+#   ACIONA_FTP_HOST_KEY só para sftp: a linha do known_hosts do servidor (ssh-keyscan), obrigatória
+#   ACIONA_FTP_CERTIFICADO opcional: impressão SHA-1 do certificado do servidor, no formato do lftp (20 pares
+#                       hexadecimais maiúsculos separados por ":"). Com ela, só esse certificado exato é aceito,
+#                       mesmo que o nome do servidor não conste nele; sem ela, vale a verificação normal
+#   ACIONA_FTP_CA       só para os testes: arquivo PEM da CA do servidor de teste
+set -euo pipefail
+export LC_ALL=C
+
+falta() {
+  printf 'Configure %s no ambiente aciona-front.\n' "$1" >&2
+  exit 64
+}
+
+previa=nao
+if [[ ${1:-} == --previa ]]; then
+  previa=sim
+  shift
+fi
+
+if [[ $# != 4 ]]; then
+  printf 'Uso: publicar-front [--previa] DIST REPOSITORIO stage SHA\n' >&2
+  exit 64
+fi
+
+dist=$1
+repository=$2
+branch=$3
+revision=$4
+
+# O front só sai da stage.
+if [[ $branch != stage ]]; then
+  printf 'Branch inválida: %s. O front só é publicado a partir da stage.\n' "$branch" >&2
+  exit 64
+fi
+if [[ ! $revision =~ ^[0-9a-f]{40}$ ]]; then
+  printf 'Informe uma revisão Git de 40 caracteres.\n' >&2
+  exit 64
+fi
+
+ftp_url=${ACIONA_FTP_URL:-}
+ftp_folder=${ACIONA_FTP_PASTA:-}
+ftp_user=${ACIONA_FTP_USUARIO:-}
+host_key=${ACIONA_FTP_HOST_KEY:-}
+ca_file=${ACIONA_FTP_CA:-}
+cert_fingerprint=${ACIONA_FTP_CERTIFICADO:-}
+[[ -n $ftp_url ]] || falta ACIONA_FTP_URL
+[[ -n $ftp_folder ]] || falta ACIONA_FTP_PASTA
+[[ -n $ftp_user ]] || falta ACIONA_FTP_USUARIO
+[[ -n ${LFTP_PASSWORD:-} ]] || falta LFTP_PASSWORD
+
+# Estes valores entram no script do lftp: só aceitamos o formato esperado.
+if [[ ! $ftp_url =~ ^(ftp|ftps|sftp)://[A-Za-z0-9.-]+(:[0-9]{1,5})?$ ]]; then
+  printf 'ACIONA_FTP_URL deve ser ftp://host, ftps://host ou sftp://host:porta.\n' >&2
+  exit 64
+fi
+if [[ $ftp_folder != / && ! $ftp_folder =~ ^/?[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$ || $ftp_folder == *..* ]]; then
+  printf 'ACIONA_FTP_PASTA com formato inesperado.\n' >&2
+  exit 64
+fi
+if [[ ! $ftp_user =~ ^[A-Za-z0-9._@-]+$ ]]; then
+  printf 'ACIONA_FTP_USUARIO com formato inesperado.\n' >&2
+  exit 64
+fi
+if [[ -n $cert_fingerprint && ! $cert_fingerprint =~ ^([0-9A-F]{2}:){19}[0-9A-F]{2}$ ]]; then
+  printf 'ACIONA_FTP_CERTIFICADO deve ser a impressão SHA-1 no formato do lftp: 20 pares hexadecimais maiúsculos separados por ":".\n' >&2
+  exit 64
+fi
+if [[ $ftp_url == sftp://* ]]; then
+  [[ -n $host_key ]] || falta ACIONA_FTP_HOST_KEY
+  key_format='^(\[[A-Za-z0-9.-]+\]:[0-9]+|[A-Za-z0-9.-]+) (ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|ssh-rsa) [A-Za-z0-9+/]+=*$'
+  if [[ ! $host_key =~ $key_format ]]; then
+    printf 'ACIONA_FTP_HOST_KEY deve ser uma linha do known_hosts do servidor (ssh-keyscan).\n' >&2
+    exit 64
+  fi
+fi
+
+# A revisão só vale se ainda for a ponta da stage.
+tip=$(git ls-remote --heads "$repository" "refs/heads/$branch" | cut -f1)
+if [[ $tip != "$revision" ]]; then
+  printf 'A revisão %s não é a ponta de %s.\n' "$revision" "$branch" >&2
+  exit 65
+fi
+
+if [[ ! -f $dist/index.html || ! -f $dist/.htaccess ]]; then
+  printf 'O build em %s precisa de index.html e .htaccess: sem o .htaccess, recarregar uma rota dá 404.\n' "$dist" >&2
+  exit 66
+fi
+if ! command -v lftp >/dev/null; then
+  printf 'O lftp não está instalado.\n' >&2
+  exit 66
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+stage=$work/site
+mkdir -- "$stage"
+cp -a -- "$dist/." "$stage/"
+printf '{"sha":"%s"}\n' "$revision" >"$stage/versao.json"
+
+{
+  printf 'set net:max-retries 2\nset net:timeout 20\nset net:reconnect-interval-base 3\n'
+  # TLS obrigatório e certificado conferido, inclusive o nome do servidor.
+  printf 'set ftp:ssl-force yes\nset ftp:ssl-protect-data yes\nset ftp:ssl-protect-list yes\n'
+  printf 'set ssl:verify-certificate yes\nset ssl:check-hostname yes\n'
+  # Sem -a, a listagem esconde o .htaccess e o .well-known.
+  printf 'set ftp:list-options -a\n'
+  # Com a impressão, o lftp aceita só esse certificado; qualquer outro continua recusado.
+  [[ -z $cert_fingerprint ]] || printf 'set ssl:verify-certificate/%s no\n' "$cert_fingerprint"
+  [[ -z $ca_file ]] || printf 'set ssl:ca-file "%s"\n' "$ca_file"
+  if [[ $ftp_url == sftp://* ]]; then
+    printf '%s\n' "$host_key" >"$work/known_hosts"
+    printf 'set sftp:connect-program "ssh -a -x -o UserKnownHostsFile=%s -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes -o PubkeyAuthentication=no"\n' "$work/known_hosts"
+  fi
+  printf 'open --env-password --user %s %s\n' "$ftp_user" "$ftp_url"
+} >"$work/conexao.lftp"
+
+# Só espelha numa pasta que já é o site do Aciona: o .htaccess dele começa com "# Aciona".
+{
+  cat "$work/conexao.lftp"
+  printf 'set cmd:fail-exit no\n'
+  printf 'cd %s && echo ===CONECTADO===\n' "$ftp_folder"
+  printf 'cat .htaccess\n'
+} >"$work/guarda.lftp"
+lftp -f "$work/guarda.lftp" </dev/null >"$work/guarda.out" 2>"$work/guarda.err" || true
+if ! grep -q '^===CONECTADO===$' "$work/guarda.out"; then
+  printf 'Não foi possível conectar ao servidor ou entrar na pasta %s:\n' "$ftp_folder" >&2
+  cat "$work/guarda.err" >&2
+  exit 1
+fi
+if [[ $(sed -n '/^===CONECTADO===$/{n;p;q}' "$work/guarda.out") != '# Aciona'* ]]; then
+  printf 'O .htaccess de %s não é o do Aciona: recuso espelhar nessa pasta.\n' "$ftp_folder" >&2
+  exit 67
+fi
+
+# .well-known é da hospedagem (verificação do domínio): nunca é enviado nem apagado.
+keep='-X .well-known/'
+{
+  cat "$work/conexao.lftp"
+  cat <<EOF
+set cmd:fail-exit yes
+cd $ftp_folder
+echo "==> dry-run: o que a publicação vai enviar e o que a limpeza vai apagar"
+mirror -R --dry-run --delete --ignore-time --no-perms --verbose $keep $stage .
+EOF
+  if [[ $previa == nao ]]; then
+    cat <<EOF
+echo "==> fase 1: assets"
+mirror -R --parallel=2 --no-perms --verbose $keep -x '^(index\.html|versao\.json|\.htaccess)\$' $stage .
+echo "==> fase 2: .htaccess, index.html e versao.json"
+mput -O . $stage/.htaccess $stage/index.html $stage/versao.json
+echo "==> fase 3: limpeza do que não está no build"
+mirror -R --delete --ignore-time --no-perms --verbose $keep $stage .
+EOF
+  fi
+} >"$work/publicar.lftp"
+
+if ! lftp -f "$work/publicar.lftp" </dev/null; then
+  printf 'A publicação falhou no meio: o site pode estar parcialmente atualizado. Rode a publicação de novo.\n' >&2
+  exit 1
+fi
+if [[ $previa == sim ]]; then
+  printf 'Prévia concluída: nada foi enviado nem apagado.\n'
+  exit 0
+fi
+printf 'Front publicado em %s (origem %s).\n' "$ftp_folder" "$revision"

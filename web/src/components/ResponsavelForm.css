@@ -1,0 +1,87 @@
+.responsavel-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-8);
+    padding: var(--spacing-24);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-background);
+}
+
+.responsavel-form h2 {
+    margin: 0 0 var(--spacing-8);
+    font-size: 19px;
+    color: var(--color-text-primary);
+}
+
+.responsavel-form label {
+    margin-top: var(--spacing-8);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-text-primary);
+}
+
+.responsavel-form select {
+    width: 100%;
+    min-height: 44px;
+    padding: var(--spacing-12);
+    border: 1px solid var(--color-control-border);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-background);
+    color: var(--color-text-primary);
+    font-family: inherit;
+    font-size: 16px;
+}
+
+.responsavel-form select:focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+.responsavel-form select:disabled {
+    opacity: 0.6;
+}
+
+.responsavel-form__contato {
+    min-height: 22px;
+    margin: var(--spacing-4) 0;
+    color: var(--color-text-secondary);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.responsavel-form__aviso:not(:empty) {
+    padding: var(--spacing-10) var(--spacing-12);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-primary-light);
+    color: var(--color-text-primary);
+    font-size: 14px;
+}
+
+.responsavel-form__erro {
+    margin: 0;
+    padding: var(--spacing-10) var(--spacing-12);
+    border: 1px solid var(--color-error);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-error-background);
+    color: var(--color-error);
+    font-size: 14px;
+}
+
+.responsavel-form__acoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-8);
+    margin-top: var(--spacing-8);
+}
+
+.responsavel-form__acoes .button {
+    flex: 1 1 auto;
+    width: auto;
+}
+
+@media (max-width: 680px) {
+    .responsavel-form {
+        padding: var(--spacing-16);
+    }
+}
