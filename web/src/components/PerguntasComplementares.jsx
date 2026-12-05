@@ -1,10 +1,13 @@
-
 import Textarea from './Textarea'
+import { LIMITE_RESPOSTA, MAX_PERGUNTAS } from '../ocorrencias/perguntas'
 import './PerguntasComplementares.css'
 
 function PerguntasComplementares({
     perguntas = [],
     respostas = {},
+    erros = {},
+    erroGeral = '',
+    readOnly = false,
     onRespostaChange,
 }) {
     if (!Array.isArray(perguntas) || perguntas.length === 0) {
@@ -28,7 +31,7 @@ function PerguntasComplementares({
             </div>
 
             <div className="complementary-questions__list">
-                {perguntas.slice(0, 2).map((pergunta) => (
+                {perguntas.slice(0, MAX_PERGUNTAS).map((pergunta) => (
                     <div
                         className="complementary-questions__item"
                         key={pergunta.id}
@@ -42,11 +45,20 @@ function PerguntasComplementares({
                             onChange={(event) => {
                                 onRespostaChange?.(pergunta.id, event.target.value)
                             }}
+                            maxLength={LIMITE_RESPOSTA}
+                            readOnly={readOnly}
+                            error={erros[pergunta.id]}
                             rows={2}
                         />
                     </div>
                 ))}
             </div>
+
+            {erroGeral && (
+                <p className="complementary-questions__error" role="alert">
+                    {erroGeral}
+                </p>
+            )}
 
             <p className="complementary-questions__hint">
                 Você também pode enviar a ocorrência sem responder.

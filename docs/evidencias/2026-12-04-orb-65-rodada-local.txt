@@ -1,0 +1,179 @@
+ORB-65 — integração dos responsáveis por condomínio, rodada local — 2026-12-04
+
+Objetivo: provar, na tela real e na API real, contra o stack local, a jornada do síndico nos responsáveis por área. É a primeira das
+duas rodadas do card (como no ORB-89 e no ORB-49). A segunda, no ambiente hospedado com as contas fictícias, só vem depois da
+publicação do #50 e NÃO foi feita aqui.
+
+Ambiente (só local): Supabase local (banco em 127.0.0.1:54322, API do Supabase em 127.0.0.1:54321, sem db reset, nada do Supabase foi
+reiniciado), API em 127.0.0.1:3000 e front em localhost:5173 (o CORS da API exige a origem localhost:5173), sobem e descem nesta rodada.
+Contas do seed (síndico e moradores do Vista e do Aurora), dados fictícios. Senha e tokens não aparecem aqui: os tokens foram obtidos e
+usados num script, sem imprimir.
+
+Estado de partida (lido do banco antes de rodar):
+- Vista: Sérgio Síndico (síndico), Marina Moradora (morador, áreas Elétrica e Jardinagem), Paulo Prestador (prestador, conta bloqueada, áreas
+  Elétrica e Hidráulica). Aurora: Augusto Síndico, Aline Moradora e o Sérgio, sem nenhuma pessoa com área, ou seja, sem elegíveis.
+- Responsáveis vigentes no Vista: Hidráulica = Paulo, Jardinagem = Marina, Elétrica sem responsável (a conferência do ORB-58 deixou assim).
+  A Elétrica da Marina em vinculos_areas existe só no banco local (não está no seed.sql) e some num db reset.
+- 4 linhas em designacoes_responsavel, 7 perfis, 359 ocorrências.
+
+Importante para ler o resultado: o Sérgio é síndico dos DOIS condomínios (Vista e Aurora). Por isso o acesso cruzado não usa o Sérgio contra
+o Aurora (seria acesso legítimo). Usa a Augusto (só Aurora) contra o Vista e o Sérgio contra o Bosque (condomínio 3, onde ele não tem vínculo).
+
+1. Associar, substituir e remover, com o síndico do Vista na tela (cada passo seguido de recarga da página e conferência no banco)
+   1. Associar: Elétrica do "sem responsável" para o Paulo. "Responsável salvo."; recarregada, a lista mostra Elétrica = Paulo; banco: designação 39 aberta,
+      designada pelo Sérgio.
+   2. Substituir: Elétrica do Paulo para a Marina. Recarregada, Elétrica = Marina; banco: 39 fechada como substituida, 40 aberta. Hidráulica e Jardinagem não mudaram.
+   3. Remover: depois do 409 abaixo (a Elétrica estava com o Paulo, designação 41), "Remover associação". Recarregada, Elétrica = "Nenhum responsável
+      configurado"; banco: 41 fechada como desassociada, com o Sérgio como quem encerrou.
+   Resultado: ok. A configuração persistida corresponde à operação concluída (C1).
+
+2. 409 com duas abas (concorrência do ORB-57)
+   Duas abas abertas na Elétrica, ambas vendo a Marina (designação 40). Na aba A: troca para o Paulo ("Responsável salvo.", designação 41). Na aba B, ainda
+   com a versão antiga: "Remover associação". A aba B mostrou "O responsável desta área foi alterado por outra pessoa. A lista foi atualizada; confira
+   antes de salvar." e passou a mostrar Elétrica = Paulo. Banco: a 41 continua aberta, nada foi sobrescrito. Resultado: ok.
+
+3. Vista e Aurora (C2, parte da tela)
+   O Aurora mostra todas as 11 áreas "Nenhum responsável configurado" e "Nenhuma pessoa elegível neste condomínio.", com Salvar e Remover desabilitados.
+   Ao voltar ao Vista, só aparecem os responsáveis do Vista (Hidráulica = Paulo, Jardinagem = Marina), sem mistura. Resultado: ok.
+   Na área Convivência e administração do Vista (sem ninguém com essa área), a mensagem é outra: "Nenhuma pessoa elegível para esta área.", também com o salvar desabilitado.
+
+4. Acesso cruzado e morador negados pelo servidor (C2, parte da API), por curl na API real, token sem imprimir
+   - Augusto (Aurora) contra o Vista (condomínio 1): GET /responsaveis, GET /pessoas-elegiveis, PUT e DELETE da área: 403 sem_acesso nos quatro.
+   - Sérgio contra o Bosque (condomínio 3): 403 sem_acesso nos quatro.
+   - Morador do Vista no Vista, morador do Aurora no Aurora e no Vista: 403 sem_acesso nos quatro, em cada caso.
+   - Sem Bearer: 401.
+   - Sérgio gravando no Aurora o Paulo (que só tem vínculo no Vista): 400 dados_invalidos em campos.usuario_id, "Escolha uma pessoa elegível para esta área."
+   - Nenhuma dessas chamadas criou linha em designacoes_responsavel (o total ficou em 4 até o início da parte feita pela tela).
+   Resultado: ok.
+
+5. Perfil parcial (C3)
+   Preparo, só no banco local (127.0.0.1:54322), a pedido de quem conferiu: apaguei a linha da Marina em perfis (só ela, DELETE 1; 7 para 6 linhas),
+   com a linha guardada antes. Ela continua responsável pela Jardinagem. API: nome_completo null para a Jardinagem, e a Marina some das pessoas elegíveis. Tela:
+   "Jardinagem e áreas externas = Responsável sem nome cadastrado", sem e-mail nem identificador na tela. Restaurei a linha com os mesmos valores:
+   antes e depois idênticos (diff vazio) e a tabela perfis inteira idêntica ao início (7 linhas, diff vazio). Resultado: ok.
+
+6. Lista de elegíveis vazia (C3)
+   Aurora: "Nenhuma pessoa elegível neste condomínio.", salvar desabilitado (item 3). API: GET /pessoas-elegiveis do Aurora devolve total 0.
+
+7. Falha de consulta e de gravação (C3), derrubando a API que subi para a rodada
+   1. Gravação: com a Elétrica e a Marina escolhidas, API derrubada, "Salvar responsável". Mensagem "Não foi possível salvar. Sua seleção foi mantida. Tente
+      novamente."; a área e a pessoa continuaram escolhidas, o salvar continuou habilitado, a lista não mudou e não apareceu "Responsável salvo."
+   2. Consulta: com a API fora, ao trocar para o Aurora, "Não foi possível carregar os responsáveis. Tente de novo." e o botão "Tentar de novo". Com a API
+      de volta, o botão carregou o Aurora normalmente. As duas falhas têm texto diferente entre si e diferente de "Nenhuma pessoa elegível".
+   3. Achado, corrigido neste card (commit 53de1ab): se a API estivesse fora já na ABERTURA da tela (a lista de condomínios, GET /meus-condominios, é a que
+      falha), a página mostrava só a mensagem, SEM o botão "Tentar de novo" (pages/Responsaveis.jsx, ramo sem condomínios), e só recarregar a página resolvia.
+      A correção é de interface (um contador de tentativa e o botão, no mesmo formato da falha de dentro da tela), sem regra nova num módulo de src/responsaveis/,
+      por isso não tem teste automático e foi provada no navegador, no mesmo dia (04/12/2026), com o front em localhost:5173:
+      - API fora, tela aberta do zero: a mensagem "Não foi possível carregar os responsáveis. Tente de novo." e o botão "Tentar de novo".
+      - Clique com a API ainda fora: continua na mesma mensagem, com o botão, sem travar.
+      - API religada, clique no botão: a tela carregou o Vista (Elétrica sem responsável, Hidráulica = Paulo, Jardinagem = Marina), sem alerta.
+      Conferência: npm test (91 passam), npm run lint e npm run build, sem erro.
+   Resultado: ok.
+
+8. Persistência ao reabrir (C1)
+   Navegando de novo para /responsaveis?condominio=1 depois de cada operação (e no fim), a tela mostrou o que o banco tinha.
+
+Estado de chegada: Vista com Hidráulica = Paulo, Jardinagem = Marina e Elétrica SEM responsável, como estava no início. perfis e vinculos_areas sem nenhuma
+diferença. ocorrencias continua com 359 linhas (nenhuma foi tocada).
+
+Histórico que ficou no banco local: o histórico de designações é imutável (nada se apaga), então a rodada deixou 3 linhas novas, todas da Elétrica do Vista:
+39 Paulo (substituida), 40 Marina (substituida) e 41 Paulo (desassociada). O total foi de 4 para 7 linhas. Isso é o que prova o histórico preservado; só some
+num db reset.
+
+Outras observações:
+- Telefone: RESOLVIDO. Era a pergunta ao PO (a tela dizia "não informado" para quem tinha telefone). A decisão do PO, de 04/12, e a conferência
+  local estão na seção "Telefone (decisão do PO)" abaixo.
+- A API foi iniciada com node --env-file=api/.env, como diz o README da API.
+
+Não coberto:
+- A sugestão no encaminhamento (critério 4): a parte que não é do ORB-65 está na seção "Critério 4" abaixo e fica para o ORB-20.
+- A rodada no ambiente hospedado (depende da publicação pela stage, PR #50), com as contas fictícias.
+- Leitor de tela, aparelho real e larguras de tela (o ORB-58 cobriu o que foi medido).
+- Autorização, histórico e concorrência no nível do banco: estão nos testes pgTAP (supabase/tests/25 a 31) e na evidência do ORB-57 (duas sessões psql).
+
+Telefone (decisão do PO) — conferência local, 2026-12-04
+---------------------------------------------------------
+Decisão do PO (04/12), resposta à pergunta do telefone acima: o telefone passa a vir SÓ na consulta de pessoas elegíveis
+(GET /condominios/{id}/pessoas-elegiveis), que só o síndico daquele condomínio acessa. A tela mostra o telefone só junto da pessoa selecionada na
+configuração. A lista de responsáveis (GET /condominios/{id}/responsaveis) e a sugestão continuam sem telefone. E-mail continua nunca vindo.
+Entregue em 4 commits: banco (06e388d), API e contrato (75fe9eb), tela (06dcabe) e esta evidência. Ponto em aberto do telefone: RESOLVIDO.
+
+Ambiente: o banco local foi reiniciado com db reset (em primeiro plano, alvo 127.0.0.1:54322) antes desta conferência, então o estado de partida acima
+(linha extra da Marina, histórico 39 a 41) não existe mais; esta seção parte do seed puro. Só telefones fictícios do seed, nenhum real.
+
+A. Banco
+   - pessoas_elegiveis recriada por migração (20261204143551_pessoas_elegiveis_com_telefone.sql). pg_get_functiondef do banco comparado com o arquivo:
+     corpo idêntico byte a byte; retorno TABLE(usuario_id, nome_completo, papel, areas, telefone), STABLE, SECURITY DEFINER, search_path vazio.
+   - pgTAP depois do reset, com o seed intacto: 32 arquivos, 481 testes, PASS. O teste da lista de responsáveis (30) segue garantindo que lá não vem telefone.
+
+B. Seed de partida, só leitura (Vista)
+   - Marina Moradora Vista (morador, Jardinagem e áreas externas, 11 90000-0001) e Paulo Prestador Vista (prestador, Elétrica e Hidráulica, 11 90000-0007) são as
+     elegíveis; o Sérgio Síndico Vista (11 90000-0002) não tem área e não aparece. Aurora: sem elegíveis. Responsáveis do seed: Elétrica = Paulo, Jardinagem = Marina.
+   - O seed não tinha pessoa elegível SEM telefone. A pedido do PO, a Marina ficou sem telefone só durante a conferência (alteração temporária abaixo).
+
+C. Checagens de API (seed intacto, API local com node --env-file=api/.env, tokens sem imprimir, processo encerrado pelo PID)
+   - Síndico do Vista, GET /condominios/1/pessoas-elegiveis: 200, total 2. Chaves de cada pessoa: usuario_id, nome_completo, papel, areas, telefone.
+     Marina "11 90000-0001", Paulo "11 90000-0007". Nenhum "email" nem "@" no corpo.
+   - GET /condominios/1/responsaveis: 200, 11 áreas (Elétrica = Paulo, Jardinagem = Marina). Chaves do responsável: designacao_id, usuario_id, nome_completo,
+     papel, desde, designado_por. Nenhum "telefone", "email" nem "90000" no corpo.
+   - Acesso cruzado (GET responsaveis, GET pessoas-elegiveis, PUT e DELETE da área): 403 sem_acesso nos quatro para Augusto (Aurora) contra o Vista, Sérgio
+     contra o Bosque (condomínio 3), morador do Vista no Vista, morador do Aurora no Aurora e morador do Aurora no Vista. Sem Bearer: 401 nao_autenticado.
+   - Augusto no Aurora: 200, total 0. designacoes_responsavel: 2 antes e 2 depois.
+
+D. Alteração temporária no banco local (127.0.0.1:54322, contêiner supabase_db_aciona-orb25), com aval do PO, em primeiro plano
+   - perfis não tem coluna de atualização nem gatilho (colunas: id, nome_completo, telefone, criado_em; nenhum gatilho não interno); o UPDATE não muda criado_em.
+   - SELECT de antes (id, nome_completo, telefone, criado_em de toda a perfis): 7 linhas, a Marina (id ...0a1) com 11 90000-0001.
+   - Ida: UPDATE perfis SET telefone = NULL WHERE id = '00000000-0000-0000-0000-0000000000a1' AND telefone = '11 90000-0001'  -> UPDATE 1.
+     Diff do SELECT: só a linha da Marina (telefone vazio), mesmo criado_em (2026-12-04 15:10:18.110818+00).
+   - Volta: UPDATE perfis SET telefone = '11 90000-0001' WHERE id = '00000000-0000-0000-0000-0000000000a1' AND telefone IS NULL  -> UPDATE 1.
+     SELECT depois: perfis inteira idêntica à de antes (diff vazio, 7 linhas, incluindo criado_em); telefone = '11 90000-0001' com 13 caracteres.
+   - pgTAP completo depois da volta: 32 arquivos, 481 testes, PASS (rodado só com a Marina restaurada).
+   - Estado de chegada: designacoes_responsavel com 2 linhas, como no seed; nenhuma alteração de dados além da ida e da volta acima.
+
+E. Navegador (conferência automatizada com Playwright headless (Chromium), script fora do repositório, só leitura)
+   Roteiro só de leitura, rodado de uma pasta fora do repositório (/tmp/orb-65-navegador, sem tocar package.json nem package-lock), com a API em
+   127.0.0.1:3000 e o front em localhost:5173 (processos subidos e encerrados por PID; portas 3000 e 5173 livres no fim). Nunca clicou em
+   "Salvar responsável" nem em "Remover associação"; nenhuma requisição diferente de GET/OPTIONS foi feita à API. Login como o síndico do Vista.
+   1. Respostas de rede capturadas (cada uma veio 2 vezes ao abrir a tela; os dois corpos foram conferidos. Em desenvolvimento o StrictMode
+      (web/src/main.jsx) monta a tela duas vezes, por isso cada chamada aparece em dobro):
+      - responsaveis: nenhum "telefone", "90000" nem "@" no corpo.
+      - pessoas-elegiveis (pagina=1, por_pagina=100, 200): Paulo "11 90000-0007", Marina null, nenhum "@" nem chave de e-mail.
+   2. "Configuração atual": Elétrica = Paulo Prestador Vista e Jardinagem e áreas externas = Marina Moradora Vista; as outras 9 áreas "Nenhum responsável
+      configurado". O texto da lista não contém "90000" nem "Telefone".
+   3. Área Elétrica + Paulo Prestador Vista: a linha de contato é exatamente "Telefone de contato · 11 90000-0007".
+   4. Área Jardinagem e áreas externas + Marina Moradora Vista (sem telefone na hora): a linha é exatamente "Telefone de contato não informado.".
+   5. Depois de selecionar (com o Paulo e com a Marina), a lista "Configuração atual" continua sem telefone, e o texto da página inteira não tem "@".
+   6. designacoes_responsavel continuou em 2 (nada foi salvo).
+   Prints (fora do repositório): /tmp/orb-65-navegador/prints/passo-4-paulo.png, passo-5-marina.png e passo-6-lista.png.
+   Resultado: ok. Playwright headless não substitui a conferência de uma pessoa em tela real, leitor de tela ou aparelho (continuam em "Não coberto").
+
+Verificações do código desta mudança: npm test da API (576 passam), npm test da web (100 passam), npm run lint e npm run build da web, sem erro.
+
+Critério 4 (sugestão de responsável no encaminhamento) — como ficou dividido
+-----------------------------------------------------------------------------
+Pelos próprios cards, não há pendência de decisão do PO.
+
+Coberto no ORB-65: a configuração por área, que é a FONTE da sugestão. Ela foi conferida nesta rodada: associar, substituir e remover pela tela com
+persistência conferida no banco (itens 1 e 8), 409 com duas abas (2), Vista e Aurora sem mistura (3), acesso negado pelo servidor (4), e o telefone da pessoa
+selecionada (seção "Telefone (decisão do PO)").
+
+Fica para o ORB-20: a sugestão aparecer no encaminhamento, a confirmação e a decisão manual quando não há sugestão. Trechos dos cards:
+- ORB-65, "Dependências e ponto de partida": "A confirmação do encaminhamento é responsabilidade do fluxo do ORB-20."
+- ORB-19: "A sugestão de responsável é manual: não delega nem altera ocorrências automaticamente. A confirmação do encaminhamento pertence ao ORB-20."
+- ORB-20, checklist: "Integrar a lista de pessoas elegíveis e a sugestão do ORB-19."
+Nenhuma tela de encaminhamento com sugestão existe ainda; nada disso foi conferido aqui nem marcado como feito.
+
+"Ocorrências já encaminhadas preservam seu histórico": onde o código garante isso (verificado por leitura do código e do banco local; nada foi gravado):
+- A configuração vive só em designacoes_responsavel, e a tabela ocorrencias não tem coluna de responsável nem de encaminhamento (colunas: id,
+  condominio_id, categoria, local, descricao, origem, status, id_solicitacao, criado_em, atualizado_em, criado_por, classificacao, sugestao_*,
+  sugerida_em, classificada_por, classificada_em).
+- Só quatro migrações citam designacoes_responsavel (supabase/migrations/20261203020705_designacoes_responsavel.sql, ..021615_definir_e_desassociar_responsavel.sql,
+  ..022120_fechar_designacao_e_listar_responsaveis.sql e ..022511_listagem_mostra_a_designacao_aberta.sql), e nenhuma delas cita "ocorrencias". As funções que
+  gravam são definir_responsavel e desassociar_responsavel, mais o gatilho fechar_designacao_da_area_perdida (em vinculos_areas); listar_responsaveis só lê.
+- Não há chave estrangeira entre designacoes_responsavel e ocorrencias, nem nenhuma outra tabela que aponte para designacoes_responsavel (consulta ao banco local,
+  só leitura). Fora de condominios (rotas dos responsáveis), a API não referencia a configuração.
+- Teste: supabase/tests/27_definir_responsavel.test.sql guarda um resumo (md5) de todas as ocorrências antes de associar e substituir e confere no fim: "nenhuma
+  ocorrência mudou". Esse teste cobre o caminho de definir_responsavel; para desassociar_responsavel e para o gatilho de vinculos_areas a garantia vem da leitura
+  das migrações acima (nenhum deles toca em ocorrencias), não de um teste que compare as ocorrências.
+- Limite: hoje a ocorrência não guarda quem foi sugerido nem encaminhado; o que a ocorrência "preserva" é a ausência de qualquer escrita nela. Preservar o
+  responsável de uma ocorrência já encaminhada depende de o ORB-20 gravar essa informação na própria ocorrência. Isso não existe ainda e fica para o ORB-20.

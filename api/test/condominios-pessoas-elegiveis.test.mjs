@@ -17,8 +17,8 @@ describe('GET /condominios/:condominio_id/pessoas-elegiveis', () => {
   const pedir = (consulta = '', condominio = '1') => cenario.api.pedir(
     `/condominios/${condominio}/pessoas-elegiveis${consulta ? `?${consulta}` : ''}`);
   const linhas = [
-    { usuario_id: 'a1', nome_completo: 'Ana Eletricista', papel: 'prestador', areas: [{ id: 1, nome: 'Elétrica' }, { id: 2, nome: 'Hidráulica' }] },
-    { usuario_id: 'b2', nome_completo: 'Bruno Morador', papel: 'morador', areas: [{ id: 3, nome: 'Jardinagem e áreas externas' }] },
+    { usuario_id: 'a1', nome_completo: 'Ana Eletricista', papel: 'prestador', areas: [{ id: 1, nome: 'Elétrica' }, { id: 2, nome: 'Hidráulica' }], telefone: '11 90000-0001' },
+    { usuario_id: 'b2', nome_completo: 'Bruno Morador', papel: 'morador', areas: [{ id: 3, nome: 'Jardinagem e áreas externas' }], telefone: null },
   ];
 
   test('devolve as pessoas com o total do Content-Range', async () => {
