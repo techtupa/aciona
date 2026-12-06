@@ -315,3 +315,28 @@ Definida em `migrations/20261205175518_sugestao_prioridade.sql`. O contrato est�
 | Arquivo em `tests/` | Cobertura |
 | --- | --- |
 | `33_sugestao_prioridade` | Colunas da fila e de `ocorrencias` (as antigas na mesma ordem); sem gravação direta; `anon` sem `EXECUTE`; auxiliar não executável; leitura do relato com complementos e base (md5); os quatro níveis e a revisão humana; repetição não sobrescreve; nível fora da escala, sem motivo e sem base; tentativa sem nível; número inexistente; outro morador, síndico do Aurora, prestador, conta bloqueada e `anon` não gravam nem leem; síndico do condomínio grava; a classificação de categoria não muda; descrição ou resposta complementar alterada marca desatualizada; resposta com base antiga descartada e contada como tentativa |
+
+## Peso de prioridade por categoria (ORB-119)
+
+Definido em `migrations/20261206163125_peso_prioridade.sql`. Cada categoria do catálogo (ORB-55) ganha um peso de referência para a prioridade sugerida (ORB-95):
+
+| Peso | Sinal | Categorias |
+| --- | --- | --- |
+| 0 | Neutro | `limpeza`, `barulho`, `lazer`, `jardim`, `outros` |
+| 1 | Verificar dano ativo ou interrupção sem alternativa | `hidraulica`, `elevador`, `portaria`, `garagem` |
+| 2 | Conferir sinais de risco físico | `eletrica`, `estrutura`, `gas`, `seguranca` |
+
+### Decisões de modelagem
+
+- **Coluna em `categorias`:** `peso_prioridade SMALLINT NOT NULL DEFAULT 0`, de 0 a 2. A migração só acrescenta a coluna e preenche os pesos 1 e 2 pelo `slug`; slugs, nomes, ordem e áreas não mudam. Categoria nova entra com peso 0.
+- **Qual categoria vale:** `relato_para_prioridade` devolve também `categoria`, `categoria_nome` e `peso_prioridade`, pela regra `COALESCE(categoria, sugestao_categoria)`: a decidida pelo síndico (confirmada ou corrigida), senão a sugerida pela IA. Sem nenhuma, categoria nula e peso 0.
+- **Categoria usada na análise:** `registrar_sugestao_prioridade` ganhou `p_categoria` (opcional) e grava em `ocorrencias.prioridade_categoria` só junto com uma sugestão válida. Na tentativa sem nível, com a base diferente ou com sugestão já gravada, não grava. Categoria fora do catálogo é recusada com `22023`. A função não confere se a categoria ainda é a vigente: guarda o que a análise viu, e gravar uma categoria qualquer pela RPC é o mesmo risco aceito para o nível (ORB-87).
+- **A categoria não entra na base** (`base_do_relato`). Se o síndico corrigir a categoria depois da análise, a prioridade não fica desatualizada; a ocorrência guarda em `prioridade_categoria` a categoria que valeu. Recalcular quando a categoria mudar é o ORB-102.
+- **O peso ainda não entra no prompt.** Como aplicar o peso na análise depende da decisão do time.
+- **Assinaturas novas:** as duas funções foram recriadas (`DROP` e `CREATE`), com `EXECUTE` só para `authenticated`. A chamada de 5 argumentos continua valendo, porque `p_categoria` tem padrão nulo.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `34_peso_prioridade` | Tipo, não nulo, padrão 0 e limites do peso; os 13 pesos por `slug`; as 13 categorias nas mesmas áreas; FK e privilégios de `prioridade_categoria` e a regra de só existir com sugestão; assinatura antiga removida e `EXECUTE` só para `authenticated`; a categoria decidida, a só sugerida e nenhuma (peso 0) na leitura; a categoria gravada com a sugestão, nula sem categoria, sem gravar na tentativa sem nível, com base diferente ou na repetição; categoria fora do catálogo recusada; corrigir a categoria depois não muda a base nem deixa a prioridade desatualizada; síndico do Aurora, prestador, conta bloqueada e `anon` não gravam nem leem |
