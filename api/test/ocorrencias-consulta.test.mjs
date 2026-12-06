@@ -8,7 +8,8 @@ import {
 
 const VINCULO = 'vinculos?select=papel&condominio_id=eq.1';
 const FILA = 'fila_ocorrencias?select=numero,categoria,local,resumo,status,origem,criado_em,'
-  + 'classificacao,categoria_slug,sugestao_slug,sugestao_nome,sugestao_motivo'
+  + 'classificacao,categoria_slug,sugestao_slug,sugestao_nome,sugestao_motivo,'
+  + 'sugestao_prioridade,prioridade_motivo,prioridade_desatualizada'
   + '&condominio_id=eq.1&order=criado_em.desc,id.desc';
 
 describe('GET /ocorrencias', () => {
@@ -19,16 +20,19 @@ describe('GET /ocorrencias', () => {
 
   const pedirFila = (consulta = 'condominio_id=1') => cenario.api.pedir(`/ocorrencias?${consulta}`);
   const vinculado = { corpo: [{ papel: 'sindico' }] };
-  // Linhas como a view devolve; na resposta, as colunas da classificação viram o objeto do contrato (ORB-87).
+  // Linhas como a view devolve; na resposta, as colunas da classificação (ORB-87) e da prioridade (ORB-95)
+  // viram os objetos do contrato.
   const linhas = [{
     numero: 'AC-0002', categoria: 'Elétrica e iluminação', local: 'Hall', resumo: 'Lâmpada apagada',
     status: 'registrada', origem: 'formulario', criado_em: '2026-11-20T12:00:00Z',
     classificacao: 'confirmada', categoria_slug: 'eletrica', sugestao_slug: 'eletrica',
     sugestao_nome: 'Elétrica e iluminação', sugestao_motivo: 'Lâmpada apagada no hall.',
+    sugestao_prioridade: 'media', prioridade_motivo: 'Lâmpada apagada no hall.', prioridade_desatualizada: false,
   }, {
     numero: 'AC-0001', categoria: null, local: 'Teto', resumo: 'Mancha de água',
     status: 'registrada', origem: 'formulario', criado_em: '2026-11-19T12:00:00Z',
     classificacao: 'a_classificar', categoria_slug: null, sugestao_slug: null, sugestao_nome: null, sugestao_motivo: null,
+    sugestao_prioridade: null, prioridade_motivo: null, prioridade_desatualizada: false,
   }];
   const ocorrencias = [{
     numero: 'AC-0002', categoria: 'Elétrica e iluminação', local: 'Hall', resumo: 'Lâmpada apagada',
@@ -38,10 +42,12 @@ describe('GET /ocorrencias', () => {
       sugestao: { slug: 'eletrica', nome: 'Elétrica e iluminação', motivo: 'Lâmpada apagada no hall.' },
       categoria: { slug: 'eletrica', nome: 'Elétrica e iluminação' },
     },
+    prioridade: { estado: 'sugerida', nivel: 'media', nome: 'Média', motivo: 'Lâmpada apagada no hall.' },
   }, {
     numero: 'AC-0001', categoria: null, local: 'Teto', resumo: 'Mancha de água',
     status: 'registrada', origem: 'formulario', criado_em: '2026-11-19T12:00:00Z',
     classificacao: { estado: 'a_classificar', sugestao: null, categoria: null },
+    prioridade: { estado: 'indisponivel', nivel: null, nome: null, motivo: null },
   }];
 
   test('devolve a fila com o papel e o total do Content-Range', async () => {

@@ -278,3 +278,40 @@ Definido em `migrations/20261204024345_complementos_ocorrencia.sql`. O contrato 
 | Arquivo em `tests/` | Cobertura |
 | --- | --- |
 | `32_complementos_ocorrencia` | Estrutura, RLS e privilégios por coluna; assinatura única de `registrar_ocorrencia`; retrocompatibilidade sem complementos ou com lista vazia; gravação de 1 e 2 pares preservando `descricao` intacta; reenvio idempotente sem duplicar nem sobrescrever; recusas `23514`/`22001` e `23505` (função e tabela); isolamento entre moradores e condomínios (Vista × Aurora), bloqueio de `prestador`, conta banida, `INSERT` direto posterior e `UPDATE`/`DELETE`; cascata ao apagar ocorrência |
+
+## Prioridade sugerida (ORB-95)
+
+Definida em `migrations/20261205175518_sugestao_prioridade.sql`. O contrato está em [CONTRATOS.md](../api/CONTRATOS.md#prioridade-sugerida-orb-95).
+
+| `sugestao_prioridade` | Significado |
+| --- | --- |
+| nulo | Sem sugestão: não tentada, IA desligada, ou a IA falhou, demorou ou respondeu fora da escala |
+| `urgente`, `alta`, `media`, `baixa` | O nível sugerido pela IA. `urgente` é só um rótulo: não reordena a fila nem avisa ninguém (escalar é o ORB-16) |
+| `revisao_humana` | O relato não sustenta uma conclusão. Fica no lugar do nível |
+
+### Decisões de modelagem
+
+- **Colunas em `ocorrencias`**, como a classificação do ORB-87: `sugestao_prioridade`, `prioridade_motivo`, `prioridade_modelo`, `prioridade_sugerida_em`, `prioridade_tentativas`, `prioridade_tentada_em` e `prioridade_base`. Nenhuma tem `GRANT` de `INSERT` ou `UPDATE`: só a função abaixo grava. Por isso não há gatilho de proteção como o `proteger_classificacao`.
+- **Sugestão completa garantida por `CHECK`.** Com nível, sempre há motivo, data e base; sem nível, nenhum dos três. O nível fica na lista fechada da escala.
+- **Tentativa separada da revisão humana.** Tentada sem sugestão (`prioridade_tentativas > 0`, `sugestao_prioridade` nulo) é falha temporária; `revisao_humana` é uma resposta da IA. A nova tentativa e o limite compartilhado de chamadas são do ORB-102.
+- **Base do que foi analisado, em vez de `atualizado_em`.** O `atualizado_em` muda quando a categoria é classificada; a base não. `base_do_relato(id)` é o md5 de local, descrição e complementos (pergunta e resposta, em ordem). A função de gravação guarda a base que a API leu; a fila compara com a base atual e marca `prioridade_desatualizada`. Hoje ninguém edita o relato pela API (só o `status` tem `GRANT UPDATE`, e os complementos não têm `UPDATE`): a regra protege a edição que vier depois.
+- **`relato_para_prioridade(id)`**, com o acesso de quem chama: local, descrição, complementos (`jsonb`, em ordem) e a base, numa leitura só. A RLS de `complementos_ocorrencia` já deixa o síndico do condomínio e o autor lerem; o prestador, a conta bloqueada e outro condomínio não recebem linha.
+- **`registrar_sugestao_prioridade(numero, nivel, motivo, modelo, base)`**, `SECURITY DEFINER` com `SET search_path = ''`, com as regras de acesso da sugestão de categoria (`20261202200000_sugestao_recusa_prestador.sql`): síndico do condomínio, ou o autor com vínculo de morador ou síndico, e conta ativa. Trava a linha (`FOR UPDATE`) e:
+  - não sobrescreve uma sugestão já gravada (devolve o estado atual, inclusive desatualizada);
+  - com `nivel` nulo, registra só a tentativa;
+  - com `base` diferente da atual (o relato mudou enquanto a IA respondia), descarta a resposta e registra só a tentativa.
+  - Erros: `P0002` = número não encontrado (404), `42501` = sem acesso, `22023` = nível fora da escala, sem motivo ou sem base.
+- **Fila.** `fila_ocorrencias` parte da versão do ORB-87; as colunas antigas ficam na mesma ordem e entram, no fim, `sugestao_prioridade`, `prioridade_motivo` e `prioridade_desatualizada`. A ordem da fila não muda. `base_do_relato` é executável por quem está logado porque a fila (`security_invoker`) a chama com o acesso de quem consulta.
+- **Risco aceito**, o mesmo da categoria: com a chave publishable, o síndico ou o autor pode chamar `registrar_sugestao_prioridade` direto e gravar um nível escrito por ele, com a base atual. O alcance é o relato que ele já enxerga, e a sugestão continua sendo só um rótulo.
+
+### Fica de fora
+
+- Nova tentativa após falha e o limite de 5 chamadas compartilhado com a categoria (ORB-102). `reservar_sugestoes_pendentes` e o lote da fila não mudaram.
+- Nova análise de uma sugestão desatualizada.
+- Decisão do síndico sobre a prioridade (ORB-15) e incidentes com vários relatos (ORB-90).
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `33_sugestao_prioridade` | Colunas da fila e de `ocorrencias` (as antigas na mesma ordem); sem gravação direta; `anon` sem `EXECUTE`; auxiliar não executável; leitura do relato com complementos e base (md5); os quatro níveis e a revisão humana; repetição não sobrescreve; nível fora da escala, sem motivo e sem base; tentativa sem nível; número inexistente; outro morador, síndico do Aurora, prestador, conta bloqueada e `anon` não gravam nem leem; síndico do condomínio grava; a classificação de categoria não muda; descrição ou resposta complementar alterada marca desatualizada; resposta com base antiga descartada e contada como tentativa |

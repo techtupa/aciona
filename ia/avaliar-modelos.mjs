@@ -189,7 +189,7 @@ function resumir(res) {
 const fmt = (v, casas = 0) => (v === null || v === undefined ? '—' : Number(v).toFixed(casas));
 const pct = (a, b) => (b ? `${a}/${b} (${Math.round((a / b) * 100)}%)` : '—');
 const esforcoTxt = (e) => e ?? 'não enviado';
-const celula = (t) => String(t ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+const celula = (t) => String(t ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
 function montarRelatorio(resultados, data) {
   const linhas = [];
