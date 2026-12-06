@@ -46,7 +46,7 @@
 }
 
 .login-feedback {
-    margin-bottom: 20px;
+    margin-bottom: var(--spacing-20);
 }
 
 .login-feedback .feedback-message {
