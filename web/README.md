@@ -32,7 +32,7 @@ O workflow `verify-web` (`.github/workflows/verify-web.yml`) roda em todo PR par
 
 - O CI testa a junção do PR com a `develop`. O resultado vale para a `develop` do momento do último push. Se a `develop` andar, atualize a branch para o CI rodar de novo.
 - Não usa segredo nem as variáveis do ambiente `aciona-front`: o build sai sem as `VITE_*`. Quem confere que a publicação tem as variáveis é o job da `stage`.
-- O espelhamento por FTPS (`ops/publicar-front`) é pulado no CI, porque o runner não tem o `lftp` nem a imagem do servidor FTPS; as conferências que não precisam de servidor rodam. O resumo do job mostra quantos testes passaram e quantos foram pulados.
+- O espelhamento por FTPS (`ops/publicar-front`) é pulado no CI, porque o runner não tem o `lftp` nem a imagem do servidor FTPS; as conferências que não precisam de servidor rodam. O resumo do job lista os blocos pulados, com o motivo.
 - Por enquanto o check só informa: ele não bloqueia o merge. Torná-lo obrigatório muda a proteção da `develop` e é decisão do time com a revisora.
 
 ## Responsáveis do condomínio (ORB-58)

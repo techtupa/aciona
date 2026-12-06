@@ -61,7 +61,13 @@ jobs:
           total=$(awk '/^ℹ tests /{print $3}' "$log" 2>/dev/null || true)
           passaram=$(awk '/^ℹ pass /{print $3}' "$log" 2>/dev/null || true)
           falharam=$(awk '/^ℹ fail /{print $3}' "$log" 2>/dev/null || true)
-          pulados=$(awk '/^ℹ skipped /{print $3}' "$log" 2>/dev/null || true)
+          # o "ℹ skipped" do Node não conta um bloco pulado: a lista vem das linhas que começam com ﹣
+          blocos=$(sed -nE '/^[[:space:]]*﹣ /{s/^[[:space:]]*﹣ //;s/ \([0-9.]+ms\)//;s/ # (.*)$/ (\1)/;p}' "$log" 2>/dev/null || true)
+          if [ -n "$blocos" ]; then
+            pulados="$(printf '%s\n' "$blocos" | wc -l) — $(printf '%s\n' "$blocos" | sed ':a;N;$!ba;s/\n/; /g')"
+          else
+            pulados=0
+          fi
           {
             echo '## Front (lint, testes e build)'
             echo
@@ -70,6 +76,7 @@ jobs:
             echo "| Node | $(node --version) (web/.nvmrc) |"
             echo "| npm ci | $RESULTADO_INSTALAR |"
             echo "| Lint | $RESULTADO_LINT |"
-            echo "| Testes | passaram ${passaram:-?} de ${total:-?}; falharam ${falharam:-?}; pulados ${pulados:-?} ($RESULTADO_TESTES) |"
+            echo "| Testes | passaram ${passaram:-?} de ${total:-?}; falharam ${falharam:-?} ($RESULTADO_TESTES) |"
+            echo "| Pulados | $pulados |"
             echo "| Build | $RESULTADO_BUILD |"
           } >> "$GITHUB_STEP_SUMMARY"
