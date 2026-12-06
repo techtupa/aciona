@@ -12,6 +12,7 @@ Valem para qualquer alteração em `supabase/`. Como rodar e as decisões de mod
 
 - Toda tabela tem RLS ligada, e a regra de acesso vive no banco, em política ou em função.
 - Quem escreve e quem executa o quê se decide por `GRANT` e `REVOKE`, e função `SECURITY DEFINER` só nas condições da [decisão 0001](../docs/decisoes/0001-acesso-ao-banco.md).
+- Função `SECURITY DEFINER` nova entra nas listas da [decisão 0001](../docs/decisoes/0001-acesso-ao-banco.md) e do `supabase/README.md` (Conta bloqueada), no mesmo PR.
 
 ## Testes
 
