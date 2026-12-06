@@ -1,0 +1,75 @@
+name: Validar front
+
+# ORB-127: roda no PR o que o web/AGENTS.md pede em "Antes do PR": npm ci, lint, testes e build.
+# Sem segredo, sem as variáveis do ambiente aciona-front e sem VITE_*: o build sai sem elas.
+# O check só informa o resultado no PR; não é obrigatório.
+# O Node vem de web/.nvmrc, o mesmo arquivo que o publicar-stage.yml usa nos jobs do front.
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'web/**'
+      - '.github/workflows/verify-web.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-web-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: 'web/.nvmrc'
+      - name: Instalar as dependências
+        id: instalar
+        run: npm ci
+      - name: Verificar o código
+        id: lint
+        run: npm run lint
+      - name: Rodar os testes
+        id: testes
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee "$RUNNER_TEMP/testes.log"
+      - name: Gerar o build
+        id: build
+        run: npm run build
+      - name: Resumo do resultado
+        if: always()
+        shell: bash
+        env:
+          RESULTADO_INSTALAR: ${{ steps.instalar.outcome }}
+          RESULTADO_LINT: ${{ steps.lint.outcome }}
+          RESULTADO_TESTES: ${{ steps.testes.outcome }}
+          RESULTADO_BUILD: ${{ steps.build.outcome }}
+        run: |
+          log="$RUNNER_TEMP/testes.log"
+          total=$(awk '/^ℹ tests /{print $3}' "$log" 2>/dev/null || true)
+          passaram=$(awk '/^ℹ pass /{print $3}' "$log" 2>/dev/null || true)
+          falharam=$(awk '/^ℹ fail /{print $3}' "$log" 2>/dev/null || true)
+          pulados=$(awk '/^ℹ skipped /{print $3}' "$log" 2>/dev/null || true)
+          {
+            echo '## Front (lint, testes e build)'
+            echo
+            echo '| Item | Valor |'
+            echo '| --- | --- |'
+            echo "| Node | $(node --version) (web/.nvmrc) |"
+            echo "| npm ci | $RESULTADO_INSTALAR |"
+            echo "| Lint | $RESULTADO_LINT |"
+            echo "| Testes | passaram ${passaram:-?} de ${total:-?}; falharam ${falharam:-?}; pulados ${pulados:-?} ($RESULTADO_TESTES) |"
+            echo "| Build | $RESULTADO_BUILD |"
+          } >> "$GITHUB_STEP_SUMMARY"
