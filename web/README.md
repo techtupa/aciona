@@ -26,6 +26,15 @@ Tela nova ou mudança visual segue o [DESIGN.md](DESIGN.md). Os prints das telas
 - **Tela de responsáveis (ORB-58):** a lógica fica em módulos puros de `src/responsaveis/` e o cliente em `src/services/api.js`. Os testes (`test/*-responsaveis.test.mjs` e `test/elegiveis.test.mjs`) usam um `fetch` falso e não precisam de servidor. A renderização (JSX e CSS) não tem teste automatizado: é conferida por `npm run lint`, `npm run build` e no navegador ([evidência](../docs/evidencias/2026-12-03-orb-58-conferencia-no-navegador.txt)).
 - **Publicação (`ops/publicar-front`):** as conferências que não precisam de servidor rodam sempre. O espelhamento por FTPS roda contra um servidor FTPS descartável, num contêiner com certificado autoassinado, e precisa do `lftp` e do Docker com a imagem que o teste indica (`docker pull ...`). Sem eles, essa parte é pulada e o aviso diz o que falta. Precisa também do Node.js 24 e do `git`.
 
+## Testes no CI
+
+O workflow `verify-web` (`.github/workflows/verify-web.yml`) roda em todo PR para a `develop` que altere `web/**` ou o próprio workflow: `npm ci`, `npm run lint`, `npm test` e `npm run build`, os mesmos comandos de "Antes do PR". O Node vem do `web/.nvmrc`, o mesmo arquivo que o `publicar-stage.yml` usa; para trocar a versão, troque só o `web/.nvmrc`.
+
+- O CI testa a junção do PR com a `develop`. O resultado vale para a `develop` do momento do último push. Se a `develop` andar, atualize a branch para o CI rodar de novo.
+- Não usa segredo nem as variáveis do ambiente `aciona-front`: o build sai sem as `VITE_*`. Quem confere que a publicação tem as variáveis é o job da `stage`.
+- O espelhamento por FTPS (`ops/publicar-front`) é pulado no CI, porque o runner não tem o `lftp` nem a imagem do servidor FTPS; as conferências que não precisam de servidor rodam. O resumo do job mostra quantos testes passaram e quantos foram pulados.
+- Por enquanto o check só informa: ele não bloqueia o merge. Torná-lo obrigatório muda a proteção da `develop` e é decisão do time com a revisora.
+
 ## Responsáveis do condomínio (ORB-58)
 
 O síndico configura quem atende cada área no condomínio ativo. A tela é `/responsaveis?condominio=ID`, com o botão "Responsáveis" na fila e o "Voltar à fila" de volta. É só configuração: a sugestão de responsável no encaminhamento é do ORB-20 (decisão em [0003](../docs/decisoes/0003-responsavel-por-area.md)).
