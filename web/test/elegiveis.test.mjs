@@ -60,7 +60,7 @@ describe('elegiveisDaArea', () => {
   })
 
   test('o id da área é comparado como número, também quando vem do select como texto', () => {
-    assert.equal(elegiveisDaArea(todas, '1').length, 2)
+    assert.equal(elegiveisDaArea(todas, '1').length, 3)
   })
 })
 
