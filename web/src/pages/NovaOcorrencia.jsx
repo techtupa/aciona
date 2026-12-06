@@ -9,7 +9,7 @@ import Textarea from '../components/Textarea'
 import PerguntasComplementares from '../components/PerguntasComplementares'
 import { lerToken, supabase } from '../lib/supabase'
 import { LIMITE_DESCRICAO, LIMITE_LOCAL } from '../ocorrencias/perguntas'
-import { condominiosDeOcorrencia } from '../login/entrada'
+import { condominiosDeOcorrencia } from '../ocorrencias/papeis'
 import { ACAO, derivar, estadoInicial, reducer } from '../ocorrencias/fluxo'
 import {
     buscarMeusCondominios,
