@@ -1,0 +1,82 @@
+name: Validar banco
+
+# ORB-78: roda os testes pgTAP de supabase/tests num banco descartável do próprio runner.
+# Sem segredo e sem acesso ao Supabase hospedado. O check só informa o resultado no PR; não é obrigatório.
+# A CLI é a mesma que aplica as migrações na publicação (job api de publicar-stage.yml); se uma mudar, mude a outra.
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/verify-db.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-db-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  SUPABASE_CLI_VERSION: 2.122.0
+
+jobs:
+  pgtap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Subir o banco descartável (migrações e seed)
+        run: npx --yes "supabase@$SUPABASE_CLI_VERSION" db start
+      - name: Rodar os testes do banco e conferir o resultado
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/test-db.log"
+
+          # a saída fica no log do job e no arquivo; o código de saída é guardado para a guarda abaixo
+          set +e
+          npx --yes "supabase@$SUPABASE_CLI_VERSION" test db 2>&1 | tee "$log"
+          codigo=${PIPESTATUS[0]}
+          set -e
+
+          # migrações aplicadas no banco limpo: contadas na tabela de migrações do próprio banco
+          projeto=$(sed -n 's/^project_id = "\(.*\)"/\1/p' supabase/config.toml)
+          aplicadas=$(docker exec "supabase_db_$projeto" psql -U postgres -At \
+            -c 'select count(*) from supabase_migrations.schema_migrations' || echo '?')
+          migracoes=$(ls supabase/migrations/*.sql | wc -l)
+
+          # guarda: todos os arquivos de supabase/tests foram executados e o relatório termina em PASS
+          esperados=$(ls supabase/tests/*.test.sql | wc -l)
+          executados=$(sed -n 's/^Files=\([0-9]*\),.*/\1/p' "$log")
+          testes=$(sed -n 's/^Files=[0-9]*, Tests=\([0-9]*\),.*/\1/p' "$log")
+          resultado=$(sed -n 's/^Result: //p' "$log" | tail -n 1)
+          falhou=0
+          if [ "$codigo" -ne 0 ]; then
+            echo "::error::supabase test db saiu com o código $codigo."
+            falhou=1
+          fi
+          if [ "${executados:-}" != "$esperados" ]; then
+            echo "::error::O relatório executou ${executados:-nenhum} arquivo(s) e supabase/tests tem $esperados."
+            falhou=1
+          fi
+          if [ "${resultado:-}" != "PASS" ]; then
+            echo "::error::O relatório não termina em 'Result: PASS' (veio '${resultado:-nada}')."
+            falhou=1
+          fi
+
+          {
+            echo '## Testes do banco (pgTAP)'
+            echo
+            echo '| Item | Valor |'
+            echo '| --- | --- |'
+            echo "| Supabase CLI | $SUPABASE_CLI_VERSION |"
+            echo "| Migrações aplicadas no banco limpo | $aplicadas de $migracoes arquivos |"
+            echo "| Arquivos de teste executados | ${executados:-?} de $esperados |"
+            echo "| Testes | ${testes:-?} |"
+            echo "| Resultado | ${resultado:-sem relatório} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          exit "$falhou"
