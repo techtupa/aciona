@@ -378,15 +378,19 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
         return responder(linha);
       }
 
-      // 4. Só local, descrição e complementos vão para a IA; a base e a categoria que vale (ORB-119) ficam na API
-      // para a gravação. O peso da categoria ainda não entra no prompt.
+      // 4. Vão para a IA só local, descrição, complementos e o nome da categoria que vale com o sinal do peso
+      // (ORB-119, como dica). A base e o slug da categoria ficam na API para a gravação.
       const lido = await repositorio.buscarRelatoPrioridade(token, id);
       if (lido.falha) return lido;
       if (lido.dados.length === 0) return { falha: 'nao_encontrada' };
-      const { local, descricao, complementos, base, categoria } = lido.dados[0];
+      const {
+        local, descricao, complementos, base, categoria, categoria_nome: categoriaNome, peso_prioridade: peso,
+      } = lido.dados[0];
 
       const chamada = await ia.completar({
-        mensagens: montarMensagensPrioridade({ local, descricao, complementos }),
+        mensagens: montarMensagensPrioridade({
+          local, descricao, complementos, categoria: categoria ? { nome: categoriaNome, peso } : null,
+        }),
         formato: formatoRespostaPrioridade(),
       });
       const validada = chamada.status === 'ok' ? validarRespostaPrioridade(chamada.conteudo) : null;
@@ -413,6 +417,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       registrarTelemetriaIa('sugestao_prioridade', {
         numero: linha.numero,
         qtd_complementos: Array.isArray(complementos) ? complementos.length : 0,
+        peso_prioridade: categoria ? peso : null,
         modelo: ia.modelo, chamada, motivoInvalido,
         resultado: resultado.resposta?.prioridade.estado ?? resultado.falha,
       });
