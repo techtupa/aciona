@@ -21,7 +21,8 @@ Ambiente
      ﹣ web/ops/publicar-front: espelhamento por FTPS (0.035843ms) # lftp não está instalado
    Por isso o resumo do job passou a listar as linhas que começam com ﹣ (commit 1462045). Rodei o script do passo contra esse log real, fora do GitHub, e a linha saiu:
      | Pulados | 1 — web/ops/publicar-front: espelhamento por FTPS (lftp não está instalado) |
-   Não li o resumo renderizado na página da execução (ele não aparece no log nem na API); só confirmei que o passo "Resumo do resultado" terminou com success.
+   O resumo da execução 47703073916 foi conferido na página da execução: Node v24.16.0 (web/.nvmrc), testes 132 de 132,
+   Pulados 1 — web/ops/publicar-front: espelhamento por FTPS (lftp não está instalado), build success.
 
 2. Vermelho — PR de rascunho #68 (NÃO MESCLAR), commit ac35d2b
    Único commit a mais que a branch do card: web/test/elegiveis.test.mjs, linha 63, a contagem esperada de 2 passa a 3.
