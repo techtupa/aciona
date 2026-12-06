@@ -88,7 +88,7 @@ describe('serviço: prioridade sugerida', () => {
     assert.equal(log.length, 1);
   });
 
-  test('só local, descrição e complementos vão para a IA, sem número, token nem base', async (t) => {
+  test('local, descrição, complementos e a categoria (ORB-119) vão para a IA, sem número, token nem base', async (t) => {
     capturarLog(t);
     const ia = iaFalsa(respostaIa({ prioridade: 'alta', motivo: 'Água espalhando.' }));
     await criarServicoOcorrencias(repositorioFalso({
@@ -102,21 +102,25 @@ describe('serviço: prioridade sugerida', () => {
     assert.match(enviado, /Pergunta 1: <<<Alguém está em risco\?>>>/);
     assert.match(enviado, /Resposta 1: <<<Não, a garagem está vazia.>>>/);
     for (const proibido of ['token-secreto', 'AC-0042', BASE]) assert.equal(enviado.includes(proibido), false, proibido);
-    // ORB-119: o prompt ainda não recebe a categoria nem o peso (a dica espera a decisão do time)
-    for (const proibido of ['hidraulica', 'Vazamentos e hidráulica', 'peso']) assert.equal(enviado.includes(proibido), false, proibido);
+    // ORB-119: a categoria que vale vai como dica, com o sinal do peso; o slug e o número do peso, não
+    assert.match(enviado, /Categoria: <<<Vazamentos e hidráulica>>>/);
+    assert.match(enviado, /Sinal da categoria: verificar dano ativo ou interrupção sem alternativa/);
+    assert.equal(enviado.includes('hidraulica'), false, 'slug');
     assert.equal(ia.chamadas[0].formato.json_schema.name, 'sugestao_prioridade');
     // o prazo é o da integração (10 s), igual à categoria
     assert.equal(ia.chamadas[0].timeoutMs, undefined);
   });
 
-  test('lâmpada apagada: media aparece como "Média", com acento', async (t) => {
+  test('lâmpada apagada sem categoria: media aparece como "Média", com acento, e o prompt vai sem a dica', async (t) => {
     capturarLog(t);
+    const ia = iaFalsa(respostaIa({ prioridade: 'media', motivo: 'Lâmpada apagada no hall.' }));
     const r = await criarServicoOcorrencias(repositorioFalso({
       buscarPrioridade: { dados: [SEM_SUGESTAO] },
       buscarRelatoPrioridade: { dados: [LAMPADA] },
       registrarPrioridade: { dados: [gravada('media', 'Lâmpada apagada no hall.')] },
-    }), iaFalsa(respostaIa({ prioridade: 'media', motivo: 'Lâmpada apagada no hall.' }))).sugerirPrioridade('tk', 'AC-0042');
+    }), ia).sugerirPrioridade('tk', 'AC-0042');
     assert.deepEqual(r.resposta.prioridade, { estado: 'sugerida', nivel: 'media', nome: 'Média', motivo: 'Lâmpada apagada no hall.' });
+    assert.equal(JSON.stringify(ia.chamadas[0].mensagens).includes('Categoria'), false);
   });
 
   test('os quatro níveis têm nome de exibição, e urgente é só mais um rótulo', async (t) => {
@@ -285,6 +289,7 @@ describe('serviço: prioridade sugerida', () => {
       evento: 'sugestao_prioridade',
       numero: 'AC-0042',
       qtd_complementos: 1,
+      peso_prioridade: 1,
       modelo: 'modelo-teste',
       status: 'ok',
       motivo_invalido: null,
@@ -293,7 +298,7 @@ describe('serviço: prioridade sugerida', () => {
       duracao_ms: 1100,
       resultado: 'sugerida',
     });
-    for (const texto of ['cano', 'Garagem', 'risco', 'vazia', 'Água espalhando']) assert.equal(log[0].includes(texto), false, texto);
+    for (const texto of ['cano', 'Garagem', 'risco', 'vazia', 'Água espalhando', 'hidráulica']) assert.equal(log[0].includes(texto), false, texto);
   });
 });
 

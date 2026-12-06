@@ -1,5 +1,5 @@
 // ORB-95: contrato HTTP da prioridade sugerida, com Supabase e IA falsos.
-// ORB-119: a gravação envia a categoria usada na análise (p_categoria); a resposta HTTP não muda.
+// ORB-119: a categoria que vale vai como dica no prompt e é gravada com a sugestão (p_categoria); a resposta HTTP não muda.
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { TOKEN, iniciarCenario } from './apoio/api.mjs';
@@ -84,12 +84,14 @@ describe('POST /ocorrencias/{numero}/sugestao-prioridade', () => {
       'Descrição: <<<Tem água no chão da garagem perto da vaga 30.>>>',
       'Pergunta 1: <<<A água continua correndo?>>>',
       'Resposta 1: <<<Sim, está espalhando pela garagem.>>>',
+      'Categoria: <<<Vazamentos e hidráulica>>>',
+      'Sinal da categoria: verificar dano ativo ou interrupção sem alternativa',
     ].join('\n'));
     assert.deepEqual(corpo.response_format.json_schema.schema.properties.prioridade.enum,
       ['urgente', 'alta', 'media', 'baixa', 'revisao_humana']);
     for (const proibido of [TOKEN, 'AC-0042', BASE]) assert.ok(!ia.pedidos[0].corpo.includes(proibido), proibido);
-    // ORB-119: o prompt ainda não recebe a categoria nem o peso
-    for (const proibido of ['hidraulica', 'Vazamentos e hidráulica']) assert.ok(!ia.pedidos[0].corpo.includes(proibido), proibido);
+    // ORB-119: a categoria vai pelo nome, entre os delimitadores; o slug não
+    assert.ok(!ia.pedidos[0].corpo.includes('hidraulica'), 'slug');
   });
 
   test('lâmpada apagada sem categoria: "Média", com acento, e a gravação envia a categoria nula', async () => {
