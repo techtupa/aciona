@@ -137,6 +137,8 @@ aciona/
 
 Contribuições devem seguir o fluxo de branches e pull requests definido pelo time no repositório.
 
+Tela nova ou mudança visual segue o [guia de design](web/DESIGN.md), com os prints das telas em [docs/design/](docs/design/telas.md).
+
 Antes de abrir um pull request, execute:
 
 ```bash
