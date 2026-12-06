@@ -17,3 +17,22 @@ export const CATEGORIAS = [
   { slug: 'jardim', nome: 'Jardinagem' },
   { slug: 'outros', nome: 'Outros' },
 ];
+
+// ORB-119: peso de prioridade de cada categoria, só para a avaliação da prioridade (ia/avaliar-prioridade.mjs).
+// A fonte da verdade é a coluna `categorias.peso_prioridade` (20261206163125_peso_prioridade.sql), e o
+// `catalogo.test.mjs` confere esta lista contra a migração. Na API, o peso vem do banco.
+export const PESOS_PRIORIDADE = {
+  eletrica: 2,
+  hidraulica: 1,
+  elevador: 1,
+  estrutura: 2,
+  gas: 2,
+  portaria: 1,
+  seguranca: 2,
+  limpeza: 0,
+  barulho: 0,
+  garagem: 1,
+  lazer: 0,
+  jardim: 0,
+  outros: 0,
+};
