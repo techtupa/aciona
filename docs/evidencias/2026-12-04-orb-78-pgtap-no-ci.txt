@@ -88,3 +88,11 @@ Ainda não provado
   (feat/ORB-78-prova-falha), que quebra um teste e nunca entra na branch do card. Os links das duas execuções entram na descrição do PR.
 - Que o check seja obrigatório: decisão do PO e da administração do repositório. O workflow só informa o resultado no PR.
 - A suíte na CLI 3.4.0 depois do merge da develop atual: passo seguinte, em outra cópia descartável, com o resultado registrado no PR.
+
+Conferência da CLI com a do deploy (2026-12-06, PR de ajuste pedido na revisão do #57)
+O passo "Conferir a CLI com a do deploy" do verify-db.yml foi extraído do YAML e rodado com bash, com SUPABASE_CLI_VERSION=2.122.0, a partir da raiz do repositório
+(arquivo real) e a partir de uma pasta temporária fora do repositório com uma cópia do publicar-stage.yml em que uma das 3 versões foi trocada para 2.121.0.
+  caso                                           código   saída
+  publicar-stage.yml real (3 vezes 2.122.0)        0      sem saída; o passo passa
+  cópia com uma das 3 versões trocada              1      ::error::CLI do deploy (supabase@2.121.0 supabase@2.122.0) diferente da CLI do CI (supabase@2.122.0).
+A sintaxe do verify-db.yml foi lida com yaml.safe_load sem erro. A execução no GitHub fica para o CI deste PR.
