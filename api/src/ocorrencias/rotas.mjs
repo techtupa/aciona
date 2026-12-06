@@ -108,6 +108,22 @@ async function sugerirCategoria(request, response, parametros, { numero }) {
   sendJson(response, 200, resultado.resposta);
 }
 
+// ORB-95: POST /ocorrencias/{numero}/sugestao-prioridade — o front chama depois do registro, sem corpo e sem
+// esperar a resposta. A API lê relato e complementos do banco, pede a prioridade à IA e grava.
+async function sugerirPrioridade(request, response, parametros, { numero }) {
+  const token = lerToken(request);
+  if (!token) {
+    sendJson(response, 401, SEM_LOGIN);
+    return;
+  }
+  const resultado = await servico.sugerirPrioridade(token, numero);
+  if (resultado.falha) {
+    responderFalha(response, resultado);
+    return;
+  }
+  sendJson(response, 200, resultado.resposta);
+}
+
 // ORB-87: PATCH /ocorrencias/{numero}/categoria — o síndico confirma ou corrige: { "categoria": "<slug>" }.
 async function classificarOcorrencia(request, response, parametros, { numero }) {
   const token = lerToken(request);
@@ -141,6 +157,11 @@ export const rotaSugestaoPerguntas = {
 export const rotaSugestaoCategoria = {
   caminho: '/ocorrencias/:numero/sugestao-categoria',
   metodos: { POST: sugerirCategoria },
+};
+
+export const rotaSugestaoPrioridade = {
+  caminho: '/ocorrencias/:numero/sugestao-prioridade',
+  metodos: { POST: sugerirPrioridade },
 };
 
 export const rotaCategoria = {

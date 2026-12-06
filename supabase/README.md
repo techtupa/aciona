@@ -20,6 +20,34 @@ npx supabase db reset    # apaga tudo do banco local (inclusive o que foi gravad
 npx supabase test db     # roda os testes de supabase/tests/
 ```
 
+## Testes no CI (ORB-78)
+
+O workflow [`verify-db.yml`](../.github/workflows/verify-db.yml) ("Validar banco") roda os testes pgTAP de `tests/` em todo PR para a `develop` que mexe em `supabase/**` ou no próprio workflow. PR que não mexe nesses caminhos não dispara o check.
+
+- **Onde roda:** num banco descartável do runner (`supabase db start` e depois `supabase test db`), que aplica as migrações e o seed num banco limpo. Sem segredo, sem `environment` e sem acesso ao Supabase hospedado.
+- **O que a guarda confere:** `Files=` do relatório igual ao número de arquivos de `tests/*.test.sql` (um arquivo ignorado não passa em silêncio) e `Result: PASS`. O resumo da execução mostra a versão da CLI, quantas migrações foram aplicadas no banco limpo, os arquivos, os testes e o resultado.
+- **Só informa:** o check mostra o resultado no PR, mas não é obrigatório. Torná-lo obrigatório é decisão do PO e da administração do repositório (e, com o filtro de caminhos, PRs fora de `supabase/**` ficariam sem o check).
+
+### Por que a CLI do CI é a 2.122.0
+
+É a CLI que aplica as migrações em produção, no job `api` de [`publicar-stage.yml`](../.github/workflows/publicar-stage.yml): o CI testa as migrações com a CLI que vai aplicá-las. O time usa a 3.4.0 no dia a dia. Cada versão traz as próprias imagens (medido no ORB-78: Postgres 17.11.0.006 na 2.122.0 e 17.12.0.002 na 3.4.0), então passar numa não prova a outra. Se a CLI do deploy mudar de versão, o `SUPABASE_CLI_VERSION` do `verify-db.yml` muda junto; nada confere isso sozinho.
+
+### Rodar o mesmo comando localmente
+
+Com a CLI do CI:
+
+```sh
+npx --yes supabase@2.122.0 db start   # banco descartável, com migrações e seed
+npx --yes supabase@2.122.0 test db    # os mesmos testes do CI
+npx --yes supabase@2.122.0 stop       # encerra o banco
+```
+
+Esses comandos usam o `project_id` e as portas do `config.toml`, os mesmos do seu Supabase local. Para reproduzir o CI sem mexer no seu banco, copie `config.toml`, `migrations/`, `tests/` e `seed.sql` para uma pasta fora do repositório, troque o `project_id` e as portas e passe `--workdir <pasta>` nos três comandos.
+
+Com a CLI do time, no Supabase local de sempre: `npx --yes supabase@3.4.0 test db` (veja "Como rodar").
+
+A preparação do Supabase local no CI pode ser reaproveitada pelo ORB-80 (teste ponta a ponta); nada do ORB-80 foi feito aqui.
+
 ## Catálogo de áreas de atendimento (ORB-55)
 
 Definido em `migrations/20261124162740_catalogo_areas_atendimento.sql`. A consulta pela API é o `GET /areas`, descrito no [README da API](../api/README.md#consulta-de-áreas-orb-55).
@@ -250,3 +278,40 @@ Definido em `migrations/20261204024345_complementos_ocorrencia.sql`. O contrato 
 | Arquivo em `tests/` | Cobertura |
 | --- | --- |
 | `32_complementos_ocorrencia` | Estrutura, RLS e privilégios por coluna; assinatura única de `registrar_ocorrencia`; retrocompatibilidade sem complementos ou com lista vazia; gravação de 1 e 2 pares preservando `descricao` intacta; reenvio idempotente sem duplicar nem sobrescrever; recusas `23514`/`22001` e `23505` (função e tabela); isolamento entre moradores e condomínios (Vista × Aurora), bloqueio de `prestador`, conta banida, `INSERT` direto posterior e `UPDATE`/`DELETE`; cascata ao apagar ocorrência |
+
+## Prioridade sugerida (ORB-95)
+
+Definida em `migrations/20261205175518_sugestao_prioridade.sql`. O contrato está em [CONTRATOS.md](../api/CONTRATOS.md#prioridade-sugerida-orb-95).
+
+| `sugestao_prioridade` | Significado |
+| --- | --- |
+| nulo | Sem sugestão: não tentada, IA desligada, ou a IA falhou, demorou ou respondeu fora da escala |
+| `urgente`, `alta`, `media`, `baixa` | O nível sugerido pela IA. `urgente` é só um rótulo: não reordena a fila nem avisa ninguém (escalar é o ORB-16) |
+| `revisao_humana` | O relato não sustenta uma conclusão. Fica no lugar do nível |
+
+### Decisões de modelagem
+
+- **Colunas em `ocorrencias`**, como a classificação do ORB-87: `sugestao_prioridade`, `prioridade_motivo`, `prioridade_modelo`, `prioridade_sugerida_em`, `prioridade_tentativas`, `prioridade_tentada_em` e `prioridade_base`. Nenhuma tem `GRANT` de `INSERT` ou `UPDATE`: só a função abaixo grava. Por isso não há gatilho de proteção como o `proteger_classificacao`.
+- **Sugestão completa garantida por `CHECK`.** Com nível, sempre há motivo, data e base; sem nível, nenhum dos três. O nível fica na lista fechada da escala.
+- **Tentativa separada da revisão humana.** Tentada sem sugestão (`prioridade_tentativas > 0`, `sugestao_prioridade` nulo) é falha temporária; `revisao_humana` é uma resposta da IA. A nova tentativa e o limite compartilhado de chamadas são do ORB-102.
+- **Base do que foi analisado, em vez de `atualizado_em`.** O `atualizado_em` muda quando a categoria é classificada; a base não. `base_do_relato(id)` é o md5 de local, descrição e complementos (pergunta e resposta, em ordem). A função de gravação guarda a base que a API leu; a fila compara com a base atual e marca `prioridade_desatualizada`. Hoje ninguém edita o relato pela API (só o `status` tem `GRANT UPDATE`, e os complementos não têm `UPDATE`): a regra protege a edição que vier depois.
+- **`relato_para_prioridade(id)`**, com o acesso de quem chama: local, descrição, complementos (`jsonb`, em ordem) e a base, numa leitura só. A RLS de `complementos_ocorrencia` já deixa o síndico do condomínio e o autor lerem; o prestador, a conta bloqueada e outro condomínio não recebem linha.
+- **`registrar_sugestao_prioridade(numero, nivel, motivo, modelo, base)`**, `SECURITY DEFINER` com `SET search_path = ''`, com as regras de acesso da sugestão de categoria (`20261202200000_sugestao_recusa_prestador.sql`): síndico do condomínio, ou o autor com vínculo de morador ou síndico, e conta ativa. Trava a linha (`FOR UPDATE`) e:
+  - não sobrescreve uma sugestão já gravada (devolve o estado atual, inclusive desatualizada);
+  - com `nivel` nulo, registra só a tentativa;
+  - com `base` diferente da atual (o relato mudou enquanto a IA respondia), descarta a resposta e registra só a tentativa.
+  - Erros: `P0002` = número não encontrado (404), `42501` = sem acesso, `22023` = nível fora da escala, sem motivo ou sem base.
+- **Fila.** `fila_ocorrencias` parte da versão do ORB-87; as colunas antigas ficam na mesma ordem e entram, no fim, `sugestao_prioridade`, `prioridade_motivo` e `prioridade_desatualizada`. A ordem da fila não muda. `base_do_relato` é executável por quem está logado porque a fila (`security_invoker`) a chama com o acesso de quem consulta.
+- **Risco aceito**, o mesmo da categoria: com a chave publishable, o síndico ou o autor pode chamar `registrar_sugestao_prioridade` direto e gravar um nível escrito por ele, com a base atual. O alcance é o relato que ele já enxerga, e a sugestão continua sendo só um rótulo.
+
+### Fica de fora
+
+- Nova tentativa após falha e o limite de 5 chamadas compartilhado com a categoria (ORB-102). `reservar_sugestoes_pendentes` e o lote da fila não mudaram.
+- Nova análise de uma sugestão desatualizada.
+- Decisão do síndico sobre a prioridade (ORB-15) e incidentes com vários relatos (ORB-90).
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `33_sugestao_prioridade` | Colunas da fila e de `ocorrencias` (as antigas na mesma ordem); sem gravação direta; `anon` sem `EXECUTE`; auxiliar não executável; leitura do relato com complementos e base (md5); os quatro níveis e a revisão humana; repetição não sobrescreve; nível fora da escala, sem motivo e sem base; tentativa sem nível; número inexistente; outro morador, síndico do Aurora, prestador, conta bloqueada e `anon` não gravam nem leem; síndico do condomínio grava; a classificação de categoria não muda; descrição ou resposta complementar alterada marca desatualizada; resposta com base antiga descartada e contada como tentativa |

@@ -8,8 +8,8 @@ export const MOTIVO_MAX = 200;
 
 // Um relato com "<<<" ou ">>>" poderia fechar o delimitador e escrever fora dele.
 // Cada sequência de 3 ou mais vira 2 caracteres; como a troca é por sequência inteira,
-// ela não cria um delimitador novo com o que está ao lado.
-function neutralizarDelimitadores(texto) {
+// ela não cria um delimitador novo com o que está ao lado. A prioridade (ORB-95) usa a mesma função.
+export function neutralizarDelimitadores(texto) {
   return String(texto ?? '')
     .replace(/<{3,}/g, '<<')
     .replace(/>{3,}/g, '>>')
