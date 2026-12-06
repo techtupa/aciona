@@ -1,6 +1,6 @@
 # Telas do Aciona
 
-Prints do Figma **Aciona · Fluxo do MVP**, exportados em 05/12/2026, com dados fictícios. As regras de design estão no [web/DESIGN.md](../../web/DESIGN.md).
+Prints do Figma **Aciona · Fluxo do MVP**, exportados em 05/12/2026, com dados fictícios. As telas do ORB-14, do ORB-20, do ORB-90 e o detalhe desktop do ORB-110 foram atualizados em 06/12/2026. As regras de design estão no [web/DESIGN.md](../../web/DESIGN.md).
 
 - [Mobile](#mobile), em `mobile/`, com 390 px de largura. É a referência principal.
 - [Desktop](#desktop), em `desktop/`, com 1280 px de largura. Mostra como a mesma tela usa mais espaço.
@@ -51,6 +51,24 @@ Cards atuais. Na dúvida, estas telas valem sobre as outras.
 | [04 Relato completo, envio direto](mobile/ORB-113-04-relato-completo-envio-direto.png) | Relato que já basta: vai direto, sem perguntas. |
 | [05 Falha com relato preservado](mobile/ORB-113-05-falha-com-relato-preservado.png) | Erro no envio, com o relato mantido e "Tentar novamente". |
 
+Depois de "Tentar novamente", quando a API devolve o protocolo, o foco vai para a confirmação (tela 03).
+
+### ORB-14 · Prioridade sugerida pela IA na fila
+
+| Tela | O que mostra |
+| --- | --- |
+| [01 Prioridade na fila](mobile/ORB-14-01-prioridade-na-fila.png) | Cards com a prioridade da IA ("IA · Alta") ou "Revisão humana". |
+| [02 Estados da prioridade](mobile/ORB-14-02-estados-da-prioridade.png) | "Prioridade indisponível" e "Sugestão desatualizada". |
+
+### ORB-90 · Agrupar relatos em um incidente
+
+| Tela | O que mostra |
+| --- | --- |
+| [01 Incidente recolhido](mobile/ORB-90-01-incidente-recolhido.png) | "Agrupamento confirmado" e o incidente fechado, com o número de relatos vinculados. |
+| [02 Revisar agrupamento](mobile/ORB-90-02-revisar-agrupamento.png) | Sugestão da IA com os três relatos, "Confirmar agrupamento" e "Rejeitar sugestão". |
+| [03 Incidente confirmado](mobile/ORB-90-03-incidente-confirmado.png) | Incidente aberto com os relatos vinculados. |
+| [04 Relato AC-0104](mobile/ORB-90-04-relato-ac-0104.png) | Relato dentro do incidente, com "Voltar ao incidente". |
+
 ## Consulta
 
 Os cards mobile ORB-37 a ORB-44 foram cancelados no Linear. As telas servem de referência visual para o mesmo assunto, mas não são escopo de card.
@@ -76,7 +94,10 @@ Telas da primeira versão, anteriores ao mobile. Servem para ver o layout em tel
 | Registro do morador (ORB-11) | [Registrar](desktop/ORB-11-registrar-ocorrencia.png), [exemplo preenchido](desktop/ORB-11-exemplo-preenchido.png), [registro confirmado](desktop/ORB-11-registro-confirmado.png) |
 | Fila do síndico (ORB-17) | [Fila do Vista](desktop/ORB-17-fila-do-vista.png), [fila do Aurora, vazia](desktop/ORB-17-fila-do-aurora.png), [seletor aberto no Vista](desktop/ORB-17-seletor-aberto-vista.png), [seletor aberto no Aurora](desktop/ORB-17-seletor-aberto-aurora.png), [detalhes de AC-0104](desktop/ORB-17-detalhes-ac-0104.png) |
 | Responsáveis (ORB-19 e ORB-58) | [Responsáveis do Vista](desktop/ORB-19-responsaveis-do-vista.png), [configuração salva](desktop/ORB-19-configuracao-salva.png), [perfil sem telefone](desktop/ORB-58-perfil-sem-telefone.png), [Marina salva](desktop/ORB-58-marina-salva.png), [seletor de responsáveis](desktop/ORB-58-seletor-de-responsaveis.png) |
-| Encaminhar (ORB-20 e ORB-58) | [Delegar](desktop/ORB-20-delegar-ocorrencia.png), [agendar](desktop/ORB-20-agendar-atendimento.png), [assumir](desktop/ORB-20-assumir-ocorrencia.png), [encaminhamento salvo](desktop/ORB-20-encaminhamento-salvo.png), [agendamento salvo](desktop/ORB-20-agendamento-salvo.png), [assumida pelo síndico](desktop/ORB-20-assumida-pelo-sindico.png), [sugestão de Marina](desktop/ORB-58-sugestao-de-marina.png), [Marina encaminhada](desktop/ORB-58-marina-encaminhada.png) |
+| Encaminhar (ORB-20 e ORB-58), atualizado em 06/12 | [Delegar](desktop/ORB-20-delegar-ocorrencia.png), [assumir](desktop/ORB-20-assumir-ocorrencia.png), [assumida pelo síndico](desktop/ORB-20-assumida-pelo-sindico.png), [fila após assumir](desktop/ORB-20-fila-apos-assumir.png), [encaminhamento salvo](desktop/ORB-20-encaminhamento-salvo.png), [agendar](desktop/ORB-20-agendar-atendimento.png), [agendamento salvo](desktop/ORB-20-agendamento-salvo.png), [sugestão de Marina](desktop/ORB-58-sugestao-de-marina.png), [Marina encaminhada](desktop/ORB-58-marina-encaminhada.png) |
+| Detalhe do síndico (ORB-110) | [Detalhe com complementos](desktop/ORB-110-detalhe-com-complementos.png) |
+| Prioridade sugerida (ORB-14) | [Prioridade na fila](desktop/ORB-14-prioridade-na-fila.png) |
+| Agrupar em incidente (ORB-90) | [Revisar agrupamento](desktop/ORB-90-revisar-agrupamento.png), [incidente confirmado](desktop/ORB-90-incidente-confirmado.png) |
 | Concluir (ORB-21) | [Registrar a solução](desktop/ORB-21-registrar-a-solucao.png), [solução preenchida](desktop/ORB-21-solucao-preenchida.png), [resolvida e histórico](desktop/ORB-21-resolvida-e-historico.png) |
 | Pendências e andamento (ORB-22) | [Pendências por condomínio](desktop/ORB-22-pendencias-por-condominio.png), [sem pendências no Vista](desktop/ORB-22-sem-pendencias-no-vista.png), [andamento para o morador](desktop/ORB-22-andamento-para-o-morador.png) |
 | Roteiro do time (ORB-23) | [Roteiro de validação](desktop/ORB-23-roteiro-de-validacao.png). Guia de teste, não é tela do produto. |
