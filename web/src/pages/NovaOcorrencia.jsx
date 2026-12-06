@@ -262,13 +262,14 @@ function NovaOcorrencia() {
                 : ''
 
             if (resposta.ok && numero) {
-                // ORB-89 e ORB-96: pede as sugestões de categoria e de prioridade sem esperar a resposta.
+                // ORB-89 e ORB-96: pede as sugestões de categoria e de prioridade sem o morador esperar.
+                // A prioridade só sai depois da resposta da categoria, para a análise já ler a categoria sugerida
+                // (ORB-119). Se a categoria falhar, a prioridade sai do mesmo jeito: o chamarApi nunca lança.
                 // Falha não aparece para o morador: a ocorrência fica "a classificar", com a prioridade
                 // indisponível, e o síndico decide. Vale também para o reenvio (ja_existia), porque a primeira
                 // resposta pode ter se perdido antes destes pedidos; as duas rotas não chamam a IA de novo
                 // se a sugestão já existir.
-                sugerirCategoria(token, numero)
-                sugerirPrioridade(token, numero)
+                sugerirCategoria(token, numero).then(() => sugerirPrioridade(token, numero))
             } else if (resposta.status === 400 && resposta.dados?.campos) {
                 focarPrimeiroCampoInvalido(formRef.current, resposta.dados.campos)
             }
