@@ -378,11 +378,12 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
         return responder(linha);
       }
 
-      // 4. Só local, descrição e complementos vão para a IA; a base fica na API para a gravação.
+      // 4. Só local, descrição e complementos vão para a IA; a base e a categoria que vale (ORB-119) ficam na API
+      // para a gravação. O peso da categoria ainda não entra no prompt.
       const lido = await repositorio.buscarRelatoPrioridade(token, id);
       if (lido.falha) return lido;
       if (lido.dados.length === 0) return { falha: 'nao_encontrada' };
-      const { local, descricao, complementos, base } = lido.dados[0];
+      const { local, descricao, complementos, base, categoria } = lido.dados[0];
 
       const chamada = await ia.completar({
         mensagens: montarMensagensPrioridade({ local, descricao, complementos }),
@@ -395,7 +396,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       // 5. Grava pelo banco, que não sobrescreve uma sugestão e descarta a resposta sobre um relato que mudou.
       // Sem sugestão válida, a chamada só registra a tentativa.
       const gravacao = await repositorio.registrarPrioridade(token, {
-        numero: linha.numero, nivel, motivo: nivel ? validada.motivo : null, modelo: ia.modelo, base,
+        numero: linha.numero, nivel, motivo: nivel ? validada.motivo : null, modelo: ia.modelo, base, categoria,
       });
       const gravada = gravacao.dados?.[0];
       let resultado;

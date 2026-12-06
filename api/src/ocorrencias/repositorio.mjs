@@ -56,9 +56,9 @@ export const repositorioOcorrencias = {
   buscarRelatoPrioridade: (token, id) => consultar(`rpc/relato_para_prioridade?p_id=${id}`, token),
 
   // ORB-95: grava a prioridade (ou só a tentativa, com nível nulo). O banco não sobrescreve uma sugestão
-  // e descarta a resposta se a base mudou.
-  registrarPrioridade: (token, { numero, nivel, motivo, modelo, base }) => gravarPorRpc('registrar_sugestao_prioridade', {
-    p_numero: numero, p_nivel: nivel, p_motivo: motivo, p_modelo: modelo, p_base: base,
+  // e descarta a resposta se a base mudou. ORB-119: com a categoria usada na análise (nula se não havia).
+  registrarPrioridade: (token, { numero, nivel, motivo, modelo, base, categoria }) => gravarPorRpc('registrar_sugestao_prioridade', {
+    p_numero: numero, p_nivel: nivel, p_motivo: motivo, p_modelo: modelo, p_base: base, p_categoria: categoria,
   }, token),
 
   // ORB-87: decisão do síndico. O banco confere o papel e decide entre confirmada e corrigida.
