@@ -19,10 +19,10 @@ test('a escala vai do mais ao menos urgente, cada nível com nome e definição'
 
 test('as definições seguem os critérios do ORB-14', () => {
   assert.deepEqual(Object.fromEntries(NIVEIS.map((n) => [n.slug, n.definicao])), {
-    urgente: 'risco imediato a pessoas relatado, mesmo com outros detalhes faltando.',
+    urgente: 'risco físico a alguém agora (ferimento, fogo, gás, pessoa presa), relatado, mesmo com outros detalhes faltando. Falha de segurança ou de acesso sem risco físico relatado é alta.',
     alta: 'dano em andamento ou piora rápida, ou interrupção de serviço essencial sem alternativa adequada.',
-    media: 'dano ou perda de uso com impacto real, em situação estável e sem sinais de alta ou urgente.',
-    baixa: 'incômodo ou conservação sem perda relevante de uso.',
+    media: 'dano ou perda de uso com impacto real, mesmo que antigo ou estável, sem sinais de alta ou urgente. Perda de iluminação ou de uso de um espaço conta como perda de uso, e serviço parado com alternativa adequada continua media: houve perda de uso, mesmo que contornável.',
+    baixa: 'incômodo ou conservação, só quando nada deixou de funcionar.',
   });
 });
 
@@ -85,8 +85,8 @@ test('o prompt traz a escala, a revisão humana e o limite da IA', () => {
   assert.match(sistema.content, /só fatos que estão no relato/);
   // a IA só sugere: não avisa ninguém nem despacha atendimento (ORB-16)
   assert.match(sistema.content, /não aciona ninguém/);
-  // regra geral: o prompt não cita os casos da avaliação. Os exemplos de alternativa adequada são gerais.
-  assert.doesNotMatch(sistema.content, /gás|lâmpada|vazamento|portão|infiltra|interfone|torneira|faísca/i);
+  // regra geral: o prompt não cita os casos da avaliação. Os exemplos (alternativa adequada e os riscos de urgente) são gerais.
+  assert.doesNotMatch(sistema.content, /lâmpada|vazamento|portão|infiltra|interfone|torneira|faísca|cadeira|água/i);
 });
 
 test('o prompt define alternativa adequada, com exemplos gerais', () => {
@@ -100,11 +100,19 @@ test('o prompt define alternativa adequada, com exemplos gerais', () => {
 test('revisão humana (ORB-14): problema incerto ou falta um fato que pode levar a alta ou urgente', () => {
   const [sistema] = montarMensagens({ local: 'Hall', descricao: 'Lâmpada apagada.' });
   assert.match(sistema.content, /não permite saber qual é o problema, ou quando falta um fato que pode levar o caso a alta ou urgente/);
-  assert.match(sistema.content, /se há alternativa adequada a um serviço essencial parado/);
   assert.match(sistema.content, /o motivo diz o que esclarecer/);
   assert.match(sistema.content, /Nos outros casos, escolha o nível pelo que foi descrito, sem supor riscos/);
   // a regra antiga (o que o relato não diz conta como ausente) saiu
   assert.doesNotMatch(sistema.content, /conta como ausente|sem pedir mais detalhes|só quando o relato/);
+});
+
+test('alternativa (ORB-14, 2ª rodada): esclarecer só quando o relato não diz e o serviço parado afeta parte das pessoas', () => {
+  const [sistema] = montarMensagens({ local: 'Hall', descricao: 'Lâmpada apagada.' });
+  assert.match(sistema.content,
+    /peça esclarecimento só quando o relato não diz se há alternativa e o serviço parado afeta só parte das pessoas/);
+  assert.match(sistema.content, /Se o relato já mostra que todos foram afetados ou que não há outra opção, decida sem pedir revisão/);
+  // o exemplo da 1ª rodada levava a pedir revisão para qualquer serviço parado
+  assert.doesNotMatch(sistema.content, /por exemplo, se há alternativa adequada a um serviço essencial parado/);
 });
 
 test('tentativa de injeção fica entre os delimitadores, como dado', () => {
@@ -216,7 +224,7 @@ test('a dica diz que o nível vem dos fatos: a categoria não sobe nem baixa o n
   assert.match(sistema.content, /não decide "revisao_humana": ela vem só do que o relato descreve ou deixa em aberto/);
   assert.match(sistema.content, /O motivo cita fatos do relato, não a categoria/);
   // regra geral: a dica não cita os casos da avaliação
-  assert.doesNotMatch(sistema.content, /gás|lâmpada|vazamento|portão|infiltra|interfone|torneira|faísca/i);
+  assert.doesNotMatch(sistema.content, /lâmpada|vazamento|portão|infiltra|interfone|torneira|faísca|cadeira|água/i);
 });
 
 test('o nome da categoria não consegue fechar o delimitador', () => {
