@@ -116,9 +116,9 @@ describe('PUT /ocorrencias/:numero/encaminhamento', () => {
     assert.deepEqual(pedidoDeGravacao(), { p_numero: 'AC-0042', p_usuario_id: null });
   });
 
-  test('assumir ignora um usuario_id enviado: o autor e o responsável vêm do token', async () => {
+  test('um autor enviado no corpo é ignorado: o autor vem do token', async () => {
     cenario.supabase.responder(ocorrencia, sindico, gravado());
-    await gravar({ acao: 'assumir', usuario_id: PESSOA, autor: PESSOA });
+    await gravar({ acao: 'assumir', autor: PESSOA, autor_id: PESSOA });
     assert.deepEqual(pedidoDeGravacao(), { p_numero: 'AC-0042', p_usuario_id: null });
   });
 
@@ -137,11 +137,14 @@ describe('PUT /ocorrencias/:numero/encaminhamento', () => {
 
   const ACAO = { acao: 'Use assumir ou delegar.' };
   const USUARIO = { usuario_id: 'Informe a pessoa responsável.' };
+  const COM_PESSOA = { usuario_id: 'Não informe a pessoa ao assumir.' };
   for (const [nome, corpo, campos] of [
     ['sem acao', {}, ACAO],
     ['acao desconhecida', { acao: 'agendar' }, ACAO],
     ['corpo null', 'null', ACAO],
     ['corpo em lista', ['assumir'], ACAO],
+    ['assumir com usuario_id', { acao: 'assumir', usuario_id: PESSOA }, COM_PESSOA],
+    ['assumir com usuario_id nulo', { acao: 'assumir', usuario_id: null }, COM_PESSOA],
     ['delegar sem usuario_id', { acao: 'delegar' }, USUARIO],
     ['delegar com usuario_id que não é uuid', { acao: 'delegar', usuario_id: 'paulo' }, USUARIO],
     ['delegar com usuario_id numérico', { acao: 'delegar', usuario_id: 7 }, USUARIO],

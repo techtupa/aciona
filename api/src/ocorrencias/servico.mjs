@@ -30,6 +30,7 @@ const RESPOSTA_MAX = 500;
 
 const ACAO_INVALIDA = 'Use assumir ou delegar.';
 const SEM_PESSOA = 'Informe a pessoa responsável.';
+const PESSOA_AO_ASSUMIR = 'Não informe a pessoa ao assumir.';
 const PESSOA_INELEGIVEL = 'Escolha uma pessoa elegível neste condomínio.';
 
 // ORB-98: até 5 sugestões pendentes por abertura da fila. O banco também recusa mais que isso.
@@ -91,8 +92,12 @@ function interpretarErroDaClassificacao({ status, corpo }) {
 }
 
 // ORB-116: o corpo do PUT. Assumir não leva pessoa (o banco usa a do token); delegar leva.
+// Encaminhar não tem volta: um pedido ambíguo (assumir com pessoa) é recusado, sem escolher por quem pediu.
 function validarEncaminhamento(dados) {
-  if (dados?.acao === 'assumir') return { usuarioId: null };
+  if (dados?.acao === 'assumir') {
+    if (Object.hasOwn(dados, 'usuario_id')) return { campos: { usuario_id: PESSOA_AO_ASSUMIR } };
+    return { usuarioId: null };
+  }
   if (dados?.acao !== 'delegar') return { campos: { acao: ACAO_INVALIDA } };
   const { usuario_id: pessoa } = dados;
   if (typeof pessoa !== 'string' || !FORMATO_UUID.test(pessoa)) return { campos: { usuario_id: SEM_PESSOA } };
