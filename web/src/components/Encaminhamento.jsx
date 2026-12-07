@@ -71,6 +71,7 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
     const resultado = useRef(null)
     const pessoa = useRef(null)
     const semNinguem = useRef(null)
+    const tentar = useRef(null)
     const status = estado.dados?.status
 
     useEffect(() => {
@@ -108,6 +109,10 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
     useEffect(() => {
         if (estado.focarResultado && document.activeElement === document.body) resultado.current?.focus()
     }, [estado.focarResultado])
+
+    useEffect(() => {
+        if (estado.focarFalha && document.activeElement === document.body) tentar.current?.focus()
+    }, [estado.focarFalha])
 
     useEffect(() => {
         if (estado.focarLista && document.activeElement === document.body) {
@@ -291,14 +296,16 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
         }
 
         if (vista.falha) {
+            // O texto do botão não muda: ele está no alerta, que seria lido inteiro de novo.
             return (
                 <FeedbackMessage variant="error" title={FALHA_AO_CARREGAR}>
                     <Button
+                        ref={tentar}
                         variant="secondary"
                         onClick={() => dispatch({ tipo: ACAO.TENTAR_DE_NOVO })}
                         aria-disabled={vista.tentando || undefined}
                     >
-                        {vista.tentando ? TEXTOS.carregando : TEXTOS.tentarNovamente}
+                        {TEXTOS.tentarNovamente}
                     </Button>
                 </FeedbackMessage>
             )

@@ -63,6 +63,7 @@ export function estadoInicial() {
     aviso: null, // { tipo: 'erro', texto, campo? }
     focarResultado: false, // saiu da tela o botão que tinha o foco, e o conteúdo entrou no lugar
     focarLista: null, // o mesmo, para os botões da lista de pessoas: o id do pedido atendido
+    focarFalha: false, // a releitura depois de um envio falhou: o foco vai para "Tentar novamente"
   }
 }
 
@@ -116,7 +117,8 @@ function aoCarregar(estado, { cargaId, dados, areas, designacoes, nome }) {
 function aoFalharCarga(estado, { cargaId, status }) {
   if (cargaId !== estado.cargaId) return estado
   const carga = CARGA_POR_STATUS[status] ?? 'falha'
-  return { ...estado, carga, recarregando: false, tentando: false }
+  const focarFalha = estado.recarregando && carga === 'falha'
+  return { ...estado, carga, recarregando: false, tentando: false, focarFalha }
 }
 
 function aoTentarDeNovo(estado) {
@@ -281,6 +283,7 @@ export function derivar(estado, { condominio, agora }) {
     carregando: carga === 'carregando',
     falha: carga === 'falha',
     tentando: estado.tentando,
+    focarFalha: estado.focarFalha,
     naoEncontrada: carga === 'nao_encontrada',
     semSessao: carga === 'sem_sessao',
     acao,

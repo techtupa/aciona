@@ -152,6 +152,27 @@ describe('carga do encaminhamento', () => {
   })
 })
 
+describe('falha na releitura depois do conflito', () => {
+  const conflito = () => responder(enviar(pronta()), erro(409, { error: 'responsavel_alterado' }))
+  const semReleitura = () => carregar(conflito(), { ...respostas(), areas: erro(503) })
+
+  test('o foco vai para o "Tentar novamente" que entra no lugar do botão de salvar', () => {
+    assert.equal(ver(semReleitura()).falha, true)
+    assert.equal(ver(semReleitura()).focarFalha, true)
+  })
+
+  test('recuperada pelo botão, o foco vai para o conteúdo', () => {
+    const estado = carregar(fazer(semReleitura(), ACAO.TENTAR_DE_NOVO), respostas(ENCAMINHADA))
+    assert.equal(ver(estado).focarResultado, true)
+    assert.equal(ver(estado).focarFalha, false)
+  })
+
+  test('a falha ao abrir a seção não puxa o foco', () => {
+    const estado = carregar(estadoInicial(), { ...respostas(), areas: erro(503) })
+    assert.equal(ver(estado).focarFalha, false)
+  })
+})
+
 describe('botões da lista de pessoas', () => {
   const falhar = (estado) => reducer(estado, acaoDasPessoas(estado.pedidoDaLista, erro(503)))
   const pedir = (estado) => fazer(estado, ACAO.PEDIR_PESSOAS)
