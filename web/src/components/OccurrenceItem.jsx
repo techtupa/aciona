@@ -5,6 +5,7 @@ import CategoriaEditor from './CategoriaEditor'
 import './OccurrenceItem.css'
 import { ChevronRight, MapPin } from 'lucide-react'
 import { STATUS } from '../ocorrencias/status'
+import { textoDoResponsavelNaFila } from '../encaminhamento/textos'
 import { categoriaVigente, rotuloDaClassificacao } from '../ocorrencias/categorias'
 
 function OccurrenceItem({
@@ -96,7 +97,11 @@ function OccurrenceItem({
 
                 <div className="occurrence-item__location">
                     <MapPin size={16} aria-hidden="true" />
-                    <span>{occurrence.location}</span>
+                    <span>
+                        {[occurrence.location, textoDoResponsavelNaFila(occurrence.responsible)]
+                            .filter(Boolean)
+                            .join(' · ')}
+                    </span>
                 </div>
 
                 {renderClassification()}

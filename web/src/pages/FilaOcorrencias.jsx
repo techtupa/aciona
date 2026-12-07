@@ -23,6 +23,7 @@ function toOccurrence(item) {
         status: item.status,
         createdAt: item.criado_em,
         classification: item.classificacao,
+        responsible: item.responsavel,
     }
 }
 
