@@ -259,9 +259,7 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
     function renderConteudo() {
         if (vista.carregando) {
             return (
-                <p className="encaminhamento__dica" role="status">
-                    {TEXTOS.carregando}
-                </p>
+                <p className="encaminhamento__dica">{TEXTOS.carregando}</p>
             )
         }
 
