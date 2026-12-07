@@ -33,7 +33,8 @@
     font-size: 16px;
 }
 
-.responsavel-form select:focus-visible {
+.responsavel-form select:focus-visible,
+.responsavel-form__contato:focus-visible {
     outline: 3px solid var(--color-focus);
     outline-offset: 2px;
 }

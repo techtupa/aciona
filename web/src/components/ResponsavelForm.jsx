@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import Button from './Button'
 import { TEXTOS } from '../responsaveis/textos'
 import './ResponsavelForm.css'
@@ -7,6 +8,16 @@ function ResponsavelForm({ vista, onArea, onPessoa, onPedirPessoas, onSalvar, on
     const { aviso } = vista
     const mensagem = aviso && aviso.tipo !== 'erro' ? aviso.texto : ''
     const erro = aviso?.tipo === 'erro' ? aviso.texto : ''
+    const pessoa = useRef(null)
+    const contato = useRef(null)
+
+    // Quando o botão com o foco sai, o foco vai para a lista; vazia, a caixa fica desabilitada, e ele vai
+    // para a linha abaixo dela. Se a pessoa já foi para outro ponto, fica onde está.
+    useEffect(() => {
+        if (!vista.focarLista || document.activeElement !== document.body) return
+        const destino = pessoa.current.disabled ? contato.current : pessoa.current
+        destino.focus()
+    }, [vista.focarLista])
 
     function enviar(event) {
         event.preventDefault()
@@ -33,6 +44,7 @@ function ResponsavelForm({ vista, onArea, onPessoa, onPedirPessoas, onSalvar, on
 
             <label htmlFor="responsavel-pessoa">Responsável</label>
             <select
+                ref={pessoa}
                 id="responsavel-pessoa"
                 value={vista.pessoaId}
                 disabled={vista.pessoaDesabilitada}
@@ -47,7 +59,13 @@ function ResponsavelForm({ vista, onArea, onPessoa, onPedirPessoas, onSalvar, on
                 ))}
             </select>
 
-            <p id="responsavel-contato" className="responsavel-form__contato" aria-live="polite">
+            <p
+                ref={contato}
+                tabIndex={-1}
+                id="responsavel-contato"
+                className="responsavel-form__contato"
+                aria-live="polite"
+            >
                 {vista.contato}
             </p>
 
@@ -57,12 +75,20 @@ function ResponsavelForm({ vista, onArea, onPessoa, onPedirPessoas, onSalvar, on
                 </p>
             )}
             {vista.tentarDaLista && (
-                <Button variant="secondary" onClick={onPedirPessoas}>
-                    {TEXTOS.tentarDeNovo}
+                <Button
+                    variant="secondary"
+                    onClick={onPedirPessoas}
+                    aria-disabled={vista.buscandoDeNovo || undefined}
+                >
+                    {vista.buscandoDeNovo ? TEXTOS.carregando : TEXTOS.tentarDeNovo}
                 </Button>
             )}
             {vista.temMais && (
-                <Button variant="secondary" onClick={onPedirPessoas} disabled={vista.maisDesabilitado}>
+                <Button
+                    variant="secondary"
+                    onClick={onPedirPessoas}
+                    aria-disabled={vista.maisDesabilitado || undefined}
+                >
                     {vista.buscandoMais ? TEXTOS.carregando : TEXTOS.mostrarMaisPessoas}
                 </Button>
             )}

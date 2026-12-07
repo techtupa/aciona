@@ -38,6 +38,7 @@ export function estadoInicial(condominioId) {
     falhaNaLista: false,
     pedidoDaLista: null,
     ultimaLista: 0,
+    focarLista: null, // saiu da tela o botão que pediu a lista: o id do pedido atendido
     areaId: null,
     pessoaId: '',
     salvando: false,
@@ -59,9 +60,10 @@ function pessoaEscolhida(estado) {
   return opcoesDaArea(estado).some((opcao) => opcao.id === estado.pessoaId)
 }
 
-function pedirPessoas(estado, pagina = estado.pagina + 1) {
+// `peloBotao`: pedida em "Mostrar mais pessoas" ou "Tentar de novo".
+function pedirPessoas(estado, pagina = estado.pagina + 1, peloBotao = false) {
   const id = estado.ultimaLista + 1
-  const pedidoDaLista = { id, areaId: estado.areaId, pagina }
+  const pedidoDaLista = { id, areaId: estado.areaId, pagina, ...(peloBotao && { peloBotao }) }
   return { ...estado, ultimaLista: id, pedidoDaLista, falhaNaLista: false }
 }
 
@@ -166,7 +168,15 @@ function aoSelecionarArea(estado, { areaId }) {
 function aoPedirPessoas(estado) {
   if (!podeMexer(estado) || estado.pedidoDaLista) return estado
   if (!estado.falhaNaLista && !estado.temMais) return estado
-  return pedirPessoas(estado)
+  return pedirPessoas(estado, estado.pagina + 1, true)
+}
+
+// O botão sai quando a primeira página chega ou quando não há mais o que mostrar; aí o foco vai para a lista.
+function aoReceberEFocar(estado, acao) {
+  const novo = aoReceberPessoas(estado, acao)
+  if (novo === estado) return estado
+  const { id, pagina, peloBotao } = estado.pedidoDaLista
+  return { ...novo, focarLista: peloBotao && (pagina === 1 || !novo.temMais) ? id : null }
 }
 
 function aoSelecionarPessoa(estado, { pessoaId }) {
@@ -236,7 +246,7 @@ const TRATAMENTO = {
   [ACAO.CARREGAR_FALHA]: aoFalharCarga,
   [ACAO.TENTAR_DE_NOVO]: aoTentarDeNovo,
   [ACAO.PEDIR_PESSOAS]: aoPedirPessoas,
-  [ACAO.PESSOAS_OK]: aoReceberPessoas,
+  [ACAO.PESSOAS_OK]: aoReceberEFocar,
   [ACAO.PESSOAS_FALHA]: aoFalharPessoas,
   [ACAO.SELECIONAR_AREA]: aoSelecionarArea,
   [ACAO.SELECIONAR_PESSOA]: aoSelecionarPessoa,
@@ -259,6 +269,9 @@ export function derivar(estado) {
 
   const nadaLido = estado.pagina === 0
   const esperando = nadaLido && (estado.pedidoDaLista !== null || estado.recarregando)
+
+  // Na primeira página, um pedido pelo botão é a nova tentativa.
+  const buscandoDeNovo = nadaLido && Boolean(estado.pedidoDaLista?.peloBotao)
 
   let contato = TEXTOS.escolhaUmaPessoa
   let opcaoVazia = TEXTOS.selecionePessoa
@@ -287,7 +300,9 @@ export function derivar(estado) {
     opcoes,
     opcaoVazia,
     falhaDaLista: estado.falhaNaLista,
-    tentarDaLista: estado.falhaNaLista && estado.pagina === 0,
+    tentarDaLista: buscandoDeNovo || (estado.falhaNaLista && nadaLido),
+    buscandoDeNovo,
+    focarLista: estado.focarLista,
     temMais: estado.temMais,
     buscandoMais: estado.temMais && estado.pedidoDaLista?.pagina > 1,
     maisDesabilitado: ocupado || estado.pedidoDaLista !== null,

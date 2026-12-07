@@ -807,3 +807,63 @@ describe('mostrar mais pessoas', () => {
     assert.equal(pedirMais(depois), depois)
   })
 })
+
+describe('botões da lista de pessoas e o foco', () => {
+  const pessoa = (id) => ({ usuario_id: id, nome_completo: id, areas: [{ id: 1, nome: 'Elétrica' }] })
+  const ANA = pessoa('u-ana')
+  const BIA = pessoa('u-bia')
+
+  const pagina = (estado, pessoas, total) =>
+    reducer(estado, { tipo: ACAO.PESSOAS_OK, listaId: estado.pedidoDaLista.id, pessoas, total, porPagina: 1 })
+  const falhar = (estado) =>
+    reducer(estado, { tipo: ACAO.PESSOAS_FALHA, listaId: estado.pedidoDaLista.id, status: 503 })
+  const pedir = (estado) => reducer(estado, { tipo: ACAO.PEDIR_PESSOAS })
+  const listaFalhou = () => falhar(semLista())
+
+  test('"Tentar de novo" continua na tela, indisponível, até a lista chegar', () => {
+    const tentando = pedir(listaFalhou())
+    assert.equal(derivar(tentando).tentarDaLista, true)
+    assert.equal(derivar(tentando).buscandoDeNovo, true)
+    assert.equal(derivar(tentando).falhaDaLista, false)
+    assert.equal(pedir(tentando), tentando)
+  })
+
+  test('na nova falha o botão volta a ficar disponível, com o aviso', () => {
+    const vista = derivar(falhar(pedir(listaFalhou())))
+    assert.equal(vista.tentarDaLista, true)
+    assert.equal(vista.buscandoDeNovo, false)
+    assert.equal(vista.falhaDaLista, true)
+  })
+
+  test('a primeira leitura da área não mostra "Tentar de novo"', () => {
+    assert.equal(derivar(semLista()).tentarDaLista, false)
+  })
+
+  test('recuperada a lista, o botão sai e o foco vai para ela, com ou sem gente', () => {
+    for (const [pessoas, total] of [[[ANA], 2], [[], 0]]) {
+      const vista = derivar(pagina(pedir(listaFalhou()), pessoas, total))
+      assert.equal(vista.tentarDaLista, false)
+      assert.ok(vista.focarLista)
+    }
+  })
+
+  test('na última página, "Mostrar mais pessoas" sai e o foco vai para a lista', () => {
+    const vista = derivar(pagina(pedir(pagina(semLista(), [ANA], 2)), [BIA], 2))
+    assert.equal(vista.temMais, false)
+    assert.ok(vista.focarLista)
+  })
+
+  test('com mais páginas, ou se a página falhar, o foco fica no botão', () => {
+    const comMais = () => pagina(semLista(), [ANA], 3)
+    const maisUma = derivar(pagina(pedir(comMais()), [BIA], 3))
+    assert.equal(maisUma.temMais, true)
+    assert.equal(maisUma.focarLista, null)
+    const falha = derivar(falhar(pedir(comMais())))
+    assert.equal(falha.temMais, true)
+    assert.equal(falha.focarLista, null)
+  })
+
+  test('uma lista que ninguém pediu pelo botão não move o foco', () => {
+    assert.equal(derivar(pagina(semLista(), [ANA], 1)).focarLista, null)
+  })
+})
