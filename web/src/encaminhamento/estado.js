@@ -1,0 +1,308 @@
+import { categoriaVigente, categoriasDasAreas, rotuloDaClassificacao } from '../ocorrencias/categorias.js'
+import { ACAO as DE_RESPONSAVEIS } from '../responsaveis/estado.js'
+import { haMais, juntarPagina } from '../responsaveis/paginas.js'
+import { areaDaCategoria, sugerirResponsavel } from './sugestao.js'
+import {
+  TEXTOS,
+  linhaDoEncaminhamento,
+  textoDaEscolha,
+  textoDaOpcao,
+  textoDaSugestao,
+  textoDeQuemAssume,
+  textoDoResponsavelAtual,
+} from './textos.js'
+
+// Estado do encaminhamento de uma ocorrência. Tudo aqui é puro: o componente chama a API e conta o que
+// aconteceu por ações. Os identificadores seguem os de `src/responsaveis/estado.js`: `cargaId` para a
+// leitura, `pedidoDaLista` para a página de pessoas e `pedido` para o envio. Resposta antiga é descartada.
+// Uma ocorrência por estado: quem usa remonta (key) ao abrir outra.
+export const ACAO = {
+  CARREGAR_OK: 'carregar_ok',
+  CARREGAR_FALHA: 'carregar_falha',
+  TENTAR_DE_NOVO: 'tentar_de_novo',
+  PEDIR_PESSOAS: 'pedir_pessoas',
+  PESSOAS_OK: DE_RESPONSAVEIS.PESSOAS_OK,
+  PESSOAS_FALHA: DE_RESPONSAVEIS.PESSOAS_FALHA,
+  ESCOLHER_ACAO: 'escolher_acao',
+  SELECIONAR_PESSOA: 'selecionar_pessoa',
+  CATEGORIA_SALVA: 'categoria_salva',
+  ENVIAR: 'enviar',
+  ENVIO_OK: 'envio_ok',
+  ENVIO_FALHA: 'envio_falha',
+}
+
+// Sem acesso aparece igual a não encontrada (DESIGN.md). O que não está aqui é falha.
+const CARGA_POR_STATUS = { 401: 'sem_sessao', 403: 'nao_encontrada', 404: 'nao_encontrada' }
+
+const LISTA_VAZIA = {
+  pessoas: [],
+  pagina: 0,
+  temMais: false,
+  falhaNaLista: false,
+  pedidoDaLista: null,
+  pessoaId: '',
+  escolhidaNaMao: false,
+}
+
+export function estadoInicial() {
+  return {
+    carga: 'carregando', // 'carregando' | 'pronta' | 'falha' | 'nao_encontrada' | 'sem_sessao'
+    cargaId: 0,
+    recarregando: false,
+    dados: null, // o que o GET e o PUT de encaminhamento devolvem
+    areas: [],
+    designacoes: [],
+    nome: null, // de quem está logado
+    acao: 'delegar',
+    ...LISTA_VAZIA,
+    ultimaLista: 0,
+    pedido: null,
+    ultimoPedido: 0,
+    aviso: null, // { tipo: 'erro', texto }
+    salvou: false,
+  }
+}
+
+// Só se encaminha o que não tem responsável nem está resolvido.
+function podeEncaminhar(dados) {
+  return Boolean(dados) && !dados.responsavel && dados.status !== 'resolvida'
+}
+
+function podeMexer(estado) {
+  return (
+    estado.carga === 'pronta' &&
+    !estado.recarregando &&
+    !estado.pedido &&
+    podeEncaminhar(estado.dados)
+  )
+}
+
+function listaSemNinguem(estado) {
+  return estado.pagina > 0 && estado.pessoas.length === 0
+}
+
+function pedirPessoas(estado, pagina = estado.pagina + 1) {
+  const id = estado.ultimaLista + 1
+  const areaId = areaDaCategoria(estado.dados.classificacao, estado.areas)?.id ?? null
+  return {
+    ...estado,
+    ultimaLista: id,
+    pedidoDaLista: { id, areaId, pagina },
+    falhaNaLista: false,
+  }
+}
+
+function aoCarregar(estado, { cargaId, dados, areas, designacoes, nome }) {
+  if (cargaId !== estado.cargaId) return estado
+  const lido = {
+    ...estado,
+    ...LISTA_VAZIA,
+    carga: 'pronta',
+    recarregando: false,
+    dados,
+    areas,
+    designacoes,
+    nome,
+  }
+  return podeEncaminhar(dados) ? pedirPessoas(lido, 1) : lido
+}
+
+function aoFalharCarga(estado, { cargaId, status }) {
+  if (cargaId !== estado.cargaId) return estado
+  return { ...estado, carga: CARGA_POR_STATUS[status] ?? 'falha', recarregando: false }
+}
+
+function aoTentarDeNovo(estado) {
+  const { cargaId, ultimaLista, ultimoPedido } = estado
+  return { ...estadoInicial(), cargaId: cargaId + 1, ultimaLista, ultimoPedido }
+}
+
+// Quem o síndico escolheu à mão continua escolhido; sem isso, vale a pessoa sugerida, se ela já veio.
+function aoReceberPessoas(estado, { listaId, pessoas, total, porPagina }) {
+  if (estado.pedidoDaLista?.id !== listaId) return estado
+  const { pagina } = estado.pedidoDaLista
+  let juntas = juntarPagina(pagina === 1 ? [] : estado.pessoas, pessoas)
+  const temMais = haMais({ total, porPagina, pagina, carregadas: juntas.length, recebidas: pessoas.length })
+
+  let { pessoaId } = estado
+  if (estado.escolhidaNaMao) {
+    // Com outra área na frente, quem foi escolhido pode ter ido para uma página seguinte.
+    juntas = juntarPagina(juntas, estado.pessoas.filter((pessoa) => pessoa.usuario_id === pessoaId))
+  } else {
+    const sugerida = sugerirResponsavel({ ...estado, classificacao: estado.dados.classificacao })
+    const veio = juntas.some((pessoa) => pessoa.usuario_id === sugerida?.usuarioId)
+    pessoaId = veio ? sugerida.usuarioId : ''
+  }
+
+  return {
+    ...estado,
+    pedidoDaLista: null,
+    pessoas: juntas,
+    pagina,
+    temMais,
+    pessoaId,
+    acao: juntas.length === 0 ? 'assumir' : estado.acao,
+  }
+}
+
+// Se falhar a primeira página, não sobra lista para salvar.
+function aoFalharPessoas(estado, { listaId, status }) {
+  if (estado.pedidoDaLista?.id !== listaId) return estado
+  const semLista = estado.pedidoDaLista.pagina === 1 ? LISTA_VAZIA : {}
+  return {
+    ...estado,
+    ...semLista,
+    carga: status === 401 ? 'sem_sessao' : estado.carga,
+    pedidoDaLista: null,
+    falhaNaLista: true,
+  }
+}
+
+// Pede a página que falta: a seguinte, ou a que falhou.
+function aoPedirPessoas(estado) {
+  if (!podeMexer(estado) || estado.pedidoDaLista) return estado
+  if (!estado.falhaNaLista && !estado.temMais) return estado
+  return pedirPessoas(estado)
+}
+
+function aoEscolherAcao(estado, { acao }) {
+  if (!podeMexer(estado) || (acao === 'delegar' && listaSemNinguem(estado))) return estado
+  return { ...estado, acao, aviso: null }
+}
+
+function aoSelecionarPessoa(estado, { pessoaId }) {
+  if (!podeMexer(estado)) return estado
+  return { ...estado, pessoaId, escolhidaNaMao: pessoaId !== '', aviso: null }
+}
+
+// Com outra área, a lista é relida para trazer na frente quem a atende. Nada é gravado aqui.
+function aoSalvarCategoria(estado, { classificacao }) {
+  if (!estado.dados) return estado
+  const antes = areaDaCategoria(estado.dados.classificacao, estado.areas)?.id
+  const novo = { ...estado, dados: { ...estado.dados, classificacao }, aviso: null }
+  const depois = areaDaCategoria(classificacao, estado.areas)?.id
+  if (antes === depois || !podeEncaminhar(estado.dados)) return novo
+  return pedirPessoas({ ...novo, pessoaId: estado.escolhidaNaMao ? estado.pessoaId : '' }, 1)
+}
+
+function aoEnviar(estado) {
+  if (!podeMexer(estado)) return estado
+  const { acao, pessoaId } = estado
+  const delegando = acao === 'delegar'
+  if (delegando && !estado.pessoas.some((pessoa) => pessoa.usuario_id === pessoaId)) return estado
+  const id = estado.ultimoPedido + 1
+  const corpo = delegando ? { acao, usuario_id: pessoaId } : { acao }
+  return { ...estado, pedido: { id, corpo }, ultimoPedido: id, aviso: null }
+}
+
+function aoConfirmar(estado, { pedidoId, dados }) {
+  if (estado.pedido?.id !== pedidoId) return estado
+  return { ...estado, pedido: null, pedidoDaLista: null, dados, salvou: true }
+}
+
+const erro = (texto) => ({ tipo: 'erro', texto })
+
+function aoFalharEnvio(estado, { pedidoId, status, dados }) {
+  if (estado.pedido?.id !== pedidoId) return estado
+  const encerrado = { ...estado, pedido: null }
+
+  if (CARGA_POR_STATUS[status]) return { ...encerrado, carga: CARGA_POR_STATUS[status] }
+  // Outra pessoa encaminhou: lê tudo de novo.
+  if (status === 409 && dados?.error === 'responsavel_alterado') {
+    return {
+      ...encerrado,
+      cargaId: estado.cargaId + 1,
+      recarregando: true,
+      pedidoDaLista: null,
+      aviso: erro(TEXTOS.conflito),
+    }
+  }
+  // A pessoa deixou de ser elegível: relê a lista e mantém a ação.
+  const recusa = dados?.campos?.usuario_id
+  if (status === 400 && recusa && estado.pedido.corpo.acao === 'delegar') {
+    return pedirPessoas(
+      { ...encerrado, pessoaId: '', escolhidaNaMao: false, aviso: erro(recusa) },
+      1,
+    )
+  }
+  // Qualquer outra falha preserva a escolha.
+  return { ...encerrado, aviso: erro(TEXTOS.falhaAoSalvar) }
+}
+
+const TRATAMENTO = {
+  [ACAO.CARREGAR_OK]: aoCarregar,
+  [ACAO.CARREGAR_FALHA]: aoFalharCarga,
+  [ACAO.TENTAR_DE_NOVO]: aoTentarDeNovo,
+  [ACAO.PEDIR_PESSOAS]: aoPedirPessoas,
+  [ACAO.PESSOAS_OK]: aoReceberPessoas,
+  [ACAO.PESSOAS_FALHA]: aoFalharPessoas,
+  [ACAO.ESCOLHER_ACAO]: aoEscolherAcao,
+  [ACAO.SELECIONAR_PESSOA]: aoSelecionarPessoa,
+  [ACAO.CATEGORIA_SALVA]: aoSalvarCategoria,
+  [ACAO.ENVIAR]: aoEnviar,
+  [ACAO.ENVIO_OK]: aoConfirmar,
+  [ACAO.ENVIO_FALHA]: aoFalharEnvio,
+}
+
+export function reducer(estado, acao) {
+  const tratar = TRATAMENTO[acao.tipo]
+  return tratar ? tratar(estado, acao) : estado
+}
+
+// A linha abaixo da caixa "Responsável".
+function dica(estado, sugerida, condominio) {
+  if (listaSemNinguem(estado)) return TEXTOS.semElegivel
+  if (estado.pessoas.length === 0) return ''
+  const escolheuSugerida = sugerida && sugerida.usuarioId === estado.pessoaId
+  return escolheuSugerida
+    ? textoDaSugestao(sugerida.areaNome, condominio)
+    : textoDaEscolha(condominio)
+}
+
+// O que a tela mostra, calculado do estado.
+export function derivar(estado, { condominio, agora }) {
+  const { carga, dados, pessoas, pagina, pessoaId, pedidoDaLista, acao } = estado
+  const situacao = {
+    carregando: carga === 'carregando',
+    falha: carga === 'falha',
+    naoEncontrada: carga === 'nao_encontrada',
+    semSessao: carga === 'sem_sessao',
+    acao,
+  }
+  if (!dados) return situacao
+
+  const sugerida = sugerirResponsavel({ ...estado, classificacao: dados.classificacao })
+  const ocupado = Boolean(estado.pedido) || estado.recarregando
+  const escolhida = pessoas.some((pessoa) => pessoa.usuario_id === pessoaId)
+  let opcaoVazia = TEXTOS.selecionePessoa
+  if (pagina === 0 && pedidoDaLista) opcaoVazia = TEXTOS.carregando
+  else if (listaSemNinguem(estado)) opcaoVazia = TEXTOS.nenhumaPessoa
+
+  return {
+    ...situacao,
+    status: dados.status,
+    responsavelAtual: textoDoResponsavelAtual(dados.responsavel),
+    encaminhamento: linhaDoEncaminhamento(dados, agora),
+    podeEncaminhar: podeEncaminhar(dados),
+    rotuloDaClassificacao: rotuloDaClassificacao(dados.classificacao.estado),
+    categoria: categoriaVigente(dados.classificacao),
+    categorias: categoriasDasAreas(estado.areas),
+    delegarDesabilitado: listaSemNinguem(estado),
+    acoesDesabilitadas: ocupado,
+    opcoes: pessoas.map((pessoa) => ({ id: pessoa.usuario_id, texto: textoDaOpcao(pessoa) })),
+    opcaoVazia,
+    pessoaId,
+    pessoaDesabilitada: ocupado || pessoas.length === 0,
+    dica: dica(estado, sugerida, condominio),
+    falhaDaLista: estado.falhaNaLista,
+    tentarDaLista: estado.falhaNaLista && pagina === 0,
+    temMais: estado.temMais,
+    buscandoMais: estado.temMais && pedidoDaLista?.pagina > 1,
+    maisDesabilitado: ocupado || pedidoDaLista !== null,
+    quemAssume: textoDeQuemAssume(estado.nome, condominio),
+    salvando: Boolean(estado.pedido),
+    salvarDesabilitado: ocupado || (acao === 'delegar' && !escolhida),
+    aviso: estado.aviso,
+    salvou: estado.salvou,
+  }
+}

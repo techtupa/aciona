@@ -63,4 +63,22 @@ describe('detalhe da ocorrência', () => {
     assert.equal(reducer(novo, acaoDaCarga(0, sucesso())), novo)
     assert.equal(reducer(novo, acaoDaCarga(0, erro(401))), novo)
   })
+
+  test('o status da resposta mais recente substitui o do cabeçalho', () => {
+    const pronta = responder(estadoInicial(), sucesso())
+    const estado = reducer(pronta, { tipo: ACAO.ATUALIZAR_STATUS, status: 'em_andamento' })
+    assert.equal(estado.ocorrencia.status, 'em_andamento')
+    assert.equal(estado.carga, 'pronta')
+  })
+
+  test('403 ou 404 no encaminhamento leva à mesma tela de não encontrada', () => {
+    const pronta = responder(estadoInicial(), sucesso())
+    const estado = reducer(pronta, { tipo: ACAO.NAO_ENCONTRADA })
+    assert.equal(estado.carga, 'nao_encontrada')
+  })
+
+  test('sem a ocorrência na tela, o status não é aplicado', () => {
+    const inicial = estadoInicial()
+    assert.equal(reducer(inicial, { tipo: ACAO.ATUALIZAR_STATUS, status: 'resolvida' }), inicial)
+  })
 })

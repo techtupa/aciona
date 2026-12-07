@@ -4,6 +4,9 @@ export const ACAO = {
   CARREGAR_OK: 'carregar_ok',
   CARREGAR_FALHA: 'carregar_falha',
   TENTAR_DE_NOVO: 'tentar_de_novo',
+  // Vêm do encaminhamento, que lê a mesma ocorrência depois.
+  ATUALIZAR_STATUS: 'atualizar_status',
+  NAO_ENCONTRADA: 'nao_encontrada',
 }
 
 // Sem acesso aparece igual a não encontrada (DESIGN.md). O que não está aqui é falha.
@@ -24,6 +27,13 @@ export function acaoDaCarga(cargaId, { ok, status, dados }) {
 export function reducer(estado, acao) {
   if (acao.tipo === ACAO.TENTAR_DE_NOVO) {
     return { ...estadoInicial(), cargaId: estado.cargaId + 1 }
+  }
+  if (acao.tipo === ACAO.NAO_ENCONTRADA) {
+    return { ...estado, carga: 'nao_encontrada' }
+  }
+  if (acao.tipo === ACAO.ATUALIZAR_STATUS) {
+    if (estado.carga !== 'pronta' || estado.ocorrencia.status === acao.status) return estado
+    return { ...estado, ocorrencia: { ...estado.ocorrencia, status: acao.status } }
   }
   if (acao.cargaId !== estado.cargaId) return estado
   if (acao.tipo === ACAO.CARREGAR_OK) {

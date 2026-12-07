@@ -1,0 +1,382 @@
+import assert from 'node:assert/strict'
+import { describe, test } from 'node:test'
+import { ACAO, derivar, estadoInicial, reducer } from '../src/encaminhamento/estado.js'
+import { acaoDaCarga, acaoDoEnvio } from '../src/encaminhamento/resultado.js'
+import { textoDoRegistro, textoDoResponsavelNaFila } from '../src/encaminhamento/textos.js'
+import { acaoDasPessoas } from '../src/responsaveis/resultado.js'
+
+const AGORA = new Date('2026-12-07T22:00:00Z')
+const AREAS = [
+  { id: 1, nome: 'Elétrica', categorias: [{ slug: 'eletrica', nome: 'Elétrica e iluminação' }] },
+  { id: 2, nome: 'Hidráulica', categorias: [{ slug: 'hidraulica', nome: 'Vazamentos' }] },
+]
+const PAULO = { usuario_id: 'u-paulo', nome_completo: 'Paulo', areas: [{ id: 1, nome: 'Elétrica' }] }
+const ANA = {
+  usuario_id: 'u-ana',
+  nome_completo: 'Ana',
+  areas: [{ id: 1, nome: 'Elétrica' }, { id: 2, nome: 'Hidráulica' }],
+}
+const DESIGNACOES = [
+  { area: { id: 1 }, responsavel: { usuario_id: 'u-paulo', nome_completo: 'Paulo' } },
+  { area: { id: 2 }, responsavel: { usuario_id: 'u-ana', nome_completo: 'Ana' } },
+]
+const SUGERIDA = {
+  estado: 'sugerida',
+  sugestao: { slug: 'eletrica', nome: 'Elétrica e iluminação' },
+  categoria: null,
+}
+const CORRIGIDA = {
+  estado: 'corrigida',
+  sugestao: SUGERIDA.sugestao,
+  categoria: { slug: 'hidraulica', nome: 'Vazamentos' },
+}
+const SEM_ENCAMINHAMENTO = {
+  numero: 'AC-0017',
+  status: 'registrada',
+  classificacao: SUGERIDA,
+  responsavel: null,
+  encaminhamento: null,
+}
+const ENCAMINHADA = {
+  ...SEM_ENCAMINHAMENTO,
+  status: 'em_andamento',
+  responsavel: { usuario_id: 'u-paulo', nome_completo: 'Paulo' },
+  encaminhamento: {
+    autor: { usuario_id: 'u-sergio', nome_completo: 'Sérgio' },
+    criado_em: '2026-12-07T21:42:00Z',
+  },
+}
+
+const ok = (dados) => ({ ok: true, status: 200, dados })
+const erro = (status, dados = null) => ({ ok: false, status, dados })
+
+const respostas = (encaminhamento = SEM_ENCAMINHAMENTO) => ({
+  encaminhamento: ok(encaminhamento),
+  areas: ok({ areas: AREAS }),
+  responsaveis: ok({ areas: DESIGNACOES }),
+  perfil: ok({ nome_completo: 'Sérgio' }),
+})
+
+const carregar = (estado, resposta = respostas()) =>
+  reducer(estado, acaoDaCarga(estado.cargaId, resposta))
+const receber = (estado, pessoas, total = pessoas.length) =>
+  reducer(estado, acaoDasPessoas(estado.pedidoDaLista, ok({ pessoas, total, por_pagina: 100 })))
+const pronta = (pessoas = [PAULO, ANA], encaminhamento = SEM_ENCAMINHAMENTO) =>
+  receber(carregar(estadoInicial(), respostas(encaminhamento)), pessoas)
+const fazer = (estado, tipo, dados = {}) => reducer(estado, { tipo, ...dados })
+const escolher = (estado, pessoaId) => fazer(estado, ACAO.SELECIONAR_PESSOA, { pessoaId })
+const enviar = (estado) => fazer(estado, ACAO.ENVIAR)
+const responder = (estado, resposta) => reducer(estado, acaoDoEnvio(estado.pedido, resposta))
+const ver = (estado) => derivar(estado, { condominio: 'Vista', agora: AGORA })
+
+describe('carga do encaminhamento', () => {
+  test('começa carregando, com Delegar escolhido', () => {
+    const vista = ver(estadoInicial())
+    assert.equal(vista.carregando, true)
+    assert.equal(vista.acao, 'delegar')
+  })
+
+  test('pronta, pede a primeira página com a área da categoria primeiro', () => {
+    const estado = carregar(estadoInicial())
+    assert.equal(estado.carga, 'pronta')
+    assert.deepEqual(estado.pedidoDaLista, { id: 1, areaId: 1, pagina: 1 })
+    assert.equal(ver(estado).opcaoVazia, 'Carregando…')
+    assert.equal(ver(estado).salvarDesabilitado, true)
+  })
+
+  test('sem categoria, pede a lista sem área na frente', () => {
+    const aClassificar = { estado: 'a_classificar', sugestao: null, categoria: null }
+    const estado = carregar(
+      estadoInicial(),
+      respostas({ ...SEM_ENCAMINHAMENTO, classificacao: aClassificar }),
+    )
+    assert.equal(estado.pedidoDaLista.areaId, null)
+    assert.equal(ver(estado).rotuloDaClassificacao, 'A classificar')
+  })
+
+  for (const [status, campo] of [
+    [401, 'semSessao'],
+    [403, 'naoEncontrada'],
+    [404, 'naoEncontrada'],
+    [503, 'falha'],
+    [0, 'falha'],
+  ]) {
+    test(`status ${status} no encaminhamento leva a ${campo}`, () => {
+      const estado = carregar(estadoInicial(), { ...respostas(), encaminhamento: erro(status) })
+      assert.equal(ver(estado)[campo], true)
+    })
+  }
+
+  for (const leitura of ['areas', 'responsaveis', 'perfil']) {
+    test(`falha em ${leitura} é falha de consulta`, () => {
+      const estado = carregar(estadoInicial(), { ...respostas(), [leitura]: erro(503) })
+      assert.equal(ver(estado).falha, true)
+    })
+
+    test(`sessão vencida em ${leitura} leva ao login`, () => {
+      const estado = carregar(estadoInicial(), { ...respostas(), [leitura]: erro(401) })
+      assert.equal(ver(estado).semSessao, true)
+    })
+  }
+
+  test('tentar de novo faz outra leitura, e a antiga é descartada', () => {
+    const falha = carregar(estadoInicial(), { ...respostas(), areas: erro(503) })
+    const novo = fazer(falha, ACAO.TENTAR_DE_NOVO)
+    assert.equal(novo.carga, 'carregando')
+    assert.equal(novo.cargaId, 1)
+    assert.equal(reducer(novo, acaoDaCarga(0, respostas())), novo)
+  })
+})
+
+describe('lista do Delegar', () => {
+  test('cada opção traz o nome e as áreas da pessoa', () => {
+    assert.deepEqual(ver(pronta()).opcoes, [
+      { id: 'u-paulo', texto: 'Paulo · Elétrica' },
+      { id: 'u-ana', texto: 'Ana · Elétrica, Hidráulica' },
+    ])
+  })
+
+  test('a pessoa sugerida vem selecionada, com a dica', () => {
+    const vista = ver(pronta())
+    assert.equal(vista.pessoaId, 'u-paulo')
+    assert.equal(vista.dica, 'Sugestão de Elétrica para o Vista.')
+    assert.equal(vista.salvarDesabilitado, false)
+  })
+
+  test('sem sugestão, a pessoa escolhe', () => {
+    const vista = ver(pronta([ANA]))
+    assert.equal(vista.pessoaId, '')
+    assert.equal(vista.opcaoVazia, 'Selecione uma pessoa')
+    assert.equal(vista.dica, 'Escolha uma pessoa elegível do Vista.')
+    assert.equal(vista.salvarDesabilitado, true)
+  })
+
+  test('ao escolher outra pessoa, a dica deixa de falar da sugestão', () => {
+    assert.equal(ver(escolher(pronta(), 'u-ana')).dica, 'Escolha uma pessoa elegível do Vista.')
+  })
+
+  test('lista vazia desabilita Delegar e deixa Assumir escolhido', () => {
+    const vista = ver(pronta([]))
+    assert.equal(vista.delegarDesabilitado, true)
+    assert.equal(vista.acao, 'assumir')
+    assert.equal(vista.dica, 'Nenhuma pessoa elegível neste condomínio.')
+    assert.equal(vista.salvarDesabilitado, false)
+  })
+
+  test('com mais pessoas, pede a página seguinte e junta sem repetir', () => {
+    let estado = receber(carregar(estadoInicial()), [PAULO], 101)
+    assert.equal(ver(estado).temMais, true)
+    estado = fazer(estado, ACAO.PEDIR_PESSOAS)
+    assert.equal(estado.pedidoDaLista.pagina, 2)
+    assert.equal(ver(estado).buscandoMais, true)
+    estado = receber(estado, [PAULO, ANA], 101)
+    assert.deepEqual(ver(estado).opcoes.map((opcao) => opcao.id), ['u-paulo', 'u-ana'])
+    assert.equal(ver(estado).temMais, false)
+  })
+
+  test('falha na primeira página permite tentar de novo, e Assumir continua', () => {
+    const lendo = carregar(estadoInicial())
+    const estado = reducer(lendo, acaoDasPessoas(lendo.pedidoDaLista, erro(503)))
+    assert.equal(ver(estado).falhaDaLista, true)
+    assert.equal(ver(estado).salvarDesabilitado, true)
+    assert.equal(ver(fazer(estado, ACAO.ESCOLHER_ACAO, { acao: 'assumir' })).salvarDesabilitado, false)
+    assert.equal(fazer(estado, ACAO.PEDIR_PESSOAS).pedidoDaLista.pagina, 1)
+  })
+})
+
+describe('troca de categoria no detalhe', () => {
+  const trocar = (estado) => fazer(estado, ACAO.CATEGORIA_SALVA, { classificacao: CORRIGIDA })
+
+  test('relê a lista com a área nova e seleciona a nova sugestão', () => {
+    let estado = trocar(pronta())
+    assert.equal(estado.pedidoDaLista.areaId, 2)
+    assert.equal(ver(estado).rotuloDaClassificacao, 'Categoria corrigida pelo síndico')
+    estado = receber(estado, [ANA, PAULO])
+    assert.equal(ver(estado).pessoaId, 'u-ana')
+    assert.equal(ver(estado).dica, 'Sugestão de Hidráulica para o Vista.')
+  })
+
+  test('quem o síndico escolheu à mão continua escolhido', () => {
+    let estado = trocar(escolher(pronta(), 'u-paulo'))
+    estado = receber(estado, [ANA], 101)
+    assert.equal(ver(estado).pessoaId, 'u-paulo')
+    assert.ok(ver(estado).opcoes.some((opcao) => opcao.id === 'u-paulo'))
+  })
+
+  test('confirmar a mesma categoria não relê a lista', () => {
+    const confirmada = { estado: 'confirmada', sugestao: SUGERIDA.sugestao, categoria: SUGERIDA.sugestao }
+    const estado = fazer(pronta(), ACAO.CATEGORIA_SALVA, { classificacao: confirmada })
+    assert.equal(estado.pedidoDaLista, null)
+    assert.equal(ver(estado).rotuloDaClassificacao, 'Categoria confirmada')
+  })
+
+  test('não grava o encaminhamento', () => {
+    assert.equal(trocar(pronta()).pedido, null)
+  })
+})
+
+describe('salvar', () => {
+  test('delegar manda a pessoa escolhida', () => {
+    assert.deepEqual(enviar(pronta()).pedido.corpo, { acao: 'delegar', usuario_id: 'u-paulo' })
+  })
+
+  test('assumir manda só a ação', () => {
+    const estado = enviar(fazer(pronta(), ACAO.ESCOLHER_ACAO, { acao: 'assumir' }))
+    assert.deepEqual(estado.pedido.corpo, { acao: 'assumir' })
+  })
+
+  test('antes de assumir mostra quem será o responsável', () => {
+    assert.equal(ver(pronta()).quemAssume, 'Sérgio · Síndico do Vista')
+  })
+
+  test('sem nome no perfil, fica só o papel', () => {
+    const estado = carregar(estadoInicial(), { ...respostas(), perfil: ok({ nome_completo: null }) })
+    assert.equal(ver(estado).quemAssume, 'Síndico do Vista')
+  })
+
+  test('um envio por vez', () => {
+    const enviando = enviar(pronta())
+    assert.equal(enviar(enviando), enviando)
+    assert.equal(escolher(enviando, 'u-ana'), enviando)
+    assert.equal(ver(enviando).salvarDesabilitado, true)
+  })
+
+  test('sucesso mostra o responsável, o status novo e a linha, sem ações', () => {
+    const estado = responder(enviar(pronta()), ok({ ...ENCAMINHADA, alterado: true }))
+    const vista = ver(estado)
+    assert.equal(vista.status, 'em_andamento')
+    assert.equal(vista.responsavelAtual, 'Paulo')
+    assert.deepEqual(vista.encaminhamento, {
+      titulo: 'Encaminhada para Paulo',
+      autoria: 'Sérgio · Hoje, 18:42',
+    })
+    assert.equal(vista.podeEncaminhar, false)
+    assert.equal(vista.salvou, true)
+  })
+
+  test('resposta de pedido antigo é descartada', () => {
+    const enviando = enviar(pronta())
+    const antiga = acaoDoEnvio({ ...enviando.pedido, id: 99 }, ok(ENCAMINHADA))
+    assert.equal(reducer(enviando, antiga), enviando)
+  })
+
+  for (const [nome, resposta] of [
+    ['503', erro(503, { error: 'falha_gravacao' })],
+    ['sem resposta', erro(0)],
+    ['200 sem o encaminhamento', ok({})],
+  ]) {
+    test(`falha (${nome}) preserva a escolha`, () => {
+      const estado = responder(enviar(escolher(pronta(), 'u-ana')), resposta)
+      assert.equal(ver(estado).pessoaId, 'u-ana')
+      assert.equal(ver(estado).salvarDesabilitado, false)
+      assert.deepEqual(ver(estado).aviso, {
+        tipo: 'erro',
+        texto: 'Não foi possível salvar. Sua seleção foi mantida. Tente novamente.',
+      })
+    })
+  }
+
+  test('pessoa indisponível: mostra a mensagem da API, relê a lista e mantém a ação', () => {
+    const recusa = erro(400, {
+      error: 'dados_invalidos',
+      campos: { usuario_id: 'Escolha uma pessoa elegível neste condomínio.' },
+    })
+    const estado = responder(enviar(pronta()), recusa)
+    assert.equal(ver(estado).acao, 'delegar')
+    assert.equal(ver(estado).pessoaId, '')
+    assert.equal(estado.pedidoDaLista.pagina, 1)
+    assert.equal(ver(estado).aviso.texto, 'Escolha uma pessoa elegível neste condomínio.')
+  })
+
+  test('conflito: avisa, lê de novo e mostra o responsável que ficou', () => {
+    let estado = responder(enviar(pronta()), erro(409, { error: 'responsavel_alterado' }))
+    assert.equal(estado.cargaId, 1)
+    assert.equal(ver(estado).salvarDesabilitado, true)
+    estado = carregar(estado, respostas(ENCAMINHADA))
+    assert.equal(ver(estado).responsavelAtual, 'Paulo')
+    assert.equal(ver(estado).podeEncaminhar, false)
+    assert.equal(
+      ver(estado).aviso.texto,
+      'O responsável desta ocorrência foi alterado por outra pessoa. A tela foi atualizada; confira antes de continuar.',
+    )
+  })
+
+  for (const [status, campo] of [
+    [401, 'semSessao'],
+    [403, 'naoEncontrada'],
+    [404, 'naoEncontrada'],
+  ]) {
+    test(`status ${status} ao salvar leva a ${campo}`, () => {
+      assert.equal(ver(responder(enviar(pronta()), erro(status)))[campo], true)
+    })
+  }
+})
+
+describe('com responsável ou resolvida', () => {
+  const lida = (encaminhamento) => carregar(estadoInicial(), respostas(encaminhamento))
+
+  test('sem encaminhamento, o responsável ainda não foi atribuído', () => {
+    assert.equal(ver(pronta()).responsavelAtual, 'Ainda não atribuído')
+    assert.equal(ver(pronta()).encaminhamento, null)
+  })
+
+  for (const [nome, encaminhamento] of [
+    ['com responsável', ENCAMINHADA],
+    ['resolvida sem responsável', { ...SEM_ENCAMINHAMENTO, status: 'resolvida' }],
+  ]) {
+    test(`${nome}: não há ações nem lista`, () => {
+      const estado = lida(encaminhamento)
+      assert.equal(ver(estado).podeEncaminhar, false)
+      assert.equal(estado.pedidoDaLista, null)
+      assert.equal(enviar(estado), estado)
+    })
+  }
+
+  test('em atendimento sem responsável ainda pode ser encaminhada', () => {
+    assert.equal(ver(lida({ ...SEM_ENCAMINHAMENTO, status: 'em_andamento' })).podeEncaminhar, true)
+  })
+
+  test('quem assumiu aparece como autor', () => {
+    const assumida = {
+      ...ENCAMINHADA,
+      responsavel: { usuario_id: 'u-sergio', nome_completo: 'Sérgio' },
+    }
+    assert.equal(ver(lida(assumida)).encaminhamento.titulo, 'Sérgio assumiu o atendimento')
+  })
+
+  test('responsável e autor sem nome', () => {
+    const semNomes = {
+      ...ENCAMINHADA,
+      responsavel: { usuario_id: 'u-x', nome_completo: null },
+      encaminhamento: { autor: null, criado_em: '2026-12-07T21:42:00Z' },
+    }
+    const vista = ver(lida(semNomes))
+    assert.equal(vista.responsavelAtual, 'Responsável sem nome cadastrado')
+    assert.deepEqual(vista.encaminhamento, { titulo: null, autoria: 'Hoje, 18:42' })
+  })
+})
+
+describe('textos fora da seção de ações', () => {
+  test('registro com quem registrou e a data', () => {
+    const ocorrencia = { registrado_por: { nome_completo: 'Marina' }, criado_em: '2026-12-07T21:42:00Z' }
+    assert.equal(textoDoRegistro(ocorrencia, AGORA), 'Marina · Hoje, 18:42')
+  })
+
+  for (const registradoPor of [null, undefined, { nome_completo: null }]) {
+    test(`registro sem nome (${JSON.stringify(registradoPor)}) mostra só a data`, () => {
+      const ocorrencia = { registrado_por: registradoPor, criado_em: '2026-12-07T21:42:00Z' }
+      assert.equal(textoDoRegistro(ocorrencia, AGORA), 'Hoje, 18:42')
+    })
+  }
+
+  for (const [nome, responsavel, texto] of [
+    ['com nome', { nome_completo: 'Paulo' }, 'Responsável: Paulo'],
+    ['sem nome', { nome_completo: null }, 'Responsável sem nome cadastrado'],
+    ['sem encaminhamento', null, null],
+    ['para o morador', undefined, null],
+  ]) {
+    test(`na fila, ${nome}`, () => {
+      assert.equal(textoDoResponsavelNaFila(responsavel), texto)
+    })
+  }
+})
