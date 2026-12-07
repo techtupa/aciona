@@ -289,7 +289,7 @@ Definida em `migrations/20261205175518_sugestao_prioridade.sql`. O contrato est�
 | --- | --- |
 | nulo | Sem sugestão: não tentada, IA desligada, ou a IA falhou, demorou ou respondeu fora da escala |
 | `urgente`, `alta`, `media`, `baixa` | O nível sugerido pela IA. `urgente` é só um rótulo: não reordena a fila nem avisa ninguém (escalar é o ORB-16) |
-| `revisao_humana` | O relato não sustenta uma conclusão. Fica no lugar do nível |
+| `revisao_humana` | O relato não permite saber qual é o problema, ou falta um fato que pode levar a `alta` ou `urgente` (critérios do ORB-14). Fica no lugar do nível |
 
 ### Decisões de modelagem
 
