@@ -1,17 +1,19 @@
-import { condominiosDeOcorrencia } from '../ocorrencias/papeis.js'
+// Para onde a pessoa vai depois de entrar. Os papéis são consultados nesta ordem, e o primeiro que trouxer um
+// condomínio decide: síndico vai à fila dele; morador, ao formulário; prestador fica no login com o aviso.
+const DESTINOS = [
+  { papel: 'sindico', destino: (condominioId) => ({ tipo: 'fila', condominioId }) },
+  { papel: 'morador', destino: (condominioId) => ({ tipo: 'formulario', condominioId }) },
+  { papel: 'prestador', destino: () => ({ tipo: 'aviso-prestador' }) },
+]
 
-// Para onde a pessoa vai depois de entrar, pelos papéis que os vínculos trazem: síndico vai à fila do
-// condomínio dele; senão, morador vai ao formulário de um condomínio em que é morador; só prestador fica
-// no login com o aviso; sem nenhum vínculo que abra ocorrência, o acesso está indisponível.
-export function destinoDaEntrada(condominios) {
-  const doSindico = condominios.find((condominio) => condominio.papel === 'sindico')
-  if (doSindico) return { tipo: 'fila', condominioId: doSindico.id }
-
-  const doMorador = condominiosDeOcorrencia(condominios)[0]
-  if (doMorador) return { tipo: 'formulario', condominioId: doMorador.id }
-
-  if (condominios.some((condominio) => condominio.papel === 'prestador')) {
-    return { tipo: 'aviso-prestador' }
+// `consultar(papel)` busca os condomínios da pessoa naquele papel e devolve { ok, status, dados }.
+// Nada em nenhum papel é acesso indisponível; consulta que não deu certo é falha.
+export async function destinoDaEntrada(consultar) {
+  for (const { papel, destino } of DESTINOS) {
+    const resposta = await consultar(papel)
+    const condominios = resposta.dados?.condominios
+    if (!resposta.ok || !Array.isArray(condominios)) return { tipo: 'falha' }
+    if (condominios.length > 0) return destino(condominios[0].id)
   }
   return { tipo: 'sem-acesso' }
 }
