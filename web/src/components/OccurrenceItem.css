@@ -74,6 +74,10 @@
     font-size: 14px;
 }
 
+.occurrence-item__location svg {
+    flex-shrink: 0;
+}
+
 @media (max-width: 480px) {
     .occurrence-item {
         position: relative;
