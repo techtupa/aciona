@@ -20,7 +20,7 @@ const erro = (status) => ({ ok: false, status, dados: null })
 
 describe('detalhe da ocorrência', () => {
   test('começa carregando', () => {
-    const inicial = { carga: 'carregando', cargaId: 0, ocorrencia: null, tentando: false }
+    const inicial = { carga: 'carregando', cargaId: 0, ocorrencia: null, tentando: false, falhaId: 0 }
     assert.deepEqual(estadoInicial(), inicial)
   })
 
@@ -59,7 +59,8 @@ describe('detalhe da ocorrência', () => {
 
   test('tentar de novo faz outra leitura, com a falha e o botão ainda na tela', () => {
     const estado = tentar(falhou())
-    assert.deepEqual(estado, { carga: 'falha', cargaId: 1, ocorrencia: null, tentando: true })
+    const esperado = { carga: 'falha', cargaId: 1, ocorrencia: null, tentando: true, falhaId: 0 }
+    assert.deepEqual(estado, esperado)
     assert.equal(tentar(estado), estado)
   })
 
@@ -69,6 +70,14 @@ describe('detalhe da ocorrência', () => {
       assert.equal(estado.carga, carga)
       assert.equal(estado.tentando, false)
     }
+  })
+
+  test('cada nova falha tem outro identificador, que não muda durante a tentativa', () => {
+    const primeira = falhou()
+    const segunda = responder(tentar(primeira), erro(503))
+    const terceira = responder(tentar(segunda), erro(503))
+    assert.deepEqual([primeira, segunda, terceira].map((estado) => estado.falhaId), [0, 1, 2])
+    assert.equal(tentar(segunda).falhaId, 1)
   })
 
   test('a resposta de uma leitura antiga é descartada', () => {
