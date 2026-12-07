@@ -1,4 +1,5 @@
 // ORB-95: contrato HTTP da prioridade sugerida, com Supabase e IA falsos.
+// ORB-119: a categoria que vale vai como dica no prompt e é gravada com a sugestão (p_categoria); a resposta HTTP não muda.
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { TOKEN, iniciarCenario } from './apoio/api.mjs';
@@ -21,7 +22,11 @@ const RELATO = {
   descricao: 'Tem água no chão da garagem perto da vaga 30.',
   complementos: [{ pergunta: 'A água continua correndo?', resposta: 'Sim, está espalhando pela garagem.' }],
   base: BASE,
+  categoria: 'hidraulica',
+  categoria_nome: 'Vazamentos e hidráulica',
+  peso_prioridade: 1,
 };
+const RELATO_SEM_CATEGORIA = { ...RELATO, complementos: [], categoria: null, categoria_nome: null, peso_prioridade: 0 };
 const INDISPONIVEL = { numero: 'AC-0042', prioridade: { estado: 'indisponivel', nivel: null, nome: null, motivo: null } };
 
 const respostaDaIa = (conteudo) => ({
@@ -67,6 +72,7 @@ describe('POST /ocorrencias/{numero}/sugestao-prioridade', () => {
     conferirPedido(gravacao, 'rpc/registrar_sugestao_prioridade', { metodo: 'POST' });
     assert.deepEqual(JSON.parse(gravacao.corpo), {
       p_numero: 'AC-0042', p_nivel: 'alta', p_motivo: 'A água continua espalhando.', p_modelo: 'modelo-teste', p_base: BASE,
+      p_categoria: 'hidraulica',
     });
 
     // o pedido à IA: local, descrição e complementos delimitados, com a escala fechada; sem token, número nem base
@@ -78,20 +84,25 @@ describe('POST /ocorrencias/{numero}/sugestao-prioridade', () => {
       'Descrição: <<<Tem água no chão da garagem perto da vaga 30.>>>',
       'Pergunta 1: <<<A água continua correndo?>>>',
       'Resposta 1: <<<Sim, está espalhando pela garagem.>>>',
+      'Categoria: <<<Vazamentos e hidráulica>>>',
+      'Sinal da categoria: verificar dano ativo ou interrupção sem alternativa',
     ].join('\n'));
     assert.deepEqual(corpo.response_format.json_schema.schema.properties.prioridade.enum,
       ['urgente', 'alta', 'media', 'baixa', 'revisao_humana']);
     for (const proibido of [TOKEN, 'AC-0042', BASE]) assert.ok(!ia.pedidos[0].corpo.includes(proibido), proibido);
+    // ORB-119: a categoria vai pelo nome, entre os delimitadores; o slug não
+    assert.ok(!ia.pedidos[0].corpo.includes('hidraulica'), 'slug');
   });
 
-  test('lâmpada apagada: "Média", com acento', async () => {
-    cenario.supabase.responder({ corpo: [linha()] }, { corpo: [{ ...RELATO, complementos: [] }] },
+  test('lâmpada apagada sem categoria: "Média", com acento, e a gravação envia a categoria nula', async () => {
+    cenario.supabase.responder({ corpo: [linha()] }, { corpo: [RELATO_SEM_CATEGORIA] },
       { corpo: [linha('media', 'Lâmpada apagada no hall.')] });
     ia.responder(respostaDaIa({ prioridade: 'media', motivo: 'Lâmpada apagada no hall.' }));
     await conferirJson(await sugerir(), 200, {
       numero: 'AC-0042',
       prioridade: { estado: 'sugerida', nivel: 'media', nome: 'Média', motivo: 'Lâmpada apagada no hall.' },
     });
+    assert.equal(JSON.parse(cenario.supabase.pedidos[2].corpo).p_categoria, null);
   });
 
   test('informação insuficiente: 200 revisao_humana, sem nível', async () => {
@@ -133,7 +144,7 @@ describe('POST /ocorrencias/{numero}/sugestao-prioridade', () => {
       ia.responder(retornoIa);
       await conferirJson(await sugerir(), 200, INDISPONIVEL);
       assert.deepEqual(JSON.parse(cenario.supabase.pedidos[2].corpo), {
-        p_numero: 'AC-0042', p_nivel: null, p_motivo: null, p_modelo: 'modelo-teste', p_base: BASE,
+        p_numero: 'AC-0042', p_nivel: null, p_motivo: null, p_modelo: 'modelo-teste', p_base: BASE, p_categoria: 'hidraulica',
       });
     });
   }
