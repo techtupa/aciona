@@ -25,14 +25,14 @@ INSERT INTO vinculos (usuario_id, condominio_id, papel) VALUES
 SELECT columns_are('public', 'fila_ocorrencias', ARRAY[
   'numero', 'id', 'condominio_id', 'condominio', 'categoria', 'local', 'resumo', 'status', 'origem', 'criado_em',
   'classificacao', 'categoria_slug', 'sugestao_slug', 'sugestao_nome', 'sugestao_motivo',
-  'sugestao_prioridade', 'prioridade_motivo', 'prioridade_desatualizada'],
-  'a fila mantém as colunas antigas e ganha as três da prioridade');
+  'sugestao_prioridade', 'prioridade_motivo', 'prioridade_desatualizada', 'responsavel'],
+  'a fila mantém as colunas antigas, com as três da prioridade e o responsável');
 SELECT is(
   (SELECT array_agg(attname::text COLLATE "default" ORDER BY attnum) FROM pg_attribute
    WHERE attrelid = 'public.fila_ocorrencias'::regclass AND attnum > 0),
   ARRAY['numero', 'id', 'condominio_id', 'condominio', 'categoria', 'local', 'resumo', 'status', 'origem',
         'criado_em', 'classificacao', 'categoria_slug', 'sugestao_slug', 'sugestao_nome', 'sugestao_motivo',
-        'sugestao_prioridade', 'prioridade_motivo', 'prioridade_desatualizada'],
+        'sugestao_prioridade', 'prioridade_motivo', 'prioridade_desatualizada', 'responsavel'],
   'as colunas novas entram no fim da fila, sem mudar a ordem das antigas');
 SELECT columns_are('public', 'ocorrencias', ARRAY[
   'id', 'condominio_id', 'categoria', 'local', 'descricao', 'status', 'origem', 'criado_por', 'criado_em',

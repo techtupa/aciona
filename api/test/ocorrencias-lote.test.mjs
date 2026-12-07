@@ -21,6 +21,7 @@ const FILA_ESPERADA = {
     status: 'registrada', origem: 'formulario', criado_em: '2026-11-19T12:00:00Z',
     classificacao: { estado: 'a_classificar', sugestao: null, categoria: null },
     prioridade: { estado: 'indisponivel', nivel: null, nome: null, motivo: null },
+    responsavel: null,
   }],
 };
 const vinculo = (papel = 'sindico') => ({ corpo: [{ papel }] });

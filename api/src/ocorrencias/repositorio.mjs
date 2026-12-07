@@ -12,7 +12,7 @@ export const repositorioOcorrencias = {
 
   // A fila, pela view do ORB-25 (security_invoker: a RLS vale aqui também), mais recentes primeiro.
   listarFila: (token, condominioId, paginacao) => consultar(
-    `fila_ocorrencias?select=numero,categoria,local,resumo,status,origem,criado_em,${CLASSIFICACAO},${PRIORIDADE}`
+    `fila_ocorrencias?select=numero,categoria,local,resumo,status,origem,criado_em,${CLASSIFICACAO},${PRIORIDADE},responsavel`
       + `&condominio_id=eq.${condominioId}&order=criado_em.desc,id.desc`,
     token, { paginacao }),
 
@@ -76,5 +76,18 @@ export const repositorioOcorrencias = {
   // ORB-87: decisão do síndico. O banco confere o papel e decide entre confirmada e corrigida.
   classificar: (token, numero, slug) => gravarPorRpc('classificar_ocorrencia', {
     p_numero: numero, p_slug: slug,
+  }, token),
+
+  // ORB-116: a ocorrência a encaminhar, pela fila. O condomínio serve só para conferir o papel.
+  buscarOcorrencia: (token, id) => consultar(
+    `fila_ocorrencias?select=numero,condominio_id,status,categoria,${CLASSIFICACAO}&id=eq.${id}`, token),
+
+  // ORB-116: responsável e encaminhamento atuais. Sem encaminhamento, ou para quem não é síndico, vem vazio.
+  buscarEncaminhamento: (token, id) => consultar(`rpc/encaminhamento_da_ocorrencia?p_id=${id}`, token),
+
+  // ORB-116: assume (usuarioId nulo) ou delega. O autor vem do token; o banco confere síndico, conta ativa,
+  // responsável atual, status e elegibilidade numa transação só.
+  encaminhar: (token, numero, usuarioId) => gravarPorRpc('encaminhar_ocorrencia', {
+    p_numero: numero, p_usuario_id: usuarioId,
   }, token),
 };

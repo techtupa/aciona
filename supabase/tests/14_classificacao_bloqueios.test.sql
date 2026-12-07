@@ -50,9 +50,10 @@ SELECT throws_ok(
   '42501', NULL,
   'o síndico não reescreve a sugestão'
 );
-SELECT lives_ok(
+SELECT throws_ok(
   $$ UPDATE ocorrencias SET status = 'em_andamento' WHERE formatar_numero(id) = current_setting('teste.decidida') $$,
-  'o síndico continua mudando o status, como antes'
+  '42501', NULL,
+  'o síndico não muda o status direto (só por função, que registra o histórico)'
 );
 
 -- as funções auxiliares não são chamadas de fora
@@ -79,7 +80,7 @@ SELECT throws_ok(
 SELECT results_eq(
   $$ SELECT classificacao::text, categoria::text, sugestao_categoria::text, status::text
      FROM ocorrencias WHERE formatar_numero(id) = current_setting('teste.decidida') $$,
-  $$ VALUES ('confirmada', 'hidraulica', 'hidraulica', 'em_andamento') $$,
+  $$ VALUES ('confirmada', 'hidraulica', 'hidraulica', 'registrada') $$,
   'a decisão do síndico continua como estava'
 );
 
