@@ -4,16 +4,17 @@
 // Os quatro níveis foram decididos no card. Na API, a escala mora só aqui: o prompt, o enum do schema,
 // a validação e o nome de exibição saem de NIVEIS. O banco confere a mesma lista no CHECK de
 // sugestao_prioridade (20261205175518_sugestao_prioridade.sql), e os casos de avaliação estão em
-// docs/ia/casos-prioridade.json. As definições seguem os critérios do ORB-14. A sugestão é só um rótulo: não reordena a fila, não avisa ninguém e não despacha
+// docs/ia/casos-prioridade.json. As definições seguem os critérios do ORB-14. A sugestão é só um rótulo:
+// não reordena a fila, não avisa ninguém e não despacha
 // atendimento (escalar risco é o ORB-16).
 import { neutralizarDelimitadores } from './sugestao-categoria.mjs';
 
 // Do mais ao menos urgente. As definições vão para o prompt: são gerais, sem citar os casos da avaliação.
 export const NIVEIS = [
-  { slug: 'urgente', nome: 'Urgente', definicao: 'risco imediato a pessoas relatado, mesmo com outros detalhes faltando.' },
+  { slug: 'urgente', nome: 'Urgente', definicao: 'risco físico a alguém agora (ferimento, fogo, gás, pessoa presa), relatado, mesmo com outros detalhes faltando. Falha de segurança ou de acesso sem risco físico relatado é alta.' },
   { slug: 'alta', nome: 'Alta', definicao: 'dano em andamento ou piora rápida, ou interrupção de serviço essencial sem alternativa adequada.' },
-  { slug: 'media', nome: 'Média', definicao: 'dano ou perda de uso com impacto real, em situação estável e sem sinais de alta ou urgente.' },
-  { slug: 'baixa', nome: 'Baixa', definicao: 'incômodo ou conservação sem perda relevante de uso.' },
+  { slug: 'media', nome: 'Média', definicao: 'dano ou perda de uso com impacto real, mesmo que antigo ou estável, sem sinais de alta ou urgente. Perda de iluminação ou de uso de um espaço conta como perda de uso, e serviço parado com alternativa adequada continua media: houve perda de uso, mesmo que contornável.' },
+  { slug: 'baixa', nome: 'Baixa', definicao: 'incômodo ou conservação, só quando nada deixou de funcionar.' },
 ];
 
 // ORB-119: o sinal de cada peso de categoria (0, 1 e 2), como no catálogo do banco
@@ -45,7 +46,7 @@ ${escala}
 
 Alternativa adequada é outro meio já disponível que permite às mesmas pessoas usar o serviço ou o acesso sem prejuízo relevante, como outro elevador funcionando ou a portaria controlando a entrada.
 
-Responda "${REVISAO_HUMANA}" quando o relato não permite saber qual é o problema, ou quando falta um fato que pode levar o caso a alta ou urgente (por exemplo, se há alternativa adequada a um serviço essencial parado); o motivo diz o que esclarecer. Nos outros casos, escolha o nível pelo que foi descrito, sem supor riscos.
+Responda "${REVISAO_HUMANA}" quando o relato não permite saber qual é o problema, ou quando falta um fato que pode levar o caso a alta ou urgente; o motivo diz o que esclarecer. Sobre a alternativa, peça esclarecimento só quando o relato não diz se há alternativa e o serviço parado afeta só parte das pessoas. Se o relato já mostra que todos foram afetados ou que não há outra opção, decida sem pedir revisão. Nos outros casos, escolha o nível pelo que foi descrito, sem supor riscos.
 
 O motivo explica a escolha em até ${MOTIVO_MAX} caracteres, em português, usando só fatos que estão no relato, para o síndico conferir. Não invente detalhes.
 

@@ -103,7 +103,7 @@ test('revisão humana (ORB-14): problema incerto ou falta um fato que pode levar
   assert.match(sistema.content, /o motivo diz o que esclarecer/);
   assert.match(sistema.content, /Nos outros casos, escolha o nível pelo que foi descrito, sem supor riscos/);
   // a regra antiga (o que o relato não diz conta como ausente) saiu
-  assert.doesNotMatch(sistema.content, /conta como ausente|sem pedir mais detalhes|só quando o relato/);
+  assert.doesNotMatch(sistema.content, /conta como ausente|sem pedir mais detalhes|só quando o relato não permite saber/);
 });
 
 test('alternativa (ORB-14, 2ª rodada): esclarecer só quando o relato não diz e o serviço parado afeta parte das pessoas', () => {
