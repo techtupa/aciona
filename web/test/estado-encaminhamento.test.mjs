@@ -127,9 +127,76 @@ describe('carga do encaminhamento', () => {
   test('tentar de novo faz outra leitura, e a antiga é descartada', () => {
     const falha = carregar(estadoInicial(), { ...respostas(), areas: erro(503) })
     const novo = fazer(falha, ACAO.TENTAR_DE_NOVO)
-    assert.equal(novo.carga, 'carregando')
     assert.equal(novo.cargaId, 1)
     assert.equal(reducer(novo, acaoDaCarga(0, respostas())), novo)
+  })
+
+  const falhou = () => carregar(estadoInicial(), { ...respostas(), areas: erro(503) })
+
+  test('enquanto tenta de novo, a falha e o botão continuam na tela', () => {
+    const tentando = fazer(falhou(), ACAO.TENTAR_DE_NOVO)
+    assert.equal(ver(tentando).falha, true)
+    assert.equal(ver(tentando).carregando, false)
+    assert.equal(ver(tentando).tentando, true)
+    assert.equal(fazer(tentando, ACAO.TENTAR_DE_NOVO), tentando)
+    const outraVez = carregar(tentando, { ...respostas(), areas: erro(503) })
+    assert.equal(ver(outraVez).falha, true)
+    assert.equal(ver(outraVez).tentando, false)
+  })
+
+  test('recuperada a carga, o foco vai para o conteúdo que entrou', () => {
+    for (const encaminhamento of [SEM_ENCAMINHAMENTO, ENCAMINHADA]) {
+      const estado = carregar(fazer(falhou(), ACAO.TENTAR_DE_NOVO), respostas(encaminhamento))
+      assert.equal(ver(estado).focarResultado, true)
+    }
+  })
+})
+
+describe('botões da lista de pessoas', () => {
+  const falhar = (estado) => reducer(estado, acaoDasPessoas(estado.pedidoDaLista, erro(503)))
+  const pedir = (estado) => fazer(estado, ACAO.PEDIR_PESSOAS)
+  const semLista = () => falhar(carregar(estadoInicial()))
+  const comMais = () => receber(carregar(estadoInicial()), [PAULO], 101)
+
+  test('"Tentar novamente" continua na tela, indisponível, até a lista chegar', () => {
+    const tentando = pedir(semLista())
+    assert.equal(ver(tentando).tentarDaLista, true)
+    assert.equal(ver(tentando).buscandoDeNovo, true)
+    assert.equal(ver(tentando).falhaDaLista, false)
+    assert.equal(pedir(tentando), tentando)
+    const outraVez = falhar(tentando)
+    assert.equal(ver(outraVez).tentarDaLista, true)
+    assert.equal(ver(outraVez).buscandoDeNovo, false)
+    assert.equal(ver(outraVez).falhaDaLista, true)
+  })
+
+  test('a primeira leitura da lista não mostra "Tentar novamente"', () => {
+    assert.equal(ver(carregar(estadoInicial())).tentarDaLista, false)
+  })
+
+  test('recuperada a lista, o foco vai para ela', () => {
+    const estado = receber(pedir(semLista()), [PAULO, ANA])
+    assert.equal(ver(estado).tentarDaLista, false)
+    assert.ok(ver(estado).focarLista)
+  })
+
+  test('na última página, "Mostrar mais pessoas" sai e o foco vai para a lista', () => {
+    const estado = receber(pedir(comMais()), [ANA], 101)
+    assert.equal(ver(estado).temMais, false)
+    assert.ok(ver(estado).focarLista)
+  })
+
+  test('com mais páginas, ou se a página falhar, o foco fica no botão', () => {
+    const maisUma = receber(pedir(comMais()), [ANA], 201)
+    assert.equal(ver(maisUma).temMais, true)
+    assert.equal(ver(maisUma).focarLista, null)
+    const falha = falhar(pedir(comMais()))
+    assert.equal(ver(falha).temMais, true)
+    assert.equal(ver(falha).focarLista, null)
+  })
+
+  test('uma lista que ninguém pediu pelo botão não move o foco', () => {
+    assert.equal(ver(pronta()).focarLista, null)
   })
 })
 

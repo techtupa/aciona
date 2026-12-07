@@ -49,6 +49,7 @@ export function estadoInicial() {
     carga: 'carregando', // 'carregando' | 'pronta' | 'falha' | 'nao_encontrada' | 'sem_sessao'
     cargaId: 0,
     recarregando: false,
+    tentando: false, // outra leitura depois da falha, com o botão ainda na tela
     dados: null, // o que o GET e o PUT de encaminhamento devolvem
     areas: [],
     designacoes: [],
@@ -60,7 +61,8 @@ export function estadoInicial() {
     pedido: null,
     ultimoPedido: 0,
     aviso: null, // { tipo: 'erro', texto, campo? }
-    focarResultado: false, // as ações saíram da tela depois de um envio
+    focarResultado: false, // saiu da tela o botão que tinha o foco, e o conteúdo entrou no lugar
+    focarLista: null, // o mesmo, para os botões da lista de pessoas: o id do pedido atendido
   }
 }
 
@@ -82,13 +84,14 @@ function listaSemNinguem(estado) {
   return estado.pagina > 0 && estado.pessoas.length === 0
 }
 
-function pedirPessoas(estado, pagina = estado.pagina + 1) {
+// `peloBotao`: pedida em "Mostrar mais pessoas" ou "Tentar novamente".
+function pedirPessoas(estado, pagina = estado.pagina + 1, peloBotao = false) {
   const id = estado.ultimaLista + 1
   const areaId = areaDaCategoria(estado.dados.classificacao, estado.areas)?.id ?? null
   return {
     ...estado,
     ultimaLista: id,
-    pedidoDaLista: { id, areaId, pagina },
+    pedidoDaLista: { id, areaId, pagina, ...(peloBotao && { peloBotao }) },
     falhaNaLista: false,
   }
 }
@@ -100,7 +103,8 @@ function aoCarregar(estado, { cargaId, dados, areas, designacoes, nome }) {
     ...LISTA_VAZIA,
     carga: 'pronta',
     recarregando: false,
-    focarResultado: estado.recarregando,
+    tentando: false,
+    focarResultado: estado.recarregando || estado.tentando,
     dados,
     areas,
     designacoes,
@@ -111,19 +115,22 @@ function aoCarregar(estado, { cargaId, dados, areas, designacoes, nome }) {
 
 function aoFalharCarga(estado, { cargaId, status }) {
   if (cargaId !== estado.cargaId) return estado
-  return { ...estado, carga: CARGA_POR_STATUS[status] ?? 'falha', recarregando: false }
+  const carga = CARGA_POR_STATUS[status] ?? 'falha'
+  return { ...estado, carga, recarregando: false, tentando: false }
 }
 
 function aoTentarDeNovo(estado) {
+  if (estado.tentando) return estado
   const { cargaId, ultimaLista, ultimoPedido } = estado
-  return { ...estadoInicial(), cargaId: cargaId + 1, ultimaLista, ultimoPedido }
+  const novo = { ...estadoInicial(), cargaId: cargaId + 1, ultimaLista, ultimoPedido }
+  return { ...novo, carga: 'falha', tentando: true }
 }
 
 // Quem o síndico escolheu à mão continua escolhido; sem isso, vale a pessoa sugerida, se ela já veio.
 // Depois de uma recusa, a caixa fica vazia até ele escolher.
 function aoReceberPessoas(estado, { listaId, pessoas, total, porPagina }) {
   if (estado.pedidoDaLista?.id !== listaId) return estado
-  const { pagina } = estado.pedidoDaLista
+  const { id, pagina, peloBotao } = estado.pedidoDaLista
   let juntas = juntarPagina(pagina === 1 ? [] : estado.pessoas, pessoas)
   const temMais = haMais({ total, porPagina, pagina, carregadas: juntas.length, recebidas: pessoas.length })
 
@@ -144,6 +151,8 @@ function aoReceberPessoas(estado, { listaId, pessoas, total, porPagina }) {
     pagina,
     temMais,
     pessoaId,
+    // O botão sai quando a primeira página chega ou quando não há mais o que mostrar.
+    focarLista: peloBotao && (pagina === 1 || !temMais) ? id : null,
     acao: juntas.length === 0 ? 'assumir' : estado.acao,
   }
 }
@@ -165,7 +174,7 @@ function aoFalharPessoas(estado, { listaId, status }) {
 function aoPedirPessoas(estado) {
   if (!podeMexer(estado) || estado.pedidoDaLista) return estado
   if (!estado.falhaNaLista && !estado.temMais) return estado
-  return pedirPessoas(estado)
+  return pedirPessoas(estado, estado.pagina + 1, true)
 }
 
 function aoEscolherAcao(estado, { acao }) {
@@ -271,6 +280,7 @@ export function derivar(estado, { condominio, agora }) {
   const situacao = {
     carregando: carga === 'carregando',
     falha: carga === 'falha',
+    tentando: estado.tentando,
     naoEncontrada: carga === 'nao_encontrada',
     semSessao: carga === 'sem_sessao',
     acao,
@@ -283,6 +293,8 @@ export function derivar(estado, { condominio, agora }) {
   const semEscolha = acao === 'delegar' && !escolhida
   // Depois de um envio o foco está no botão, e `disabled` o tiraria de lá.
   const guardaFoco = ocupado || Boolean(estado.aviso)
+  // Na primeira página, um pedido pelo botão é a nova tentativa.
+  const buscandoDeNovo = pagina === 0 && Boolean(pedidoDaLista?.peloBotao)
   let opcaoVazia = TEXTOS.selecionePessoa
   if (pagina === 0 && pedidoDaLista) opcaoVazia = TEXTOS.carregando
   else if (listaSemNinguem(estado)) opcaoVazia = TEXTOS.nenhumaPessoa
@@ -305,7 +317,8 @@ export function derivar(estado, { condominio, agora }) {
     pessoaInvalida: estado.aviso?.campo === 'pessoa',
     dica: dica(estado, sugerida, condominio),
     falhaDaLista: estado.falhaNaLista,
-    tentarDaLista: estado.falhaNaLista && pagina === 0,
+    tentarDaLista: buscandoDeNovo || (estado.falhaNaLista && pagina === 0),
+    buscandoDeNovo,
     temMais: estado.temMais,
     buscandoMais: estado.temMais && pedidoDaLista?.pagina > 1,
     maisDesabilitado: ocupado || pedidoDaLista !== null,
@@ -315,5 +328,6 @@ export function derivar(estado, { condominio, agora }) {
     salvarIndisponivel: guardaFoco && (ocupado || semEscolha),
     aviso: estado.aviso,
     focarResultado: estado.focarResultado,
+    focarLista: estado.focarLista,
   }
 }

@@ -69,6 +69,8 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
     const [estado, dispatch] = useReducer(reducer, undefined, estadoInicial)
     const vista = derivar(estado, { condominio })
     const resultado = useRef(null)
+    const pessoa = useRef(null)
+    const semNinguem = useRef(null)
     const status = estado.dados?.status
 
     useEffect(() => {
@@ -100,11 +102,19 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
         if (vista.naoEncontrada) onNaoEncontrada()
     }, [vista.naoEncontrada, onNaoEncontrada])
 
-    // Quando as ações saem da tela, o foco vai para o resultado. Nas falhas ele fica no botão de salvar,
-    // e o aviso é anunciado pelo role="alert".
+    // Quando o botão com o foco sai da tela, o foco vai para o conteúdo que entrou no lugar, a não ser
+    // que a pessoa já tenha ido para outro ponto. Nas falhas ele fica no botão, e o aviso é anunciado
+    // pelo role="alert".
     useEffect(() => {
-        if (estado.focarResultado) resultado.current?.focus()
+        if (estado.focarResultado && document.activeElement === document.body) resultado.current?.focus()
     }, [estado.focarResultado])
+
+    useEffect(() => {
+        if (estado.focarLista && document.activeElement === document.body) {
+            const destino = semNinguem.current ?? pessoa.current
+            destino?.focus()
+        }
+    }, [estado.focarLista])
 
     // O pedido sai daqui, e não de um efeito, para não ir duas vezes no StrictMode.
     function salvar() {
@@ -170,6 +180,7 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
             <>
                 <label htmlFor="encaminhamento-pessoa">{TEXTOS.responsavel}</label>
                 <select
+                    ref={pessoa}
                     id="encaminhamento-pessoa"
                     value={vista.pessoaId}
                     disabled={vista.pessoaDesabilitada}
@@ -195,15 +206,19 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
 
                 {vista.falhaDaLista && <p role="alert">{TEXTOS.falhaNaLista}</p>}
                 {vista.tentarDaLista && (
-                    <Button variant="secondary" onClick={() => dispatch({ tipo: ACAO.PEDIR_PESSOAS })}>
-                        {TEXTOS.tentarNovamente}
+                    <Button
+                        variant="secondary"
+                        onClick={() => dispatch({ tipo: ACAO.PEDIR_PESSOAS })}
+                        aria-disabled={vista.buscandoDeNovo || undefined}
+                    >
+                        {vista.buscandoDeNovo ? TEXTOS.carregando : TEXTOS.tentarNovamente}
                     </Button>
                 )}
                 {vista.temMais && (
                     <Button
                         variant="secondary"
                         onClick={() => dispatch({ tipo: ACAO.PEDIR_PESSOAS })}
-                        disabled={vista.maisDesabilitado}
+                        aria-disabled={vista.maisDesabilitado || undefined}
                     >
                         {vista.buscandoMais ? TEXTOS.carregando : TEXTOS.mostrarMaisPessoas}
                     </Button>
@@ -254,7 +269,11 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
                     {renderAcao('assumir', TEXTOS.assumir, false)}
                 </div>
 
-                {vista.delegarDesabilitado && <p className="encaminhamento__dica">{vista.dica}</p>}
+                {vista.delegarDesabilitado && (
+                    <p ref={semNinguem} tabIndex={-1} className="encaminhamento__dica">
+                        {vista.dica}
+                    </p>
+                )}
 
                 <div className="encaminhamento__paineis">
                     <div className={painel('delegar')}>{renderDelegar()}</div>
@@ -274,8 +293,12 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
         if (vista.falha) {
             return (
                 <FeedbackMessage variant="error" title={FALHA_AO_CARREGAR}>
-                    <Button variant="secondary" onClick={() => dispatch({ tipo: ACAO.TENTAR_DE_NOVO })}>
-                        {TEXTOS.tentarNovamente}
+                    <Button
+                        variant="secondary"
+                        onClick={() => dispatch({ tipo: ACAO.TENTAR_DE_NOVO })}
+                        aria-disabled={vista.tentando || undefined}
+                    >
+                        {vista.tentando ? TEXTOS.carregando : TEXTOS.tentarNovamente}
                     </Button>
                 </FeedbackMessage>
             )
@@ -302,7 +325,11 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
                     </div>
                 )}
 
-                <dl className="encaminhamento__dados">
+                <dl
+                    ref={vista.encaminhamento ? undefined : resultado}
+                    tabIndex={-1}
+                    className="encaminhamento__dados"
+                >
                     <dt>{TEXTOS.responsavelAtual}</dt>
                     <dd>{vista.responsavelAtual}</dd>
                     <dt>{TEXTOS.registro}</dt>
