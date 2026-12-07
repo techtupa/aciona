@@ -352,7 +352,7 @@ A corrida entre duas sessões está em `docs/evidencias/2026-12-07-orb-116-corri
 
 ## Peso de prioridade por categoria (ORB-119)
 
-Definido em `migrations/20261206163125_peso_prioridade.sql`. Cada categoria do catálogo (ORB-55) ganha um peso de referência para a prioridade sugerida (ORB-95):
+Definido em `migrations/20261207204357_peso_prioridade.sql`. Cada categoria do catálogo (ORB-55) ganha um peso de referência para a prioridade sugerida (ORB-95):
 
 | Peso | Sinal | Categorias |
 | --- | --- | --- |
