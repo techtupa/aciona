@@ -179,7 +179,7 @@ SELECT results_eq(
   $$ SELECT sugestao_tentativas, sugestao_tentada_em IS NOT NULL FROM ocorrencias
      WHERE formatar_numero(id) = current_setting('teste.e2') $$,
   $$ VALUES (0, TRUE) $$,
-  'reservada sem gravação: data preenchida e contador 0, fora de qualquer lote'
+  'reservada sem gravação: data preenchida e contador 0, fora do lote por 30 minutos (ORB-102)'
 );
 
 SELECT * FROM finish();

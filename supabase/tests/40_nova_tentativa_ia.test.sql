@@ -1,9 +1,9 @@
 -- ORB-102: nova tentativa das sugestões de IA após falha temporária e prioridade no lote da fila.
 -- Colunas de falha, gravação da falha, reserva de tarefas (numero, tipo, tentativa) em quatro grupos,
 -- intervalo de 10 minutos, limite de 5 com categoria primeiro, retomada, prioridade esperando a categoria,
--- fim depois da segunda tentativa, resolvidas fora e Vista × Aurora.
+-- fim depois da segunda tentativa, reserva órfã de volta depois de 30 min, resolvidas fora e Vista × Aurora.
 BEGIN;
-SELECT plan(36);
+SELECT plan(39);
 
 INSERT INTO auth.users (id) VALUES
   ('00000000-0000-0000-0000-000000010201'),  -- morador do Vista
@@ -173,6 +173,31 @@ SELECT results_eq(
      WHERE id = id_do_numero(current_setting('teste.t10')) $$,
   $$ VALUES ('a_classificar', 2, 'temporaria') $$,
   'a segunda falha soma a tentativa e deixa a categoria a classificar');
+
+-- Reserva órfã (revisão do #76): reservada e nunca gravada (a API caiu, a sessão expirou no meio do lote).
+-- Volta depois de 30 minutos, com o contador como estava: não conta como tentativa extra.
+-- o1: categoria reservada há 31 min, prioridade nunca tentada; o29: categoria reservada há 29 min;
+-- o2: prioridade reservada há 31 min; o2_29: prioridade reservada há 29 min.
+SELECT set_config('teste.o1', pg_temp.nova('vista', 120, FALSE, 0, NULL, 31, NULL, 0, NULL, NULL), TRUE);
+SELECT set_config('teste.o29', pg_temp.nova('vista', 121, FALSE, 0, NULL, 29, 'baixa', 1, NULL, 50), TRUE);
+SELECT set_config('teste.o2', pg_temp.nova('vista', 110, TRUE, 0, NULL, NULL, NULL, 0, NULL, 31), TRUE);
+SELECT set_config('teste.o2_29', pg_temp.nova('vista', 111, TRUE, 0, NULL, NULL, NULL, 0, NULL, 29), TRUE);
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000010203","role":"authenticated"}';
+SELECT results_eq(
+  $$ SELECT numero, tipo, tentativa FROM reservar_sugestoes_pendentes(current_setting('teste.vista')::int) $$,
+  $$ VALUES (current_setting('teste.o1'), 'categoria', 1),
+            (current_setting('teste.o1'), 'prioridade', 1), (current_setting('teste.o2'), 'prioridade', 1) $$,
+  'reservadas e não gravadas há mais de 30 min voltam, ainda como 1ª tentativa; as de 29 min, não');
+SELECT is_empty(
+  $$ SELECT * FROM reservar_sugestoes_pendentes(current_setting('teste.vista')::int) $$,
+  'a reserva órfã recuperada não se repete na abertura seguinte');
+RESET ROLE;
+SELECT results_eq(
+  $$ SELECT sugestao_tentativas, sugestao_tentada_em = now(), prioridade_tentativas, prioridade_tentada_em = now()
+     FROM ocorrencias WHERE id = id_do_numero(current_setting('teste.o1')) $$,
+  $$ VALUES (0, TRUE, 0, TRUE) $$,
+  'recuperar a reserva órfã só renova a marca, sem somar tentativa');
 
 -- 5. Aurora: 7 pendentes saem em 5 + 2, das mais antigas para as mais novas
 SET LOCAL ROLE authenticated;
