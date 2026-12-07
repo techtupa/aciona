@@ -2,7 +2,7 @@ ORB-117 — encaminhar pelo detalhe contra a API real, em ambiente local — 202
 
 Objetivo: conferir na tela os aceites do ORB-117 e do ORB-118, com a API e o banco reais, sem a API falsa.
 
-Resultado: 40 casos PASSARAM. Leitor de tela: NÃO EXECUTADO.
+Resultado: 40 casos na tela e 13 na árvore de acessibilidade PASSARAM. Leitor de tela: conferido pela árvore de acessibilidade, sem leitor de tela real.
 
 Revisões
 - Front: feat/ORB-117-encaminhamento em 8105498.
@@ -46,11 +46,22 @@ Casos dos aceites do ORB-118 (AC-0393 a AC-0401)
 14. Vista e Aurora — PASSOU: o síndico do Aurora recebe 404 no detalhe, no GET e no PUT; a lista do Vista não traz a Aline, e delegar a ela dá 400 sem evento.
 15. Detalhe com complementos, alternando em 390 e 1280 — PASSOU: rolagem estável e nada encaminhado.
 
+Árvore de acessibilidade, sem leitor de tela real (AC-0407 a AC-0411)
+O que o Chrome sem interface entrega ao leitor de tela (Accessibility.getFullAXTree). Não mostra o que um leitor fala, nem em que ordem anuncia.
+A. Em 390 e 1280 — PASSOU: caixas "Categoria" e "Responsável" nomeadas, a dica como descrição; botões "Confirmar categoria", "Delegar", "Assumir" e
+   "Salvar encaminhamento"; aria-pressed acompanha a escolha; o painel escondido sai da árvore. A dica da sugestão é uma região polida.
+B. Enquanto salva — PASSOU: "Salvando…" indisponível e ainda com o foco; Delegar, Assumir e a caixa indisponíveis.
+C. Depois de salvar — PASSOU: título de nível 2 com o foco e a autoria como descrição; sem alerta.
+D. Um alerta por falha, em nó novo quando a falha se repete — PASSOU: ao salvar, na categoria, na lista de pessoas e na carga do encaminhamento.
+E. 409 — PASSOU: um alerta com o texto do conflito; as ações e a caixa de categoria saem da árvore.
+F. 400 — PASSOU: um alerta; a caixa "Responsável" fica inválida, descrita pelo aviso e pela dica; escolhida outra pessoa, o alerta sai e ela volta a válida.
+
 Observações
+- Na falha ao confirmar a categoria, o alerta aparece, mas o foco cai no corpo da página: o botão fica disabled enquanto grava (comportamento que a fila já tinha).
 - Numa primeira rodada, um caso falhou porque o roteiro clicava por script, que não leva o foco ao botão: a tela não puxa o foco de quem está em outro ponto.
   Com clique de mouse, a rodada inteira passou.
 - A fila continua oferecendo "Salvar categoria" numa ocorrência já assumida que está a classificar. O detalhe, com responsável, mostra a categoria só como texto.
 
 Não executado
-- Leitor de tela, outros navegadores, aparelho móvel real e produção.
+- Leitor de tela real, outros navegadores, aparelho móvel real e produção.
 - Sugestão de categoria pela IA (IA desligada), papéis de moradora e prestador, ocorrência do seed em atendimento sem responsável e a segunda página da lista.
