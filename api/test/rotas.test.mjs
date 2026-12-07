@@ -46,6 +46,7 @@ const ROTAS = [
   { caminho: '/ocorrencias/AC-0001/sugestao-categoria', metodos: 'POST, OPTIONS', recusados: ['GET', 'PUT', 'PATCH', 'DELETE'] },
   { caminho: '/ocorrencias/AC-0001/sugestao-prioridade', metodos: 'POST, OPTIONS', recusados: ['GET', 'PUT', 'PATCH', 'DELETE'] },
   { caminho: '/ocorrencias/AC-0001/categoria', metodos: 'PATCH, OPTIONS', recusados: ['GET', 'POST', 'PUT', 'DELETE'] },
+  { caminho: '/ocorrencias/AC-0001/encaminhamento', metodos: 'GET, PUT, OPTIONS', recusados: ['POST', 'PATCH', 'DELETE'] },
 ];
 
 for (const { caminho, metodos, recusados } of ROTAS) {
@@ -106,6 +107,8 @@ describe('pedido sem token', () => {
     ['POST', '/ocorrencias/AC-0001/sugestao-categoria', consulta],
     ['POST', '/ocorrencias/AC-0001/sugestao-prioridade', consulta],
     ['PATCH', '/ocorrencias/AC-0001/categoria', consulta],
+    ['GET', '/ocorrencias/AC-0001/encaminhamento', consulta],
+    ['PUT', '/ocorrencias/AC-0001/encaminhamento', consulta],
   ]) {
     for (const [nome, headers] of [
       ['sem Authorization', {}],
