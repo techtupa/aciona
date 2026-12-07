@@ -2,7 +2,7 @@
 -- encaminhamento. Só o síndico do condomínio, com a conta ativa, recebe algo; para os outros vem nulo, sem erro,
 -- porque a fila chama a função linha a linha.
 BEGIN;
-SELECT plan(19);
+SELECT plan(20);
 
 SELECT has_function('public', 'encaminhamento_da_ocorrencia', ARRAY['integer'], 'encaminhamento_da_ocorrencia existe');
 SELECT is_definer('public', 'encaminhamento_da_ocorrencia', ARRAY['integer'], 'é SECURITY DEFINER');
@@ -133,6 +133,23 @@ SELECT is(
   (SELECT encaminhamento -> 'autor' FROM encaminhamento_da_ocorrencia(current_setting('teste.id')::int)),
   'null'::jsonb,
   'o autor que saiu do Auth vem nulo'
+);
+
+-- dois eventos com a mesma data (o now() de uma transação só): vale o de maior id
+RESET ROLE;
+INSERT INTO eventos_ocorrencia (ocorrencia_id, tipo, autor_id, responsavel_id, criado_em)
+SELECT o.id, 'encaminhamento', '00000000-0000-0000-0000-000000003701', pessoa.id, '2026-12-04 10:00:00+00'
+FROM ocorrencias o,
+  (VALUES (1, '00000000-0000-0000-0000-000000003704'::uuid), (2, '00000000-0000-0000-0000-000000003703'::uuid))
+    AS pessoa (ordem, id)
+WHERE formatar_numero(o.id) = current_setting('teste.livre')
+ORDER BY pessoa.ordem;
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000003701","role":"authenticated"}';
+SELECT is(
+  (SELECT responsavel ->> 'usuario_id' FROM fila_ocorrencias WHERE numero = current_setting('teste.livre')),
+  '00000000-0000-0000-0000-000000003703',
+  'com a mesma data, vale o evento de maior id'
 );
 
 -- a fila continua respeitando a RLS de quem consulta
