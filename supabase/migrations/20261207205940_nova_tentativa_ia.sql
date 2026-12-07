@@ -159,15 +159,17 @@ $$;
 -- 4. Reserva de tarefas. Corpo de 20261202210000_reserva_exige_conta_ativa.sql (vínculo de síndico,
 -- conta_ativa() e limite de 1 a 5), agora com o tipo e a tentativa. O retorno muda: DROP e CREATE.
 -- Grupos, nesta ordem, e as mais antigas primeiro em cada um:
---   1. categoria nunca tentada, criada há mais de 2 minutos (ORB-98);
+--   1. categoria nunca tentada, criada há mais de 2 minutos (ORB-98), ou reservada e nunca gravada há mais de
+--      30 minutos (reserva órfã: a API caiu ou a sessão expirou no meio do lote);
 --   2. categoria com falha temporária, 1 tentativa, há 10 minutos ou mais;
---   3. prioridade nunca tentada, criada há mais de 2 minutos, com a categoria já tentada (sugerida, decidida
---      ou falhou) ou reservada nesta mesma chamada;
+--   3. prioridade nunca tentada, criada há mais de 2 minutos (ou reservada e nunca gravada há mais de 30 minutos),
+--      com a categoria já tentada (sugerida, decidida ou falhou) ou reservada nesta mesma chamada;
 --   4. prioridade com falha temporária, 1 tentativa, há 10 minutos ou mais.
 -- Como toda tarefa de prioridade vem depois de todas as de categoria, a prioridade de um relato do grupo 1
 -- só cabe no lote se a categoria dele coube antes.
 -- A marca da reserva é o *_tentada_em, como no ORB-98: outra aba não pega a mesma tarefa, e a tentativa
--- extra só volta 10 minutos depois. Uma reserva sem gravação (a API caiu no meio) não volta ao lote.
+-- extra só volta 10 minutos depois. A reserva órfã volta com o contador como estava: não conta como tentativa
+-- extra. A nova tentativa reservada e não gravada já volta pelo grupo 2 ou 4, porque o contador continua em 1.
 DROP FUNCTION reservar_sugestoes_pendentes(INT, INT);
 CREATE FUNCTION reservar_sugestoes_pendentes(p_condominio_id INT, p_limite INT DEFAULT 5)
 RETURNS TABLE (numero TEXT, tipo TEXT, tentativa INT)
@@ -192,14 +194,16 @@ BEGIN
   WITH candidatas AS (
     SELECT o.id, o.criado_em, o.sugestao_tentativas, o.prioridade_tentativas,
       CASE
-        WHEN o.classificacao = 'a_classificar' AND o.sugestao_tentada_em IS NULL
-             AND o.criado_em < now() - interval '2 minutes' THEN 1
+        WHEN o.classificacao = 'a_classificar' AND o.sugestao_tentativas = 0
+             AND ((o.sugestao_tentada_em IS NULL AND o.criado_em < now() - interval '2 minutes')
+               OR o.sugestao_tentada_em <= now() - interval '30 minutes') THEN 1
         WHEN o.classificacao = 'a_classificar' AND o.sugestao_tentativas = 1 AND o.sugestao_falha = 'temporaria'
              AND o.sugestao_tentada_em <= now() - interval '10 minutes' THEN 2
       END AS grupo_categoria,
       CASE
-        WHEN o.sugestao_prioridade IS NULL AND o.prioridade_tentada_em IS NULL
-             AND o.criado_em < now() - interval '2 minutes' THEN 3
+        WHEN o.sugestao_prioridade IS NULL AND o.prioridade_tentativas = 0
+             AND ((o.prioridade_tentada_em IS NULL AND o.criado_em < now() - interval '2 minutes')
+               OR o.prioridade_tentada_em <= now() - interval '30 minutes') THEN 3
         WHEN o.sugestao_prioridade IS NULL AND o.prioridade_tentativas = 1 AND o.prioridade_falha = 'temporaria'
              AND o.prioridade_tentada_em <= now() - interval '10 minutes' THEN 4
       END AS grupo_prioridade,
@@ -208,8 +212,10 @@ BEGIN
     WHERE o.condominio_id = p_condominio_id
       AND o.status <> 'resolvida'
       AND ((o.classificacao = 'a_classificar' AND (o.sugestao_tentada_em IS NULL
+             OR (o.sugestao_tentativas = 0 AND o.sugestao_tentada_em <= now() - interval '30 minutes')
              OR (o.sugestao_tentativas = 1 AND o.sugestao_falha = 'temporaria')))
         OR (o.sugestao_prioridade IS NULL AND (o.prioridade_tentada_em IS NULL
+             OR (o.prioridade_tentativas = 0 AND o.prioridade_tentada_em <= now() - interval '30 minutes')
              OR (o.prioridade_tentativas = 1 AND o.prioridade_falha = 'temporaria'))))
     FOR UPDATE SKIP LOCKED
   ), tarefas AS (
