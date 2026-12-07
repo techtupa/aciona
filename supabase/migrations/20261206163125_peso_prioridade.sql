@@ -1,6 +1,7 @@
 -- ORB-119: peso de prioridade por categoria e a categoria usada na análise da prioridade.
 -- O peso é um sinal para a análise: 0 neutro, 1 verificar dano ativo ou interrupção sem alternativa,
--- 2 conferir sinais de risco físico. Nesta etapa a API só lê o peso e grava a categoria usada: o prompt não muda.
+-- 2 conferir sinais de risco físico. A API lê o peso, manda o nome da categoria e o sinal do peso como dica no prompt da
+-- prioridade e grava a categoria usada.
 -- A categoria não entra na base da prioridade (base_do_relato): corrigir a categoria depois não deixa a prioridade
 -- desatualizada. Recalcular quando a categoria mudar é o ORB-102.
 
