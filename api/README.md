@@ -172,18 +172,19 @@ O prompt, o schema e a validação ficam em [src/ocorrencias/sugestao-categoria.
 
 ## Recuperação das sugestões pendentes (ORB-98)
 
-Quando o morador sai da página antes de o front pedir a sugestão, a ocorrência fica em `a_classificar` sem nenhuma tentativa. Ao abrir a fila, a API recupera essas ocorrências com o mesmo fluxo da sugestão. É o primeiro processamento em segundo plano do Aciona, sem fila de trabalho, worker nem cron. A reserva no banco está no [README do banco](../supabase/README.md#recuperação-das-sugestões-pendentes-ao-abrir-a-fila-orb-98).
+Quando o morador sai da página antes de o front pedir a sugestão, a ocorrência fica em `a_classificar` sem nenhuma tentativa. Ao abrir a fila, a API recupera essas ocorrências com o mesmo fluxo da sugestão. Desde o ORB-102, o lote também faz a primeira análise de prioridade e uma nova tentativa depois de falha temporária, nos dois tipos. É o primeiro processamento em segundo plano do Aciona, sem fila de trabalho, worker nem cron. A reserva no banco está no [README do banco](../supabase/README.md#recuperação-das-sugestões-pendentes-ao-abrir-a-fila-orb-98).
 
 - **Disparo:** só quando um **síndico** abre a **primeira página** da fila (`GET /ocorrencias`). A rota responde primeiro e chama `servico.recuperarSugestoes` sem esperar. **A resposta da fila nunca espera a IA nem muda por causa dela.**
 - **IA desligada:** não reserva nada e não registra tentativa.
 - **Um lote por condomínio por vez**, controlado em memória no processo. A reserva no banco é o que impede chamada duplicada; este controle só evita trabalho repetido.
-- **Lote:** o banco reserva até **5** ocorrências elegíveis, das mais antigas, numa operação só e antes de chamar a IA. Elegíveis são as que estão em `a_classificar`, sem tentativa e criadas há mais de 2 minutos.
-- **Uma de cada vez**, pelo mesmo `sugerirCategoria` da rota do ORB-87: relato do banco, IA, validação e gravação. Uma decisão do síndico tomada depois da reserva é preservada: a ocorrência é pulada sem chamar a IA, ou a gravação não muda nada.
+- **Lote:** o banco reserva até **5** tarefas (`numero`, `tipo`, `tentativa`), somando categoria e prioridade, numa operação só e antes de chamar a IA. A ordem e quem entra estão no [README do banco](../supabase/README.md#nova-tentativa-e-prioridade-no-lote-orb-102): categoria nunca tentada, categoria com falha temporária, prioridade nunca tentada (depois da categoria) e prioridade com falha temporária. Ocorrência resolvida não entra.
+- **Uma de cada vez, na ordem da reserva.** A categoria passa pelo mesmo `sugerirCategoria` da rota do ORB-87, e a prioridade pelo `sugerirPrioridade` do ORB-95, sem encadear uma na outra. Uma decisão do síndico tomada depois da reserva é preservada: a ocorrência é pulada sem chamar a IA, ou a gravação não muda nada. Tarefa de tipo desconhecido vai para o log e é pulada.
+- **Falha (ORB-102):** toda tentativa sem sugestão grava se a falha foi `temporaria` (prazo, rede, HTTP 429 ou 5xx) ou `permanente` (outro 4xx, resposta sem conteúdo ou fora do schema), por `tipoDeFalha` (`src/ocorrencias/falha-ia.mjs`). Vale para as rotas e para o lote.
 - **Erros só vão para o log.** O método nunca rejeita.
   - Se a sessão do síndico expirar no meio, o lote para. As reservadas que faltam ficam em `a_classificar`, para ele classificar à mão.
   - A falha de uma ocorrência não impede as outras.
-- **Telemetria:** a mesma linha da sugestão, com `"origem": "lote_fila"`. As linhas da rota do ORB-87 não mudaram.
-- **Fica de fora:** nova tentativa para ocorrências que já tiveram tentativa, como quando a IA falhou na chamada do morador. Configuração de IA por condomínio (ORB-63) e reserva na rota do ORB-87 também ficam de fora.
+- **Telemetria:** a mesma linha da sugestão, com `"origem": "lote_fila"` e o número da `tentativa`. Toda linha de categoria e de prioridade leva também a `falha`.
+- **Fica de fora:** recalcular a prioridade `desatualizada`, configuração de IA por condomínio (ORB-63) e reserva nas rotas do ORB-87 e do ORB-95.
 
 **Como foi testado:**
 
@@ -194,13 +195,15 @@ Quando o morador sai da página antes de o front pedir a sugestão, a ocorrênci
   - um lote por condomínio, com outro condomínio em paralelo;
   - sessão expirada no meio;
   - decisão do síndico no meio;
-  - falhas da reserva e de uma ocorrência.
+  - falhas da reserva e de uma ocorrência;
+  - tarefas de categoria e de prioridade na ordem da reserva, com a tentativa e a falha (ORB-102).
+- `test/falha-ia.test.mjs`: cada status da integração como falha temporária, permanente ou nenhuma.
 - `test/ocorrencias-lote.test.mjs`, pelo HTTP, com Supabase e IA falsos:
   - a fila responde igual com a IA lenta, com erro e desligada, antes da IA;
   - morador e página 2 não abrem lote;
   - duas aberturas seguidas abrem um lote só;
   - sessão recusada no meio não derruba a API.
-- pgTAP `15_reserva_sugestoes`, mais duas sessões `psql` ao mesmo tempo (detalhes no README do banco).
+- pgTAP `15_reserva_sugestoes` e `40_nova_tentativa_ia`, mais duas sessões `psql` ao mesmo tempo (detalhes no README do banco).
 
 ## Sugestão de perguntas complementares (ORB-83)
 
