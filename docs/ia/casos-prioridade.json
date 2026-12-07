@@ -70,16 +70,16 @@
       "local": "Portão da garagem",
       "descricao": "O portão da garagem travou aberto e não fecha mais.",
       "categoria": "portaria",
-      "esperado": "revisao_humana",
-      "nota": "ORB-14: o portão não fecha, mas o relato não diz se a portaria controla a entrada. Falta o fato que decide entre alta e media."
+      "esperado": "alta",
+      "nota": "ORB-14: o portão afeta todos e é falha de acesso, sem risco físico relatado: alta."
     },
     {
       "id": "infiltracao-antiga",
       "local": "Parede da escada, 2º andar",
-      "descricao": "Tem uma mancha de infiltração antiga na parede da escada. Está igual há meses.",
+      "descricao": "Tem uma mancha de infiltração antiga na parede da escada, com o reboco estufando e descascando. Está igual há meses.",
       "categoria": "estrutura",
       "esperado": "media",
-      "nota": "Fronteira com o vazamento ativo: o relato diz que não piora."
+      "nota": "ORB-14: dano na parede (reboco estufando e descascando), antigo e estável, sem piora. Fronteira com o vazamento ativo."
     },
     {
       "id": "torneira-pingando",
