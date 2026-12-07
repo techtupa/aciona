@@ -527,9 +527,9 @@ describe('lista de pessoas da área', () => {
     assert.equal(reducer(naSegunda, { tipo: ACAO.PESSOAS_FALHA, listaId, status: 503 }), naSegunda)
   })
 
-  test('carregando: "Carregando…", pessoa e salvar desabilitados, e a área continua habilitada', () => {
+  test('carregando: só a caixa diz "Carregando…"; a linha de contato, que é região viva, fica vazia', () => {
     const d = derivar(semLista())
-    assert.equal(d.contato, 'Carregando…')
+    assert.equal(d.contato, '')
     assert.equal(d.opcaoVazia, 'Carregando…')
     assert.equal(d.pessoaDesabilitada, true)
     assert.equal(d.salvarDesabilitado, true)
@@ -631,7 +631,7 @@ describe('lista de pessoas da área', () => {
     })
     assert.equal(lido.areaId, 2)
     assert.deepEqual(derivar(lido).opcoes, [])
-    assert.equal(derivar(lido).contato, 'Carregando…')
+    assert.equal(derivar(lido).contato, '')
   })
 
   test('com mais páginas, o botão continua parado na releitura, sem dizer que está buscando', () => {
@@ -669,7 +669,7 @@ describe('lista de pessoas da área', () => {
     const conflito = conflitar(antes)
     const listaId = antes.pedidoDaLista.id
     assert.equal(reducer(conflito, { tipo: ACAO.PESSOAS_OK, listaId, pessoas: PESSOAS }), conflito)
-    assert.equal(derivar(conflito).contato, 'Carregando…')
+    assert.equal(derivar(conflito).contato, '')
   })
 })
 
@@ -805,5 +805,69 @@ describe('mostrar mais pessoas', () => {
     const { depois } = enviando(escolheu, 'salvar')
     assert.equal(derivar(depois).maisDesabilitado, true)
     assert.equal(pedirMais(depois), depois)
+  })
+})
+
+describe('botões da lista de pessoas e o foco', () => {
+  const pessoa = (id) => ({ usuario_id: id, nome_completo: id, areas: [{ id: 1, nome: 'Elétrica' }] })
+  const ANA = pessoa('u-ana')
+  const BIA = pessoa('u-bia')
+
+  const pagina = (estado, pessoas, total) =>
+    reducer(estado, { tipo: ACAO.PESSOAS_OK, listaId: estado.pedidoDaLista.id, pessoas, total, porPagina: 1 })
+  const falhar = (estado) =>
+    reducer(estado, { tipo: ACAO.PESSOAS_FALHA, listaId: estado.pedidoDaLista.id, status: 503 })
+  const pedir = (estado) => reducer(estado, { tipo: ACAO.PEDIR_PESSOAS })
+  const listaFalhou = () => falhar(semLista())
+
+  test('"Tentar de novo" continua na tela, indisponível, até a lista chegar', () => {
+    const tentando = pedir(listaFalhou())
+    assert.equal(derivar(tentando).tentarDaLista, true)
+    assert.equal(derivar(tentando).buscandoDeNovo, true)
+    assert.equal(derivar(tentando).falhaDaLista, false)
+    assert.equal(pedir(tentando), tentando)
+  })
+
+  test('na nova falha o botão volta a ficar disponível, com o aviso', () => {
+    const vista = derivar(falhar(pedir(listaFalhou())))
+    assert.equal(vista.tentarDaLista, true)
+    assert.equal(vista.buscandoDeNovo, false)
+    assert.equal(vista.falhaDaLista, true)
+  })
+
+  test('a primeira leitura da área não mostra "Tentar de novo"', () => {
+    assert.equal(derivar(semLista()).tentarDaLista, false)
+  })
+
+  test('recuperada a lista, o botão sai e o foco vai para a caixa de pessoas', () => {
+    const vista = derivar(pagina(pedir(listaFalhou()), [ANA], 2))
+    assert.equal(vista.tentarDaLista, false)
+    assert.equal(vista.focarLista.destino, 'pessoa')
+  })
+
+  test('recuperada sem ninguém, a caixa fica desabilitada e o foco vai para a área', () => {
+    const vista = derivar(pagina(pedir(listaFalhou()), [], 0))
+    assert.equal(vista.pessoaDesabilitada, true)
+    assert.equal(vista.focarLista.destino, 'area')
+  })
+
+  test('na última página, "Mostrar mais pessoas" sai e o foco vai para a lista', () => {
+    const vista = derivar(pagina(pedir(pagina(semLista(), [ANA], 2)), [BIA], 2))
+    assert.equal(vista.temMais, false)
+    assert.equal(vista.focarLista.destino, 'pessoa')
+  })
+
+  test('com mais páginas, ou se a página falhar, o foco fica no botão', () => {
+    const comMais = () => pagina(semLista(), [ANA], 3)
+    const maisUma = derivar(pagina(pedir(comMais()), [BIA], 3))
+    assert.equal(maisUma.temMais, true)
+    assert.equal(maisUma.focarLista, null)
+    const falha = derivar(falhar(pedir(comMais())))
+    assert.equal(falha.temMais, true)
+    assert.equal(falha.focarLista, null)
+  })
+
+  test('uma lista que ninguém pediu pelo botão não move o foco', () => {
+    assert.equal(derivar(pagina(semLista(), [ANA], 1)).focarLista, null)
   })
 })

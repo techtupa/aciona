@@ -62,9 +62,9 @@ SELECT is(
   0::bigint,
   'banida: o síndico não lê a fila'
 );
-SELECT lives_ok(
+SELECT throws_ok(
   $$ UPDATE ocorrencias SET status = 'em_andamento' WHERE formatar_numero(id) = current_setting('teste.numero') $$,
-  'banida: o UPDATE do síndico não dá erro, mas não alcança nenhuma linha'
+  '42501', NULL, 'banida: o síndico não muda o status direto'
 );
 SELECT throws_ok(
   $$ SELECT * FROM registrar_ocorrencia(current_setting('teste.vista')::int, 'Portaria', 'Relato da conta banida') $$,
@@ -108,14 +108,14 @@ SELECT is(
   1::bigint,
   'desbanida: o síndico lê a fila de novo'
 );
-SELECT lives_ok(
+SELECT throws_ok(
   $$ UPDATE ocorrencias SET status = 'em_andamento' WHERE formatar_numero(id) = current_setting('teste.numero') $$,
-  'desbanida: o síndico muda o status'
+  '42501', NULL, 'desbanida: o síndico também não muda o status direto'
 );
 SELECT is(
   (SELECT status FROM ocorrencias WHERE formatar_numero(id) = current_setting('teste.numero')),
-  'em_andamento',
-  'desbanida: a mudança de status vale'
+  'registrada',
+  'desbanida: o status continua como estava'
 );
 SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000001602","role":"authenticated"}';
 SELECT is(

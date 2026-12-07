@@ -28,6 +28,11 @@ const TOPICO_INVALIDO = 'Tópico inválido.';
 const CATEGORIA_INVALIDA = 'Escolha uma categoria do catálogo.';
 const RESPOSTA_MAX = 500;
 
+const ACAO_INVALIDA = 'Use assumir ou delegar.';
+const SEM_PESSOA = 'Informe a pessoa responsável.';
+const PESSOA_AO_ASSUMIR = 'Não informe a pessoa ao assumir.';
+const PESSOA_INELEGIVEL = 'Escolha uma pessoa elegível neste condomínio.';
+
 // ORB-98: até 5 sugestões pendentes por abertura da fila. O banco também recusa mais que isso.
 const LIMITE_LOTE = 5;
 
@@ -63,14 +68,16 @@ function montarPrioridade({ sugestao_prioridade: nivel, prioridade_motivo: motiv
   return { estado: 'sugerida', nivel, nome: NOME_DO_NIVEL[nivel], motivo };
 }
 
+// ORB-116: o responsável só existe nos itens do síndico; para o morador a chave não vai.
 function itemDaFila({
   classificacao, categoria_slug, sugestao_slug, sugestao_nome, sugestao_motivo,
-  sugestao_prioridade, prioridade_motivo, prioridade_desatualizada, ...item
-}) {
+  sugestao_prioridade, prioridade_motivo, prioridade_desatualizada, responsavel = null, ...item
+}, papel) {
   return {
     ...item,
     classificacao: montarClassificacao({ classificacao, categoria: item.categoria, categoria_slug, sugestao_slug, sugestao_nome, sugestao_motivo }),
     prioridade: montarPrioridade({ sugestao_prioridade, prioridade_motivo, prioridade_desatualizada }),
+    ...(papel === 'sindico' ? { responsavel } : {}),
   };
 }
 
@@ -82,6 +89,30 @@ function interpretarErroDaClassificacao({ status, corpo }) {
   if (codigo === '23503') return { falha: 'dados_invalidos', campos: { categoria: CATEGORIA_INVALIDA } };
   console.error('Erro do banco ao classificar:', status, corpo);
   return { falha: 'falha_consulta' };
+}
+
+// ORB-116: o corpo do PUT. Assumir não leva pessoa (o banco usa a do token); delegar leva.
+// Encaminhar não tem volta: um pedido ambíguo (assumir com pessoa) é recusado, sem escolher por quem pediu.
+function validarEncaminhamento(dados) {
+  if (dados?.acao === 'assumir') {
+    if (Object.hasOwn(dados, 'usuario_id')) return { campos: { usuario_id: PESSOA_AO_ASSUMIR } };
+    return { usuarioId: null };
+  }
+  if (dados?.acao !== 'delegar') return { campos: { acao: ACAO_INVALIDA } };
+  const { usuario_id: pessoa } = dados;
+  if (typeof pessoa !== 'string' || !FORMATO_UUID.test(pessoa)) return { campos: { usuario_id: SEM_PESSOA } };
+  return { usuarioId: pessoa.toLowerCase() };
+}
+
+// ORB-116: o que cada recusa do banco quer dizer no encaminhamento.
+function interpretarErroDoEncaminhamento({ status, corpo }) {
+  const codigo = corpo?.code;
+  if (codigo === '23505') return { falha: 'responsavel_alterado' };
+  if (codigo === '22023') return { falha: 'dados_invalidos', campos: { usuario_id: PESSOA_INELEGIVEL } };
+  if (codigo === '42501') return { falha: 'sem_acesso' };
+  if (codigo === 'P0002') return { falha: 'nao_encontrada' };
+  console.error('Erro do banco ao encaminhar:', status, corpo);
+  return { falha: 'falha_gravacao' };
 }
 
 // O contrato do ORB-87 tem um 503 só para o banco indisponível: falha_consulta, também na gravação.
@@ -214,6 +245,19 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
   // A reserva no banco é o que impede chamada duplicada; este controle só evita trabalho repetido.
   const lotesEmAndamento = new Set();
 
+  // ORB-116: a ocorrência que o síndico vai ver ou encaminhar. Lida com o token da pessoa antes de tudo:
+  // quem não enxerga recebe 404, sem saber que o número existe; quem enxerga e não é síndico, 403.
+  async function lerComoSindico(token, id) {
+    const atual = await repositorio.buscarOcorrencia(token, id);
+    if (atual.falha) return atual;
+    const linha = atual.dados[0];
+    if (!linha) return { falha: 'nao_encontrada' };
+    const vinculo = await repositorio.buscarVinculo(token, linha.condominio_id);
+    if (vinculo.falha) return vinculo;
+    if (vinculo.dados[0]?.papel !== 'sindico') return { falha: 'sem_acesso' };
+    return { linha };
+  }
+
   const servico = {
     // Síndico recebe a fila inteira; morador recebe só os chamados dele (regra do ORB-18, na RLS).
     async listarFila(token, condominioId, paginacao) {
@@ -227,7 +271,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       // 2. A fila
       const fila = await repositorio.listarFila(token, condominioId, paginacao);
       if (fila.falha) return fila;
-      return { papel, total: fila.total, ocorrencias: fila.dados.map(itemDaFila) };
+      return { papel, total: fila.total, ocorrencias: fila.dados.map((linha) => itemDaFila(linha, papel)) };
     },
 
     async registrar(token, dados) {
@@ -441,6 +485,46 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       const linha = gravacao.dados?.[0];
       if (!linha) return { falha: 'falha_consulta' };
       return { resposta: { numero: linha.numero, classificacao: montarClassificacao(linha) } };
+    },
+
+    // ORB-116: quem responde pela ocorrência e quem encaminhou. Só o síndico consulta.
+    async consultarEncaminhamento(token, numero) {
+      const id = lerNumero(numero);
+      if (!id) return { falha: 'nao_encontrada' };
+      const { linha, falha } = await lerComoSindico(token, id);
+      if (falha) return { falha };
+
+      const atual = await repositorio.buscarEncaminhamento(token, id);
+      if (atual.falha) return atual;
+      const { responsavel = null, encaminhamento = null } = atual.dados[0] ?? {};
+      return {
+        resposta: {
+          numero: linha.numero, status: linha.status, classificacao: montarClassificacao(linha),
+          responsavel, encaminhamento,
+        },
+      };
+    },
+
+    // ORB-116: o síndico assume ou delega. A resposta sai do que o banco gravou; num conflito, não relê.
+    async encaminhar(token, numero, dados) {
+      const id = lerNumero(numero);
+      if (!id) return { falha: 'nao_encontrada' };
+      const { campos, usuarioId } = validarEncaminhamento(dados);
+      if (campos) return { falha: 'dados_invalidos', campos };
+      const { linha, falha } = await lerComoSindico(token, id);
+      if (falha) return { falha };
+
+      const gravacao = await repositorio.encaminhar(token, numero, usuarioId);
+      if (gravacao.falha) return { falha: gravacao.falha };
+      if (gravacao.erro) return interpretarErroDoEncaminhamento(gravacao.erro);
+      const gravada = gravacao.dados?.[0];
+      if (!gravada) return { falha: 'falha_gravacao' };
+      return {
+        resposta: {
+          numero: gravada.numero, status: gravada.status, classificacao: montarClassificacao(linha),
+          responsavel: gravada.responsavel, encaminhamento: gravada.encaminhamento, alterado: gravada.alterado,
+        },
+      };
     },
 
     // ORB-98: recupera a sugestão das ocorrências que nunca tiveram tentativa (o morador saiu da página

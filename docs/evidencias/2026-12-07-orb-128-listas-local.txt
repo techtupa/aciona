@@ -1,0 +1,69 @@
+ORB-128 — listas pela API contra a API real da develop, em ambiente local — 2026-12-07
+
+Objetivo: conferir o login, a fila, o formulário e os Responsáveis do front com a API da develop (com o #70), sem API falsa.
+
+Resultado: os onze casos PASSARAM. Leitor de tela: NÃO EXECUTADO.
+
+Revisões
+- Front: feat/ORB-128-listas-pela-api em e8faba5.
+- API e banco: origin/develop em dfb42ca (cópia de api/ e supabase/, fora do repositório).
+
+Ambiente
+- Supabase local descartável, CLI 3.4.0, project_id "aciona-orb128-desc"; só o project_id e as portas do config.toml mudam na cópia (API 55721, banco 55722).
+  supabase start sem os serviços que a conferência não usa. 27 migrações e o seed, sem erro.
+- Dado acrescentado: a área Elétrica do Vista para prestador.ativo e ana.vista.aurora (2 linhas em vinculos_areas), para haver três elegíveis na mesma área.
+- API: Node 24.16.0, localhost:3198, ambiente limpo (sem .env e sem as variáveis da IA).
+- Front: Vite em localhost:5198, apontando para essa API e esse Supabase.
+- Navegador: Google Chrome 158.0.8127.107 sem interface, em 390 px, impedido de resolver endereço que não fosse local. Nenhum erro no console.
+
+Intervenções do roteiro, só nas leituras de pessoas por área (feitas no navegador; o código não muda)
+- Segunda página: por_pagina=100 reescrito para por_pagina=1 antes de chegar à API.
+- Falha: a leitura é derrubada antes de chegar à API.
+- Estado "carregando": a leitura é retida por cerca de um segundo.
+
+Contas do seed (entrada pela tela de login; senha e tokens não registrados)
+sindico.vista, morador.vista, prestador.ativo, sem.vinculo e ana.vista.aurora (prestadora no Vista e moradora no Aurora), todas @teste.local.
+
+Casos
+
+Login (chamadas a GET /meus-condominios, todas 200)
+1. Síndico (sindico.vista) — PASSOU: vai para /ocorrencias/fila?condominio=1. Uma consulta: papel=sindico&por_pagina=1.
+2. Moradora (morador.vista) — PASSOU: vai para /ocorrencias/nova?condominio=1. Consultas: sindico, depois morador.
+3. Prestador (prestador.ativo) — PASSOU: fica no login, com "Vínculo de prestador confirmado"; senha limpa, e-mail mantido. Consultas: sindico, morador, prestador.
+4. Sem vínculo (sem.vinculo) — PASSOU: fica no login, com "Seu acesso ao Aciona não está disponível"; senha e e-mail limpos. As mesmas três consultas.
+5. Ana (ana.vista.aurora) — PASSOU: vai para /ocorrencias/nova?condominio=2 (Aurora, onde é moradora). Consultas: sindico, depois morador.
+
+Telas pedindo o papel
+6. PASSOU
+   - Fila e Responsáveis (síndico): papel=sindico&por_pagina=100; o seletor traz Vista e Aurora.
+   - Formulário (moradora): papel=morador,sindico&por_pagina=100; condomínio Vista.
+   - Formulário (Ana): a mesma consulta; só o Aurora.
+
+Responsáveis (Vista)
+7. Lista por área — PASSOU
+   - Cada área pede pagina=1&por_pagina=100&area_id=N: Elétrica com 3 pessoas, Hidráulica com 1, Manutenção predial com nenhuma
+     ("Nenhuma pessoa elegível para esta área.").
+   - Enquanto lê, só a caixa diz "Carregando…"; a linha de contato fica vazia.
+8. Segunda e terceira páginas — PASSOU
+   - Com 1 por página, "Mostrar mais pessoas" pede pagina=2 e pagina=3 e junta as pessoas na caixa, sem repetir.
+   - O responsável vigente, que chega na página 2, fica selecionado, com o telefone na linha de contato.
+
+Teclado
+9. "Mostrar mais pessoas" — PASSOU
+   - Enter: o botão fica "Carregando…" com aria-disabled e continua com o foco; Shift+Tab e Tab voltam a ele; outro Enter não pede de novo.
+   - Página que falha: o botão volta, com o foco e o aviso. Página 2 de 3: o foco fica no botão.
+   - Última página: o botão sai e o foco vai para a caixa "Responsável".
+   - Se a pessoa sai do botão enquanto carrega, o foco não é puxado.
+10. "Tentar de novo" da lista — PASSOU
+    - Enter: o botão continua na tela, "Carregando…", com o foco. Duas falhas seguidas inseriram dois avisos (role="alert").
+    - Recupera com gente: foco na caixa "Responsável". Recupera sem ninguém: foco na caixa "Área de atendimento".
+    - Se a pessoa sai do botão enquanto carrega, o foco não é puxado.
+
+Gravação
+11. Salvar e remover (Hidráulica) — PASSOU
+    - PUT /condominios/1/areas/2/responsavel, 200: "Responsável salvo.", e a configuração mostra a pessoa.
+    - DELETE com designacao_id, 200: "Associação removida.", e a área volta a "Nenhum responsável configurado". No banco, a designação ficou encerrada como "desassociada".
+
+Não executado
+- Leitor de tela, outros navegadores, aparelho móvel real, 1280 px, pgTAP e produção.
+- Mais de 100 condomínios numa pessoa ou mais de 100 pessoas numa área.
