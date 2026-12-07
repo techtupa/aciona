@@ -204,7 +204,7 @@ SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000010203","r
 SELECT * FROM registrar_sugestao_categoria(current_setting('teste.r1'), 'hidraulica', 'Motivo fictício.', 'modelo-teste');
 RESET ROLE;
 SELECT results_eq(
-  $$ SELECT classificacao::text, sugestao_tentativas, sugestao_falha FROM ocorrencias WHERE id = id_do_numero(current_setting('teste.r1')) $$,
+  $$ SELECT classificacao::text, sugestao_tentativas, sugestao_falha::text FROM ocorrencias WHERE id = id_do_numero(current_setting('teste.r1')) $$,
   $$ VALUES ('sugerida', 2, NULL::text) $$,
   'a tentativa que dá certo limpa a falha');
 SET LOCAL ROLE authenticated;
@@ -229,7 +229,7 @@ SELECT * FROM registrar_sugestao_prioridade(current_setting('teste.r1'), 'alta',
   current_setting('teste.base_r1'), NULL);
 RESET ROLE;
 SELECT results_eq(
-  $$ SELECT sugestao_prioridade::text, prioridade_tentativas, prioridade_falha FROM ocorrencias WHERE id = id_do_numero(current_setting('teste.r1')) $$,
+  $$ SELECT sugestao_prioridade::text, prioridade_tentativas, prioridade_falha::text FROM ocorrencias WHERE id = id_do_numero(current_setting('teste.r1')) $$,
   $$ VALUES ('alta', 2, NULL::text) $$,
   'a sugestão que dá certo limpa a falha');
 SET LOCAL ROLE authenticated;
