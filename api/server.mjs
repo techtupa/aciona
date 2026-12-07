@@ -9,10 +9,11 @@ import {
   rotaCategoria, rotaEncaminhamento, rotaOcorrencias, rotaSugestaoCategoria, rotaSugestaoPerguntas,
   rotaSugestaoPrioridade,
 } from './src/ocorrencias/rotas.mjs';
+import { rotaPerfil } from './src/perfis/rotas.mjs';
 import { rotaSaude } from './src/saude/rotas.mjs';
 
 const server = createServer(criarRoteador([
-  rotaSaude, rotaMeusCondominios, rotaPessoasElegiveis, rotaResponsaveis, rotaResponsavelDaArea, rotaAreas,
+  rotaSaude, rotaMeusCondominios, rotaPerfil, rotaPessoasElegiveis, rotaResponsaveis, rotaResponsavelDaArea, rotaAreas,
   rotaOcorrencias, rotaSugestaoPerguntas, rotaSugestaoCategoria, rotaSugestaoPrioridade, rotaCategoria,
   rotaEncaminhamento,
 ]));

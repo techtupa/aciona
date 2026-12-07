@@ -2,7 +2,7 @@
 
 O contrato muda no mesmo PR que muda a rota; rota nova chega com a sua seção, escrita por quem faz o card.
 
-O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /meus-condominios`, `GET /condominios/{condominio_id}/pessoas-elegiveis`, `GET /condominios/{condominio_id}/responsaveis`, `PUT` e `DELETE /condominios/{condominio_id}/areas/{area_id}/responsavel`, `GET` e `PUT /ocorrencias/{numero}/encaminhamento`, `GET /areas`, `POST /ocorrencias/sugestao-perguntas`, `POST /ocorrencias/{numero}/sugestao-categoria`, `PATCH /ocorrencias/{numero}/categoria` e `POST /ocorrencias/{numero}/sugestao-prioridade`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. O que depende de regra do banco (RLS, funções, restrições) foi conferido contra as migrações e os testes pgTAP de `supabase/tests/`, porque o Supabase falso dos testes da API não prova essas regras. Em cada seção, "Testes" diz qual arquivo confere o contrato.
+O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /meus-condominios`, `GET /meu-perfil`, `GET /condominios/{condominio_id}/pessoas-elegiveis`, `GET /condominios/{condominio_id}/responsaveis`, `PUT` e `DELETE /condominios/{condominio_id}/areas/{area_id}/responsavel`, `GET` e `PUT /ocorrencias/{numero}/encaminhamento`, `GET /areas`, `POST /ocorrencias/sugestao-perguntas`, `POST /ocorrencias/{numero}/sugestao-categoria`, `PATCH /ocorrencias/{numero}/categoria` e `POST /ocorrencias/{numero}/sugestao-prioridade`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. O que depende de regra do banco (RLS, funções, restrições) foi conferido contra as migrações e os testes pgTAP de `supabase/tests/`, porque o Supabase falso dos testes da API não prova essas regras. Em cada seção, "Testes" diz qual arquivo confere o contrato.
 
 ## Comum a todas as rotas
 
@@ -202,6 +202,37 @@ Os condomínios da pessoa logada e o papel dela em cada um. O front usa para pre
   | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
 
 - **Testes:** `test/condominios.test.mjs` (contrato) e `test/condominios-servico.test.mjs` (montagem da lista).
+
+## GET /meu-perfil
+
+O nome de quem está logado. A tela de encaminhamento o mostra antes de a pessoa assumir uma ocorrência.
+
+- **Autenticação:** Bearer. A API consulta o banco com esse token, e a RLS só devolve o perfil da própria pessoa. A `service_role` não é usada.
+- **Entrada:** nenhuma. Parâmetros na URL são ignorados.
+- **Sucesso:** 200, igual para qualquer papel.
+
+  ```json
+  { "nome_completo": "Sérgio Síndico Vista" }
+  ```
+
+  Sem perfil cadastrado:
+
+  ```json
+  { "nome_completo": null }
+  ```
+
+  Só o nome: telefone e e-mail não vêm.
+- **Conta bloqueada** (`banned_until` no futuro) **com um token ainda válido:** também recebe o próprio nome. Isso vem da política: `"perfis: ver o meu"` (`20261202164935_criar_perfis.sql:16`) só compara o id, e a restritiva de conta ativa vale para `vinculos` (`20261202170500_conta_ativa.sql:17-19`), não para `perfis`. É o dado da própria pessoa, e o encaminhamento já responde 404 para a conta bloqueada: ele lê a fila primeiro, e ela não tem linhas (`supabase/tests/38_responsavel_da_ocorrencia.test.sql:115`).
+- **Erros:**
+
+  | Status | Código | Quando | Corpo |
+  | --- | --- | --- | --- |
+  | 401 | `nao_autenticado` | sem `Authorization: Bearer`, com outro esquema ou com `Bearer` vazio | `{"error":"nao_autenticado","mensagem":"Entre na sua conta."}` |
+  | 401 | `sessao_invalida` | token inválido ou expirado | `{"error":"sessao_invalida","mensagem":"Sua sessão expirou. Entre de novo."}` |
+  | 405 | `method_not_allowed` | `POST`, `PUT`, `DELETE` ou `HEAD`. Traz `Allow: GET, OPTIONS` | `{"error":"method_not_allowed"}` |
+  | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
+
+- **Testes:** `test/perfil.test.mjs` (contrato) e `test/rotas.test.mjs` (405 e CORS). Quem lê qual perfil está em `supabase/tests/16_perfis.test.sql`.
 
 ## GET /condominios/{condominio_id}/pessoas-elegiveis
 
