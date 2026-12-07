@@ -57,7 +57,11 @@ function CategoriaEditor({
                 ))}
             </select>
 
-            <button type="button" onClick={salvar} disabled={salvando || !selecionada}>
+            <button
+                type="button"
+                onClick={salvar}
+                aria-disabled={salvando || !selecionada || undefined}
+            >
                 {salvando ? 'Salvando…' : textoDoBotao}
             </button>
 

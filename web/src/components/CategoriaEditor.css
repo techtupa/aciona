@@ -43,11 +43,11 @@
     cursor: pointer;
 }
 
-.categoria-editor button:hover:not(:disabled) {
+.categoria-editor button:hover:not([aria-disabled="true"]) {
     background-color: var(--color-primary-hover);
 }
 
-.categoria-editor button:disabled {
+.categoria-editor button:is(:disabled, [aria-disabled="true"]) {
     opacity: 0.6;
     cursor: not-allowed;
 }

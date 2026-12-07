@@ -57,7 +57,15 @@ E. 409 — PASSOU: um alerta com o texto do conflito; as ações e a caixa de ca
 F. 400 — PASSOU: um alerta; a caixa "Responsável" fica inválida, descrita pelo aviso e pela dica; escolhida outra pessoa, o alerta sai e ela volta a válida.
 
 Observações
-- Na falha ao confirmar a categoria, o alerta aparece, mas o foco cai no corpo da página: o botão fica disabled enquanto grava (comportamento que a fila já tinha).
+- Na falha ao confirmar a categoria, o foco caía no corpo da página, porque o botão ficava disabled enquanto gravava. Corrigido; ver abaixo.
+
+Categoria refeita depois da correção do foco (árvore de acessibilidade, sem leitor de tela real)
+Ambiente: front desta branch com a correção, Chrome sem interface e API falsa local, sem banco (o Supabase descartável já tinha sido removido).
+Antes da correção, os 12 casos FALHARAM; depois, os 12 PASSARAM, em 390 e 1280:
+- falha no detalhe e na fila: o botão segue com o foco e indisponível enquanto grava; depois, um alerta, e um só envio mesmo com Enter repetido;
+- segunda falha: foco no botão e alerta em nó novo;
+- sem categoria escolhida, no detalhe: botão focável, indisponível, e Enter não envia;
+- sucesso, no detalhe: foco no botão, sem alerta.
 - Numa primeira rodada, um caso falhou porque o roteiro clicava por script, que não leva o foco ao botão: a tela não puxa o foco de quem está em outro ponto.
   Com clique de mouse, a rodada inteira passou.
 - A fila continua oferecendo "Salvar categoria" numa ocorrência já assumida que está a classificar. O detalhe, com responsável, mostra a categoria só como texto.
