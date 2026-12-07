@@ -55,10 +55,11 @@ export function estadoInicial() {
     nome: null, // de quem está logado
     acao: 'delegar',
     ...LISTA_VAZIA,
+    esperaEscolha: false, // a pessoa enviada foi recusada: a sugestão não preenche a caixa
     ultimaLista: 0,
     pedido: null,
     ultimoPedido: 0,
-    aviso: null, // { tipo: 'erro', texto }
+    aviso: null, // { tipo: 'erro', texto, campo? }
     focarResultado: false, // as ações saíram da tela depois de um envio
   }
 }
@@ -119,6 +120,7 @@ function aoTentarDeNovo(estado) {
 }
 
 // Quem o síndico escolheu à mão continua escolhido; sem isso, vale a pessoa sugerida, se ela já veio.
+// Depois de uma recusa, a caixa fica vazia até ele escolher.
 function aoReceberPessoas(estado, { listaId, pessoas, total, porPagina }) {
   if (estado.pedidoDaLista?.id !== listaId) return estado
   const { pagina } = estado.pedidoDaLista
@@ -129,7 +131,7 @@ function aoReceberPessoas(estado, { listaId, pessoas, total, porPagina }) {
   if (estado.escolhidaNaMao) {
     // Com outra área na frente, quem foi escolhido pode ter ido para uma página seguinte.
     juntas = juntarPagina(juntas, estado.pessoas.filter((pessoa) => pessoa.usuario_id === pessoaId))
-  } else {
+  } else if (!estado.esperaEscolha) {
     const sugerida = sugerirResponsavel({ ...estado, classificacao: estado.dados.classificacao })
     const veio = juntas.some((pessoa) => pessoa.usuario_id === sugerida?.usuarioId)
     pessoaId = veio ? sugerida.usuarioId : ''
@@ -173,7 +175,9 @@ function aoEscolherAcao(estado, { acao }) {
 
 function aoSelecionarPessoa(estado, { pessoaId }) {
   if (!podeMexer(estado)) return estado
-  return { ...estado, pessoaId, escolhidaNaMao: pessoaId !== '', aviso: null }
+  const escolheu = pessoaId !== ''
+  const esperaEscolha = estado.esperaEscolha && !escolheu
+  return { ...estado, pessoaId, escolhidaNaMao: escolheu, esperaEscolha, aviso: null }
 }
 
 // Com outra área, a lista é relida para trazer na frente quem a atende. Nada é gravado aqui.
@@ -221,8 +225,9 @@ function aoFalharEnvio(estado, { pedidoId, status, dados }) {
   // A pessoa deixou de ser elegível: relê a lista e mantém a ação.
   const recusa = dados?.campos?.usuario_id
   if (status === 400 && recusa && estado.pedido.corpo.acao === 'delegar') {
+    const aviso = { ...erro(recusa), campo: 'pessoa' }
     return pedirPessoas(
-      { ...encerrado, pessoaId: '', escolhidaNaMao: false, aviso: erro(recusa) },
+      { ...encerrado, pessoaId: '', escolhidaNaMao: false, esperaEscolha: true, aviso },
       1,
     )
   }
@@ -297,6 +302,7 @@ export function derivar(estado, { condominio, agora }) {
     opcaoVazia,
     pessoaId,
     pessoaDesabilitada: ocupado || pessoas.length === 0,
+    pessoaInvalida: estado.aviso?.campo === 'pessoa',
     dica: dica(estado, sugerida, condominio),
     falhaDaLista: estado.falhaNaLista,
     tentarDaLista: estado.falhaNaLista && pagina === 0,

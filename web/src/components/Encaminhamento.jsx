@@ -173,7 +173,10 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
                     id="encaminhamento-pessoa"
                     value={vista.pessoaId}
                     disabled={vista.pessoaDesabilitada}
-                    aria-describedby="encaminhamento-dica"
+                    aria-invalid={vista.pessoaInvalida || undefined}
+                    aria-describedby={
+                        vista.pessoaInvalida ? 'encaminhamento-aviso encaminhamento-dica' : 'encaminhamento-dica'
+                    }
                     onChange={(event) =>
                         dispatch({ tipo: ACAO.SELECIONAR_PESSOA, pessoaId: event.target.value })
                     }
@@ -283,7 +286,7 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
         return (
             <>
                 {vista.aviso && (
-                    <div className="encaminhamento__aviso">
+                    <div id="encaminhamento-aviso" className="encaminhamento__aviso">
                         <FeedbackMessage variant="error" title={vista.aviso.texto} />
                     </div>
                 )}

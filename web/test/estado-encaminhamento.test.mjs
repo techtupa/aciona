@@ -286,6 +286,7 @@ describe('salvar', () => {
       assert.equal(ver(estado).pessoaId, 'u-ana')
       assert.equal(ver(estado).salvarDesabilitado, false)
       assert.equal(ver(estado).salvarIndisponivel, false)
+      assert.equal(ver(estado).pessoaInvalida, false)
       assert.deepEqual(ver(estado).aviso, {
         tipo: 'erro',
         texto: 'Não foi possível salvar. Sua seleção foi mantida. Tente novamente.',
@@ -293,11 +294,18 @@ describe('salvar', () => {
     })
   }
 
+  const recusa = erro(400, {
+    error: 'dados_invalidos',
+    campos: { usuario_id: 'Escolha uma pessoa elegível neste condomínio.' },
+  })
+  const recusada = () => responder(enviar(pronta()), recusa)
+  const semNinguemEscolhido = (estado) => {
+    assert.equal(ver(estado).acao, 'delegar')
+    assert.equal(ver(estado).pessoaId, '')
+    assert.equal(enviar(estado), estado)
+  }
+
   test('pessoa indisponível: mostra a mensagem da API, relê a lista e mantém a ação', () => {
-    const recusa = erro(400, {
-      error: 'dados_invalidos',
-      campos: { usuario_id: 'Escolha uma pessoa elegível neste condomínio.' },
-    })
     const estado = responder(enviar(pronta()), recusa)
     assert.equal(ver(estado).acao, 'delegar')
     assert.equal(ver(estado).pessoaId, '')
@@ -307,6 +315,38 @@ describe('salvar', () => {
     assert.equal(ver(estado).salvarDesabilitado, false)
     assert.equal(ver(estado).salvarIndisponivel, true)
     assert.equal(enviar(estado), estado)
+  })
+
+  test('pessoa indisponível: a lista relida não traz ninguém pré-selecionado', () => {
+    const estado = receber(recusada(), [PAULO, ANA])
+    semNinguemEscolhido(estado)
+    assert.equal(ver(estado).dica, 'Escolha uma pessoa elegível do Vista.')
+    assert.equal(ver(estado).salvarDesabilitado, false)
+    assert.equal(ver(estado).salvarIndisponivel, true)
+  })
+
+  test('pessoa indisponível: a sugestão não volta ao trocar a categoria ou a ação', () => {
+    let estado = receber(recusada(), [PAULO, ANA])
+    estado = fazer(estado, ACAO.CATEGORIA_SALVA, { classificacao: CORRIGIDA })
+    semNinguemEscolhido(receber(estado, [ANA, PAULO]))
+    estado = fazer(estado, ACAO.ESCOLHER_ACAO, { acao: 'assumir' })
+    semNinguemEscolhido(fazer(estado, ACAO.ESCOLHER_ACAO, { acao: 'delegar' }))
+  })
+
+  test('pessoa indisponível: nem depois de a releitura falhar e ser repetida', () => {
+    const lendo = recusada()
+    let estado = reducer(lendo, acaoDasPessoas(lendo.pedidoDaLista, erro(503)))
+    estado = fazer(estado, ACAO.PEDIR_PESSOAS)
+    semNinguemEscolhido(receber(estado, [PAULO, ANA]))
+  })
+
+  test('pessoa indisponível: a caixa fica inválida até o síndico escolher, e então ele salva', () => {
+    assert.equal(ver(recusada()).pessoaInvalida, true)
+    let estado = receber(recusada(), [PAULO, ANA])
+    assert.equal(ver(estado).pessoaInvalida, true)
+    estado = escolher(estado, 'u-ana')
+    assert.equal(ver(estado).pessoaInvalida, false)
+    assert.deepEqual(enviar(estado).pedido.corpo, { acao: 'delegar', usuario_id: 'u-ana' })
   })
 
   test('conflito: avisa, lê de novo e mostra o responsável que ficou', () => {
