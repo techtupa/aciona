@@ -181,7 +181,7 @@ Quando o morador sai da página antes de o front pedir a sugestão, a ocorrênci
 - **Uma de cada vez, na ordem da reserva.** A categoria passa pelo mesmo `sugerirCategoria` da rota do ORB-87, e a prioridade pelo `sugerirPrioridade` do ORB-95, sem encadear uma na outra. Uma decisão do síndico tomada depois da reserva é preservada: a ocorrência é pulada sem chamar a IA, ou a gravação não muda nada. Tarefa de tipo desconhecido vai para o log e é pulada.
 - **Falha (ORB-102):** toda tentativa sem sugestão grava se a falha foi `temporaria` (prazo, rede, HTTP 429 ou 5xx) ou `permanente` (outro 4xx, resposta sem conteúdo ou fora do schema), por `tipoDeFalha` (`src/ocorrencias/falha-ia.mjs`). Vale para as rotas e para o lote.
 - **Erros só vão para o log.** O método nunca rejeita.
-  - Se a sessão do síndico expirar no meio, o lote para. As reservadas que faltam ficam em `a_classificar`, para ele classificar à mão.
+  - Se a sessão do síndico expirar no meio, o lote para. As reservadas que faltam voltam ao lote depois de 30 minutos, sem contar como tentativa (ORB-102); até lá, o síndico pode classificar à mão.
   - A falha de uma ocorrência não impede as outras.
 - **Telemetria:** a mesma linha da sugestão, com `"origem": "lote_fila"` e o número da `tentativa`. Toda linha de categoria e de prioridade leva também a `falha`.
 - **Fica de fora:** recalcular a prioridade `desatualizada`, configuração de IA por condomínio (ORB-63) e reserva nas rotas do ORB-87 e do ORB-95.

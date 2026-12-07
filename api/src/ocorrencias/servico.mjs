@@ -571,7 +571,8 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
           }
           const resultado = await sugerir[tipo](token, numero, { origem: 'lote_fila', tentativa });
           if (resultado.falha === 'sessao_invalida') {
-            // As seguintes falhariam igual. As reservadas ficam para o síndico.
+            // As seguintes falhariam igual. As reservadas e não gravadas voltam ao lote depois de 30 minutos
+            // (reserva órfã), sem contar como tentativa.
             console.error(`Lote de sugestões: a sessão expirou; ${tarefas.length - indice} reservada(s) ficam sem sugestão.`, condominioId);
             return { reservadas: tarefas.length, processadas, interrompido: 'sessao_invalida' };
           }
