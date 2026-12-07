@@ -135,7 +135,7 @@ function Responsaveis() {
     useEffect(() => {
         let active = true
         lerToken()
-            .then((token) => buscarMeusCondominios(token))
+            .then((token) => buscarMeusCondominios(token, { papel: 'sindico', porPagina: 100 }))
             .catch(() => ({ ok: false, status: 0, dados: null }))
             .then((resposta) => {
                 if (active) setCondominiumsResponse(resposta)
@@ -153,12 +153,10 @@ function Responsaveis() {
     const list = condominiumsResponse?.dados?.condominios
     const condominiums =
         condominiumsResponse?.ok && Array.isArray(list)
-            ? list
-                .filter((condominium) => condominium.papel === 'sindico')
-                .map((condominium) => ({
-                    id: String(condominium.id),
-                    name: condominium.nome,
-                }))
+            ? list.map((condominium) => ({
+                id: String(condominium.id),
+                name: condominium.nome,
+            }))
             : null
 
     const requestedId = searchParams.get('condominio')
