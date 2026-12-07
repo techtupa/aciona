@@ -7,22 +7,22 @@ SELECT plan(35);
 DELETE FROM vinculos_areas;
 
 -- a função: STABLE, SECURITY DEFINER com search_path vazio, só para quem está logado
-SELECT has_function('public', 'pessoas_elegiveis', ARRAY['integer', 'text'], 'pessoas_elegiveis existe');
-SELECT is_definer('public', 'pessoas_elegiveis', ARRAY['integer', 'text'], 'é SECURITY DEFINER');
-SELECT volatility_is('public', 'pessoas_elegiveis', ARRAY['integer', 'text'], 'stable', 'é STABLE');
+SELECT has_function('public', 'pessoas_elegiveis', ARRAY['integer', 'text', 'integer', 'integer'], 'pessoas_elegiveis existe');
+SELECT is_definer('public', 'pessoas_elegiveis', ARRAY['integer', 'text', 'integer', 'integer'], 'é SECURITY DEFINER');
+SELECT volatility_is('public', 'pessoas_elegiveis', ARRAY['integer', 'text', 'integer', 'integer'], 'stable', 'é STABLE');
 SELECT is(
-  (SELECT proconfig FROM pg_proc WHERE oid = 'public.pessoas_elegiveis(integer,text)'::regprocedure),
+  (SELECT proconfig FROM pg_proc WHERE oid = 'public.pessoas_elegiveis(integer,text,integer,integer)'::regprocedure),
   ARRAY['search_path=""'],
   'o search_path é vazio'
 );
-SELECT is(has_function_privilege('authenticated', 'public.pessoas_elegiveis(integer,text)', 'EXECUTE'), TRUE,
+SELECT is(has_function_privilege('authenticated', 'public.pessoas_elegiveis(integer,text,integer,integer)', 'EXECUTE'), TRUE,
   'quem está logado executa');
-SELECT is(has_function_privilege('anon', 'public.pessoas_elegiveis(integer,text)', 'EXECUTE'), FALSE,
+SELECT is(has_function_privilege('anon', 'public.pessoas_elegiveis(integer,text,integer,integer)', 'EXECUTE'), FALSE,
   'anon não executa (nem por PUBLIC)');
 SELECT is(
-  pg_get_function_result('public.pessoas_elegiveis(integer,text)'::regprocedure),
-  'TABLE(usuario_id uuid, nome_completo text, papel text, areas jsonb, telefone text)',
-  'devolve id, nome, papel, áreas e telefone: nunca e-mail'
+  pg_get_function_result('public.pessoas_elegiveis(integer,text,integer,integer)'::regprocedure),
+  'TABLE(usuario_id uuid, nome_completo text, papel text, areas jsonb, telefone text, atende_area boolean)',
+  'devolve id, nome, papel, áreas, telefone e a marca da ordem: nunca e-mail'
 );
 
 -- Vista: síndico (S), síndico banido (S2), Ana e Bruno prestadores com área (Bruno com a conta bloqueada),

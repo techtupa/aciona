@@ -6,25 +6,29 @@ import { SEM_LOGIN, lerToken } from '../http/token.mjs';
 import { repositorioCondominios } from './repositorio.mjs';
 import { validarCondominio } from '../ocorrencias/servico.mjs';
 import {
-  criarServicoCondominios, validarArea, validarBusca, validarCorpoDoResponsavel, validarDesignacao,
+  criarServicoCondominios, validarArea, validarBusca, validarCorpoDoResponsavel, validarDesignacao, validarFiltroDeArea,
+  validarPapel,
 } from './servico.mjs';
 
 const servico = criarServicoCondominios(repositorioCondominios);
 
 // ORB-27: GET /meus-condominios — os condomínios da pessoa logada e o papel dela em cada um.
 // O frontend usa para preencher o condominio_id (formulário) e o seletor do topo (fila).
+// ORB-116: ?papel= opcional (sindico, morador ou prestador, separados por vírgula).
 async function listarMeusCondominios(request, response, parametros) {
   const token = lerToken(request);
   if (!token) {
     sendJson(response, 401, SEM_LOGIN);
     return;
   }
+  const papel = validarPapel(parametros.get('papel'));
   const paginacao = lerPaginacao(parametros);
-  if (paginacao.campos) {
-    responderFalha(response, { falha: 'dados_invalidos', campos: paginacao.campos });
+  const campos = { ...papel.campos, ...paginacao.campos };
+  if (Object.keys(campos).length > 0) {
+    responderFalha(response, { falha: 'dados_invalidos', campos });
     return;
   }
-  const resultado = await servico.listarMeusCondominios(token, paginacao);
+  const resultado = await servico.listarMeusCondominios(token, paginacao, papel.papeis);
   if (resultado.falha) {
     responderFalha(response, resultado);
     return;
@@ -41,6 +45,7 @@ export const rotaMeusCondominios = { caminho: '/meus-condominios', metodos: { GE
 
 // ORB-60: GET /condominios/:condominio_id/pessoas-elegiveis — quem tem área no condomínio, para o síndico escolher
 // o responsável por uma ocorrência. ?busca= filtra por parte do nome. O banco recusa quem não é síndico (403).
+// ORB-116: ?area_id= filtra pela área; ?area_primeiro= mantém todos e põe quem atende a área na frente.
 async function listarPessoasElegiveis(request, response, parametros, trechos) {
   const token = lerToken(request);
   if (!token) {
@@ -49,13 +54,15 @@ async function listarPessoasElegiveis(request, response, parametros, trechos) {
   }
   const condominio = validarCondominio(trechos.condominio_id);
   const busca = validarBusca(parametros.get('busca'));
+  const area = validarFiltroDeArea(parametros.get('area_id'), parametros.get('area_primeiro'));
   const paginacao = lerPaginacao(parametros);
-  const campos = { ...condominio.campos, ...busca.campos, ...paginacao.campos };
+  const campos = { ...condominio.campos, ...busca.campos, ...area.campos, ...paginacao.campos };
   if (Object.keys(campos).length > 0) {
     responderFalha(response, { falha: 'dados_invalidos', campos });
     return;
   }
-  const resultado = await servico.listarPessoasElegiveis(token, condominio.condominioId, busca.busca, paginacao);
+  const resultado = await servico.listarPessoasElegiveis(
+    token, condominio.condominioId, { busca: busca.busca, ...area }, paginacao);
   if (resultado.falha) {
     responderFalha(response, resultado);
     return;

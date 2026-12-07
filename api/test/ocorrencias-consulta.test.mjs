@@ -9,7 +9,7 @@ import {
 const VINCULO = 'vinculos?select=papel&condominio_id=eq.1';
 const FILA = 'fila_ocorrencias?select=numero,categoria,local,resumo,status,origem,criado_em,'
   + 'classificacao,categoria_slug,sugestao_slug,sugestao_nome,sugestao_motivo,'
-  + 'sugestao_prioridade,prioridade_motivo,prioridade_desatualizada'
+  + 'sugestao_prioridade,prioridade_motivo,prioridade_desatualizada,responsavel'
   + '&condominio_id=eq.1&order=criado_em.desc,id.desc';
 
 describe('GET /ocorrencias', () => {
@@ -28,11 +28,12 @@ describe('GET /ocorrencias', () => {
     classificacao: 'confirmada', categoria_slug: 'eletrica', sugestao_slug: 'eletrica',
     sugestao_nome: 'Elétrica e iluminação', sugestao_motivo: 'Lâmpada apagada no hall.',
     sugestao_prioridade: 'media', prioridade_motivo: 'Lâmpada apagada no hall.', prioridade_desatualizada: false,
+    responsavel: { usuario_id: 'a7', nome_completo: 'Paulo Prestador' },
   }, {
     numero: 'AC-0001', categoria: null, local: 'Teto', resumo: 'Mancha de água',
     status: 'registrada', origem: 'formulario', criado_em: '2026-11-19T12:00:00Z',
     classificacao: 'a_classificar', categoria_slug: null, sugestao_slug: null, sugestao_nome: null, sugestao_motivo: null,
-    sugestao_prioridade: null, prioridade_motivo: null, prioridade_desatualizada: false,
+    sugestao_prioridade: null, prioridade_motivo: null, prioridade_desatualizada: false, responsavel: null,
   }];
   const ocorrencias = [{
     numero: 'AC-0002', categoria: 'Elétrica e iluminação', local: 'Hall', resumo: 'Lâmpada apagada',
@@ -43,11 +44,13 @@ describe('GET /ocorrencias', () => {
       categoria: { slug: 'eletrica', nome: 'Elétrica e iluminação' },
     },
     prioridade: { estado: 'sugerida', nivel: 'media', nome: 'Média', motivo: 'Lâmpada apagada no hall.' },
+    responsavel: { usuario_id: 'a7', nome_completo: 'Paulo Prestador' },
   }, {
     numero: 'AC-0001', categoria: null, local: 'Teto', resumo: 'Mancha de água',
     status: 'registrada', origem: 'formulario', criado_em: '2026-11-19T12:00:00Z',
     classificacao: { estado: 'a_classificar', sugestao: null, categoria: null },
     prioridade: { estado: 'indisponivel', nivel: null, nome: null, motivo: null },
+    responsavel: null,
   }];
 
   test('devolve a fila com o papel e o total do Content-Range', async () => {
@@ -58,6 +61,14 @@ describe('GET /ocorrencias', () => {
     assert.equal(cenario.supabase.pedidos.length, 2);
     conferirPedido(cenario.supabase.pedidos[0], VINCULO);
     conferirPedido(cenario.supabase.pedidos[1], `${FILA}&limit=20&offset=0`, { contagem: true });
+  });
+
+  test('o morador não recebe a chave responsavel, nem nula', async () => {
+    cenario.supabase.responder({ corpo: [{ papel: 'morador' }] }, { cabecalhos: { 'Content-Range': '0-1/2' }, corpo: linhas });
+    await conferirJson(await pedirFila(), 200, {
+      condominio_id: 1, papel: 'morador', pagina: 1, por_pagina: 20, total: 2,
+      ocorrencias: ocorrencias.map(({ responsavel, ...item }) => item),
+    });
   });
 
   test('repassa a paginação pedida ao banco', async () => {
