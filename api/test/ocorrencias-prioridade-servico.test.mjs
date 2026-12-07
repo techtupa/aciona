@@ -315,7 +315,7 @@ describe('serviço: prioridade na fila', () => {
       INDISPONIVEL,
     ]);
     assert.deepEqual(Object.keys(r.ocorrencias[0]), [
-      'numero', 'categoria', 'local', 'resumo', 'status', 'origem', 'criado_em', 'classificacao', 'prioridade',
+      'numero', 'categoria', 'local', 'resumo', 'status', 'origem', 'criado_em', 'classificacao', 'prioridade', 'responsavel',
     ]);
     assert.deepEqual(r.ocorrencias[0].classificacao, { estado: 'a_classificar', sugestao: null, categoria: null });
   });
