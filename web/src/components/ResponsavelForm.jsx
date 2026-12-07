@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import Button from './Button'
 import { TEXTOS } from '../responsaveis/textos'
 import './ResponsavelForm.css'
@@ -7,6 +8,16 @@ function ResponsavelForm({ vista, onArea, onPessoa, onPedirPessoas, onSalvar, on
     const { aviso } = vista
     const mensagem = aviso && aviso.tipo !== 'erro' ? aviso.texto : ''
     const erro = aviso?.tipo === 'erro' ? aviso.texto : ''
+    const pessoa = useRef(null)
+    const area = useRef(null)
+
+    // Quando o botão com o foco sai, o foco vai para o destino que o estado indica. Se a pessoa já foi
+    // para outro ponto, fica onde está.
+    useEffect(() => {
+        if (!vista.focarLista || document.activeElement !== document.body) return
+        const destino = vista.focarLista.destino === 'area' ? area : pessoa
+        destino.current.focus()
+    }, [vista.focarLista])
 
     function enviar(event) {
         event.preventDefault()
@@ -19,6 +30,7 @@ function ResponsavelForm({ vista, onArea, onPessoa, onPedirPessoas, onSalvar, on
 
             <label htmlFor="responsavel-area">Área de atendimento</label>
             <select
+                ref={area}
                 id="responsavel-area"
                 value={vista.areaId ?? ''}
                 disabled={vista.areaDesabilitada}
@@ -33,6 +45,7 @@ function ResponsavelForm({ vista, onArea, onPessoa, onPedirPessoas, onSalvar, on
 
             <label htmlFor="responsavel-pessoa">Responsável</label>
             <select
+                ref={pessoa}
                 id="responsavel-pessoa"
                 value={vista.pessoaId}
                 disabled={vista.pessoaDesabilitada}
@@ -57,12 +70,20 @@ function ResponsavelForm({ vista, onArea, onPessoa, onPedirPessoas, onSalvar, on
                 </p>
             )}
             {vista.tentarDaLista && (
-                <Button variant="secondary" onClick={onPedirPessoas}>
-                    {TEXTOS.tentarDeNovo}
+                <Button
+                    variant="secondary"
+                    onClick={onPedirPessoas}
+                    aria-disabled={vista.buscandoDeNovo || undefined}
+                >
+                    {vista.buscandoDeNovo ? TEXTOS.carregando : TEXTOS.tentarDeNovo}
                 </Button>
             )}
             {vista.temMais && (
-                <Button variant="secondary" onClick={onPedirPessoas} disabled={vista.maisDesabilitado}>
+                <Button
+                    variant="secondary"
+                    onClick={onPedirPessoas}
+                    aria-disabled={vista.maisDesabilitado || undefined}
+                >
                     {vista.buscandoMais ? TEXTOS.carregando : TEXTOS.mostrarMaisPessoas}
                 </Button>
             )}
