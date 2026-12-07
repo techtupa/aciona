@@ -178,11 +178,15 @@ test('peso fora de 0 a 2 vira o sinal neutro', () => {
   }
 });
 
-test('a dica diz que o nível vem dos fatos: a categoria não sobe o nível, não tira urgente nem substitui a revisão humana', () => {
+test('a dica diz que o nível vem dos fatos: a categoria não sobe nem baixa o nível, não tira urgente nem substitui a revisão humana', () => {
   const [sistema] = montarMensagens({ ...SEM_CATEGORIA, categoria: { nome: 'Elétrica', peso: 2 } });
   assert.match(sistema.content, /pode estar errada/);
   assert.match(sistema.content, /só para saber o que procurar/);
-  assert.match(sistema.content, /nunca sobe o nível sem um fato/);
+  assert.match(sistema.content, /como se a categoria não existisse/);
+  assert.match(sistema.content, /não muda o nível em nenhuma direção/);
+  assert.match(sistema.content, /nunca sobe sem um fato/);
+  // ORB-119: sem isto, o sinal condicional ("sem alternativa") levava a IA a baixar um nível que os fatos sustentavam
+  assert.match(sistema.content, /nunca baixa um nível que os fatos sustentam/);
   assert.match(sistema.content, /nunca tira um "urgente"/);
   assert.match(sistema.content, /não substitui "revisao_humana"/);
   assert.match(sistema.content, /O motivo cita fatos do relato, não a categoria/);
