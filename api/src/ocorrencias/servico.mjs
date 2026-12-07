@@ -88,7 +88,8 @@ function interpretarErroDaClassificacao({ status, corpo }) {
 const comoConsulta = (falha) => (falha === 'falha_gravacao' ? 'falha_consulta' : falha);
 
 // Telemetria da IA: uma linha JSON por chamada, nunca com o texto do relato nem a chave.
-// "origem" só aparece nas chamadas do lote da fila (ORB-98); as da rota seguem como no ORB-87.
+// "origem" só aparece nas chamadas do lote da fila (ORB-98) e na prioridade pedida pela rota de categoria
+// (ORB-119); as das rotas seguem como no ORB-87 e no ORB-95.
 function registrarTelemetriaIa(evento, { modelo, chamada, motivoInvalido, resultado, origem, ...extras }) {
   console.log(JSON.stringify({
     evento,
@@ -358,7 +359,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
 
     // ORB-95: prioridade sugerida pela IA. Falha da IA não é erro: a resposta fica indisponível.
     // Relato, complementos e base vêm de uma leitura só; o banco descarta a resposta se a base mudou.
-    async sugerirPrioridade(token, numero) {
+    async sugerirPrioridade(token, numero, { origem } = {}) {
       const id = lerNumero(numero);
       if (!id) return { falha: 'nao_encontrada' };
 
@@ -420,6 +421,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
         peso_prioridade: categoria ? peso : null,
         modelo: ia.modelo, chamada, motivoInvalido,
         resultado: resultado.resposta?.prioridade.estado ?? resultado.falha,
+        origem,
       });
       return resultado;
     },
