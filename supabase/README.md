@@ -332,7 +332,7 @@ Definido em `migrations/20261206163125_peso_prioridade.sql`. Cada categoria do c
 - **Qual categoria vale:** `relato_para_prioridade` devolve também `categoria`, `categoria_nome` e `peso_prioridade`, pela regra `COALESCE(categoria, sugestao_categoria)`: a decidida pelo síndico (confirmada ou corrigida), senão a sugerida pela IA. Sem nenhuma, categoria nula e peso 0.
 - **Categoria usada na análise:** `registrar_sugestao_prioridade` ganhou `p_categoria` (opcional) e grava em `ocorrencias.prioridade_categoria` só junto com uma sugestão válida. Na tentativa sem nível, com a base diferente ou com sugestão já gravada, não grava. Categoria fora do catálogo é recusada com `22023`. A função não confere se a categoria ainda é a vigente: guarda o que a análise viu, e gravar uma categoria qualquer pela RPC é o mesmo risco aceito para o nível (ORB-87).
 - **A categoria não entra na base** (`base_do_relato`). Se o síndico corrigir a categoria depois da análise, a prioridade não fica desatualizada; a ocorrência guarda em `prioridade_categoria` a categoria que valeu. Recalcular quando a categoria mudar é o ORB-102.
-- **O peso ainda não entra no prompt.** Como aplicar o peso na análise depende da decisão do time.
+- **O peso entra no prompt só como dica.** A API manda o nome da categoria e o sinal do peso; o nível continua decidido pelos fatos do relato ([contrato](../api/CONTRATOS.md#prioridade-sugerida-orb-95)). O banco não usa o peso para calcular nada.
 - **Assinaturas novas:** as duas funções foram recriadas (`DROP` e `CREATE`), com `EXECUTE` só para `authenticated`. A chamada de 5 argumentos continua valendo, porque `p_categoria` tem padrão nulo.
 
 ### O que os testes cobrem
