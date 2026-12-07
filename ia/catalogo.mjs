@@ -19,7 +19,7 @@ export const CATEGORIAS = [
 ];
 
 // ORB-119: peso de prioridade de cada categoria, só para a avaliação da prioridade (ia/avaliar-prioridade.mjs).
-// A fonte da verdade é a coluna `categorias.peso_prioridade` (20261206163125_peso_prioridade.sql), e o
+// A fonte da verdade é a coluna `categorias.peso_prioridade` (20261207204357_peso_prioridade.sql), e o
 // `catalogo.test.mjs` confere esta lista contra a migração. Na API, o peso vem do banco.
 export const PESOS_PRIORIDADE = {
   eletrica: 2,

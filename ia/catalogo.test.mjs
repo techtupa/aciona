@@ -28,7 +28,7 @@ test('nenhuma migração posterior inclui, apaga ou renomeia categorias', () => 
 
 // ORB-119: os pesos da avaliação da prioridade são os da migração (sem UPDATE, o peso é o padrão 0).
 test('os pesos de prioridade da avaliação batem com a migração', () => {
-  const sql = readFileSync(new URL('20261206163125_peso_prioridade.sql', pasta), 'utf8');
+  const sql = readFileSync(new URL('20261207204357_peso_prioridade.sql', pasta), 'utf8');
   const doBanco = Object.fromEntries(CATEGORIAS.map(({ slug }) => [slug, 0]));
   for (const [, peso, lista] of sql.matchAll(/UPDATE categorias SET peso_prioridade = (\d) WHERE slug IN \(([^)]+)\)/g)) {
     for (const [, slug] of lista.matchAll(/'([^']+)'/g)) doBanco[slug] = Number(peso);

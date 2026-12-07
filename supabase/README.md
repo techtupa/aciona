@@ -128,7 +128,7 @@ Se o time decidir fechar esse caminho, o papel próprio no Postgres é a opção
 | `11_classificacao_estrutura` | Ocorrência nova nasce em `a_classificar` mesmo com categoria no pedido; categoria inválida no registro (400); morador não grava `categoria` direto; fila com todas as ocorrências (geral e do síndico); morador vê na fila só os próprios relatos, com as colunas antigas; fila continua `security_invoker`; estados incoerentes recusados pelo `CHECK` |
 | `12_sugestao_categoria` | Categoria válida (estado, nome e motivo) e inválida; sugestão sem motivo; ausência de sugestão (tentativas registradas); repetição não sobrescreve; número inexistente ou malformado; outro morador do Vista, síndico e morador do Aurora e `anon` bloqueados; síndico do condomínio pode sugerir; fila mostra a sugestão; nenhuma ocorrência duplicada |
 | `13_decisao_sindico` | Morador tentando confirmar; síndico do Aurora no Vista; confirmar (mesmo slug) e corrigir (outro slug) guardando a sugestão; classificação à mão sem sugestão; slug inválido ou vazio; sugestão atrasada depois da decisão (com e sem slug) não muda nada; síndico revê a decisão; fila mostra a decisão; quem decidiu e quando |
-| `14_classificacao_bloqueios` | Bloqueio de escrita direta (morador e síndico) no estado, na categoria e na sugestão; síndico continua mudando o `status`; função auxiliar não executável; trigger protege a decisão e a sugestão mesmo num `UPDATE` do dono da tabela |
+| `14_classificacao_bloqueios` | Bloqueio de escrita direta (morador e síndico) no estado, na categoria e na sugestão; o síndico também não muda o `status` direto (ORB-116); função auxiliar não executável; trigger protege a decisão e a sugestão mesmo num `UPDATE` do dono da tabela |
 
 ## Recuperação das sugestões pendentes ao abrir a fila (ORB-98)
 
@@ -171,18 +171,18 @@ Migrações `20261202164935_criar_perfis.sql`, `20261202170500_conta_ativa.sql`,
 
 ### Decisões de modelagem
 
-- **Perfil (`perfis`)**: uma linha por conta do Supabase Auth (`id` é a chave de `auth.users`, apagada junto com ela), com `nome_completo` e `telefone` opcional. Cada pessoa lê só o próprio perfil; ninguém grava pela API (a equipe grava por SQL). Não há `atualizado_em`, de propósito. O nome de quem é elegível chega ao síndico só pela função `pessoas_elegiveis`; telefone e e-mail nunca saem dela.
+- **Perfil (`perfis`)**: uma linha por conta do Supabase Auth (`id` é a chave de `auth.users`, apagada junto com ela), com `nome_completo` e `telefone` opcional. Cada pessoa lê só o próprio perfil; ninguém grava pela API (a equipe grava por SQL). Não há `atualizado_em`, de propósito. O nome de outra pessoa chega ao síndico só por função (`pessoas_elegiveis`, `listar_responsaveis` e `encaminhamento_da_ocorrencia`). O telefone sai só em `pessoas_elegiveis` (ORB-65), e o e-mail não sai em nenhuma.
 - **Um papel de acesso por pessoa em cada condomínio**: `morador`, `sindico` ou `prestador` (`vinculos.papel`). Quem mora e presta serviço no mesmo condomínio fica como `morador`; a habilidade de prestar serviço é a área (abaixo), não o papel.
 - **Papel `prestador`**: não lê nem registra ocorrências, no banco (as políticas de `ocorrencias` aceitam só `morador` e `sindico`, e `registrar_sugestao_categoria` recusa o prestador) e na API (`GET /ocorrencias` responde 403 `sem_acesso`). As políticas do síndico não mudaram. O prestador continua lendo o próprio vínculo e o próprio condomínio, porque a API precisa do papel; o front ainda não trata esse papel (a jornada é do ORB-99).
 - **Áreas do vínculo (`vinculos_areas`)**: associam áreas do catálogo (ORB-55) ao vínculo, pela chave `(usuario_id, condominio_id, area_id)`. Chave composta para `vinculos` com `ON DELETE CASCADE` (apagar o vínculo apaga as áreas) e para `areas_atendimento` com `RESTRICT` (área em uso não se apaga). Uma pessoa pode ter várias áreas num vínculo e áreas diferentes em condomínios diferentes. A associação vale para qualquer papel e não muda o papel de acesso. RLS ligada e sem nenhum acesso direto para `authenticated`: a leitura é pela função `pessoas_elegiveis`, e a escrita é da equipe, por SQL.
 - **Só áreas ativas contam.** Uma área inativa não recebe associação nova (gatilho `impedir_area_inativa_no_vinculo`), não aparece na lista de áreas de ninguém e, se for a única da pessoa, tira a pessoa da lista de elegíveis. As associações que já existiam ficam gravadas, e a área reativada volta. A regra vem do ORB-54 (área inativa sai de uso). O gatilho é separado do `impedir_area_inativa` do ORB-55 só porque a mensagem é outra: reaproveitá-lo exigiria trocar uma função já publicada.
 - **Elegível** é quem tem pelo menos uma área ativa no vínculo daquele condomínio e tem perfil, em qualquer papel e mesmo com a conta bloqueada (a elegibilidade não depende do login).
-- **`pessoas_elegiveis(condominio_id, busca = NULL)`**: `SECURITY DEFINER` com `SET search_path = ''`, `STABLE`, só `authenticated` executa. Confere por dentro que quem chama é síndico daquele condomínio e que a conta está ativa; `42501` para os outros, inclusive para condomínio que não existe. Devolve `usuario_id`, `nome_completo`, `papel` e `areas` (id e nome), em ordem de nome, com a busca por parte do nome. A paginação e o total vêm do PostgREST (`limit`, `offset`, `Content-Range`).
+- **`pessoas_elegiveis(condominio_id, busca = NULL, area_id = NULL, area_primeiro = NULL)`**: `SECURITY DEFINER` com `SET search_path = ''`, `STABLE`, só `authenticated` executa. Confere por dentro que quem chama é síndico daquele condomínio e que a conta está ativa; `42501` para os outros, inclusive para condomínio que não existe. Devolve `usuario_id`, `nome_completo`, `papel`, `areas` (id e nome), `telefone` e `atende_area`, em ordem de nome, com a busca por parte do nome. `area_id` traz só quem atende a área; `area_primeiro` traz todos, com quem a atende na frente (ORB-116). `atende_area` serve à ordem. A paginação e o total vêm do PostgREST (`limit`, `offset`, `Content-Range`).
 
 ### Conta bloqueada
 
 - **Login**: bloquear uma conta é preencher `auth.users.banned_until`. O Supabase recusa o login (`user_banned`) e a renovação da sessão.
-- **Dados**: o `banned_until` não derruba o token que já foi emitido, que continua valendo no PostgREST até expirar. Por isso o banco confere por conta própria: `conta_ativa()` (`SECURITY DEFINER`, `STABLE`, `search_path` vazio, só `authenticated`) diz se `banned_until` é nulo ou já passou, e uma política `RESTRICTIVE` em `vinculos` (`"vinculos: conta ativa"`) esconde os vínculos de quem está bloqueado. As políticas que consultam `vinculos` herdam o bloqueio. As funções `SECURITY DEFINER` não herdam, então cada uma chama `public.conta_ativa()` depois de conferir o vínculo (`registrar_sugestao_categoria`, `classificar_ocorrencia`, `reservar_sugestoes_pendentes`, `pessoas_elegiveis`, `definir_responsavel`, `desassociar_responsavel`, `listar_responsaveis` e `registrar_sugestao_prioridade`). A regra está na decisão 0001.
+- **Dados**: o `banned_until` não derruba o token que já foi emitido, que continua valendo no PostgREST até expirar. Por isso o banco confere por conta própria: `conta_ativa()` (`SECURITY DEFINER`, `STABLE`, `search_path` vazio, só `authenticated`) diz se `banned_until` é nulo ou já passou, e uma política `RESTRICTIVE` em `vinculos` (`"vinculos: conta ativa"`) esconde os vínculos de quem está bloqueado. As políticas que consultam `vinculos` herdam o bloqueio. As funções `SECURITY DEFINER` não herdam, então cada uma chama `public.conta_ativa()` depois de conferir o vínculo (`registrar_sugestao_categoria`, `classificar_ocorrencia`, `reservar_sugestoes_pendentes`, `pessoas_elegiveis`, `definir_responsavel`, `desassociar_responsavel`, `listar_responsaveis`, `registrar_sugestao_prioridade`, `encaminhar_ocorrencia` e `encaminhamento_da_ocorrencia`; esta última, chamada pela fila linha a linha, não devolve linha em vez de recusar). A regra está na decisão 0001.
 - **Cadastro público desligado** (`enable_signup = false` em `config.toml`): só a equipe cria contas. Isso vale para o banco local; na nuvem o ajuste é do painel (Authentication, Sign In / Providers), e o teste de acesso se repete depois de publicar.
 
 ### Procedimento da equipe
@@ -199,7 +199,7 @@ Migrações `20261202164935_criar_perfis.sql`, `20261202170500_conta_ativa.sql`,
 | Arquivo em `tests/` | Cobertura |
 | --- | --- |
 | `16_perfis` | Estrutura e restrições do perfil (nome obrigatório, telefone opcional, sem e-mail nem nascimento); RLS ligada; cada pessoa lê só o próprio; sem criar, mudar nem apagar pela API; `anon` não lê; apagar a conta apaga o perfil |
-| `17_conta_ativa` | `conta_ativa()` só para `authenticated`; conta bloqueada com token válido não lê vínculo, condomínio nem fila, não registra e não muda status; bloqueio vencido vale como ativo; desbloqueada volta ao normal; conta que não existe no Auth não é ativa |
+| `17_conta_ativa` | `conta_ativa()` só para `authenticated`; conta bloqueada com token válido não lê vínculo, condomínio nem fila e não registra; o `status` não muda por `UPDATE` direto, com a conta bloqueada ou não; bloqueio vencido vale como ativo; desbloqueada volta ao normal; conta que não existe no Auth não é ativa |
 | `18_classificacao_conta_ativa` | `registrar_sugestao_categoria` e `classificar_ocorrencia` recusam conta bloqueada |
 | `19_seed_perfis` | O seed traz perfil de cada conta (9), a conta provisionada bloqueada e sem vínculo, o prestador bloqueado do Vista com Elétrica e Hidráulica, a moradora com uma área, o prestador ativo só no Vista e a Ana (prestadora no Vista, moradora no Aurora), os dois sem área; o síndico vê as duas pessoas elegíveis |
 | `20_papel_prestador` | O prestador não lê nem registra ocorrências, mesmo com conta ativa; morador e síndico seguem iguais |
@@ -296,7 +296,7 @@ Definida em `migrations/20261205175518_sugestao_prioridade.sql`. O contrato est�
 - **Colunas em `ocorrencias`**, como a classificação do ORB-87: `sugestao_prioridade`, `prioridade_motivo`, `prioridade_modelo`, `prioridade_sugerida_em`, `prioridade_tentativas`, `prioridade_tentada_em` e `prioridade_base`. Nenhuma tem `GRANT` de `INSERT` ou `UPDATE`: só a função abaixo grava. Por isso não há gatilho de proteção como o `proteger_classificacao`.
 - **Sugestão completa garantida por `CHECK`.** Com nível, sempre há motivo, data e base; sem nível, nenhum dos três. O nível fica na lista fechada da escala.
 - **Tentativa separada da revisão humana.** Tentada sem sugestão (`prioridade_tentativas > 0`, `sugestao_prioridade` nulo) é falha temporária; `revisao_humana` é uma resposta da IA. A nova tentativa e o limite compartilhado de chamadas são do ORB-102.
-- **Base do que foi analisado, em vez de `atualizado_em`.** O `atualizado_em` muda quando a categoria é classificada; a base não. `base_do_relato(id)` é o md5 de local, descrição e complementos (pergunta e resposta, em ordem). A função de gravação guarda a base que a API leu; a fila compara com a base atual e marca `prioridade_desatualizada`. Hoje ninguém edita o relato pela API (só o `status` tem `GRANT UPDATE`, e os complementos não têm `UPDATE`): a regra protege a edição que vier depois.
+- **Base do que foi analisado, em vez de `atualizado_em`.** O `atualizado_em` muda quando a categoria é classificada; a base não. `base_do_relato(id)` é o md5 de local, descrição e complementos (pergunta e resposta, em ordem). A função de gravação guarda a base que a API leu; a fila compara com a base atual e marca `prioridade_desatualizada`. Hoje ninguém edita o relato pela API (`ocorrencias` não tem `GRANT UPDATE`, e os complementos também não): a regra protege a edição que vier depois.
 - **`relato_para_prioridade(id)`**, com o acesso de quem chama: local, descrição, complementos (`jsonb`, em ordem) e a base, numa leitura só. A RLS de `complementos_ocorrencia` já deixa o síndico do condomínio e o autor lerem; o prestador, a conta bloqueada e outro condomínio não recebem linha.
 - **`registrar_sugestao_prioridade(numero, nivel, motivo, modelo, base)`**, `SECURITY DEFINER` com `SET search_path = ''`, com as regras de acesso da sugestão de categoria (`20261202200000_sugestao_recusa_prestador.sql`): síndico do condomínio, ou o autor com vínculo de morador ou síndico, e conta ativa. Trava a linha (`FOR UPDATE`) e:
   - não sobrescreve uma sugestão já gravada (devolve o estado atual, inclusive desatualizada);
@@ -335,9 +335,24 @@ Um banco local que já existe recebe as duas contas rodando só esse trecho do `
 | --- | --- |
 | `34_mesma_conta_papeis_diferentes` | A mesma conta com dois papéis: prestadora no Vista e moradora no Aurora lê e registra no Aurora e é recusada no Vista (`registrar_ocorrencia`, `ocorrencias` e `fila_ocorrencias`); bloqueada, perde vínculos, condomínios, ocorrências e o registro, com o token antigo; liberada, volta conforme os vínculos e o Vista continua recusado |
 
+## Encaminhamento da ocorrência (ORB-116)
+
+Definido em `migrations/20261207061215_encaminhamento_de_ocorrencias.sql`: o histórico `eventos_ocorrencia`, as funções `encaminhar_ocorrencia` e `encaminhamento_da_ocorrencia`, o `responsavel` na fila e a área em `pessoas_elegiveis`. As regras e o porquê estão na [decisão 0004](../docs/decisoes/0004-encaminhamento-da-ocorrencia.md); o contrato, em [CONTRATOS.md](../api/CONTRATOS.md#encaminhamento-da-ocorrência-orb-116).
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `36_eventos_ocorrencia` | Estrutura, índice, RLS e sem acesso direto; histórico imutável (`DELETE` e `UPDATE` barrados, só o autor pode virar nulo); `RESTRICT` na ocorrência e no responsável |
+| `37_encaminhar_ocorrencia` | Assumir (inclusive com o usuário nulo) e delegar; repetição sem segundo evento; outro responsável e resolvida (`23505`); não elegíveis com a mesma recusa; morador, prestador, outro condomínio, conta bloqueada e `anon` recusados |
+| `38_responsavel_da_ocorrencia` | O síndico vê o responsável e o autor na fila e na função, com o desempate pela maior `id`; morador, prestador, outro condomínio e conta bloqueada não veem, sem erro; ocorrência sem encaminhamento continua na fila |
+| `39_pessoas_elegiveis_area` | `area_id` filtra; `area_primeiro` ordena sem tirar ninguém; sem os dois, a lista de antes; área inativa ou inexistente |
+
+A corrida entre duas sessões está em `docs/evidencias/2026-12-07-orb-116-corrida-encaminhamento.txt`.
+
 ## Peso de prioridade por categoria (ORB-119)
 
-Definido em `migrations/20261206163125_peso_prioridade.sql`. Cada categoria do catálogo (ORB-55) ganha um peso de referência para a prioridade sugerida (ORB-95):
+Definido em `migrations/20261207204357_peso_prioridade.sql`. Cada categoria do catálogo (ORB-55) ganha um peso de referência para a prioridade sugerida (ORB-95):
 
 | Peso | Sinal | Categorias |
 | --- | --- | --- |

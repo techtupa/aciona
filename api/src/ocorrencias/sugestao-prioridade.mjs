@@ -18,7 +18,7 @@ export const NIVEIS = [
 ];
 
 // ORB-119: o sinal de cada peso de categoria (0, 1 e 2), como no catálogo do banco
-// (20261206163125_peso_prioridade.sql). Vai no prompt como dica do que procurar no relato, nunca como regra.
+// (20261207204357_peso_prioridade.sql). Vai no prompt como dica do que procurar no relato, nunca como regra.
 export const SINAIS_PESO = [
   'neutro',
   'verificar dano ativo ou interrupção sem alternativa',

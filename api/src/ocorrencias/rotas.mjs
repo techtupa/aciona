@@ -154,6 +154,42 @@ async function classificarOcorrencia(request, response, parametros, { numero }) 
   sendJson(response, 200, resultado.resposta);
 }
 
+// ORB-116: GET /ocorrencias/{numero}/encaminhamento — o responsável atual e quem encaminhou, para o síndico.
+async function consultarEncaminhamento(request, response, parametros, { numero }) {
+  const token = lerToken(request);
+  if (!token) {
+    sendJson(response, 401, SEM_LOGIN);
+    return;
+  }
+  const resultado = await servico.consultarEncaminhamento(token, numero);
+  if (resultado.falha) {
+    responderFalha(response, resultado);
+    return;
+  }
+  sendJson(response, 200, resultado.resposta);
+}
+
+// ORB-116: PUT /ocorrencias/{numero}/encaminhamento — { "acao": "assumir" } ou
+// { "acao": "delegar", "usuario_id": "<uuid>" }.
+async function encaminharOcorrencia(request, response, parametros, { numero }) {
+  const token = lerToken(request);
+  if (!token) {
+    sendJson(response, 401, SEM_LOGIN);
+    return;
+  }
+  const lido = await lerJson(request);
+  if (lido.erro) {
+    sendJson(response, lido.erro, lido.corpo);
+    return;
+  }
+  const resultado = await servico.encaminhar(token, numero, lido.dados);
+  if (resultado.falha) {
+    responderFalha(response, resultado);
+    return;
+  }
+  sendJson(response, 200, resultado.resposta);
+}
+
 export const rotaOcorrencias = {
   caminho: '/ocorrencias',
   metodos: { GET: listarOcorrencias, POST: registrarOcorrencia },
@@ -177,4 +213,9 @@ export const rotaSugestaoPrioridade = {
 export const rotaCategoria = {
   caminho: '/ocorrencias/:numero/categoria',
   metodos: { PATCH: classificarOcorrencia },
+};
+
+export const rotaEncaminhamento = {
+  caminho: '/ocorrencias/:numero/encaminhamento',
+  metodos: { GET: consultarEncaminhamento, PUT: encaminharOcorrencia },
 };

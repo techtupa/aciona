@@ -106,6 +106,7 @@ describe('serviço de ocorrências: fila', () => {
         categoria: null,
         classificacao: { estado: 'sugerida', sugestao: { slug: 'gas', nome: 'Gás', motivo: 'Cheiro de gás.' }, categoria: null },
         prioridade: { estado: 'sugerida', nivel: 'urgente', nome: 'Urgente', motivo: 'Cheiro forte de gás.' },
+        responsavel: null,
       }],
     });
     assert.deepEqual(repositorio.chamadas[1], ['listarFila', 'token', 1, paginacao]);

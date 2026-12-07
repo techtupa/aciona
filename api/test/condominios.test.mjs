@@ -36,6 +36,38 @@ describe('GET /meus-condominios', () => {
     conferirPedido(cenario.supabase.pedidos[0], `${CONSULTA}&limit=20&offset=0`, { contagem: true });
   });
 
+  for (const [consulta, filtro] of [
+    ['papel=sindico', 'sindico'],
+    ['papel=morador', 'morador'],
+    ['papel=prestador', 'prestador'],
+    ['papel=sindico,morador', 'sindico,morador'],
+  ]) {
+    test(`filtra no banco por ${consulta}, com a mesma ordem e paginação`, async () => {
+      cenario.supabase.responder({ cabecalhos: { 'Content-Range': '*/0' }, corpo: [] });
+      const resposta = await cenario.api.pedir(`/meus-condominios?${consulta}&pagina=2&por_pagina=5`);
+      await conferirJson(resposta, 200, { pagina: 2, por_pagina: 5, total: 0, condominios: [] });
+      conferirPedido(cenario.supabase.pedidos[0],
+        `vinculos?select=papel,condominios(id,nome,sigla)&papel=in.(${filtro})&order=condominio_id&limit=5&offset=5`,
+        { contagem: true });
+    });
+  }
+
+  for (const consulta of ['papel=', 'papel=admin', 'papel=Sindico', 'papel=sindico,', 'papel=sindico,admin', 'papel=sindico%20']) {
+    test(`papel inválido (${consulta}) responde 400`, async () => {
+      await conferirJson(await cenario.api.pedir(`/meus-condominios?${consulta}`), 400, {
+        error: 'dados_invalidos', campos: { papel: 'Use sindico, morador ou prestador.' },
+      });
+      assert.equal(cenario.supabase.pedidos.length, 0);
+    });
+  }
+
+  test('papel e paginação inválidos aparecem juntos', async () => {
+    await conferirJson(await cenario.api.pedir('/meus-condominios?papel=x&pagina=0'), 400, {
+      error: 'dados_invalidos',
+      campos: { papel: 'Use sindico, morador ou prestador.', pagina: 'Use um número inteiro a partir de 1.' },
+    });
+  });
+
   test('repassa a paginação pedida ao banco', async () => {
     cenario.supabase.responder({ cabecalhos: { 'Content-Range': '*/7' }, corpo: [] });
     const resposta = await cenario.api.pedir('/meus-condominios?pagina=3&por_pagina=5');
