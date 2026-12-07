@@ -4,10 +4,11 @@ Regras para quem implementa telas em `web/`, pessoa ou IA. Complementa o [AGENTS
 
 ## Onde ver as telas
 
-- **Os prints ficam no repositório**, em [docs/design/mobile/](../docs/design/mobile/) e [docs/design/desktop/](../docs/design/desktop/), e o [catálogo](../docs/design/telas.md) liga cada card às telas dele. Não é preciso acesso ao Figma para implementar.
-- **A referência é o mobile**, principalmente as telas dos cards ORB-110 a ORB-113. Os prints desktop mostram como a mesma tela usa a largura extra (veja [Desktop](#desktop)).
+- **Os prints ficam no repositório**, e o [catálogo](../docs/design/telas.md) liga cada card às telas, aos protótipos do Figma e ao card no Linear. Não é preciso acesso ao Figma para implementar.
+- **Vigentes** em [docs/design/mobile/](../docs/design/mobile/) e [docs/design/desktop/](../docs/design/desktop/). **Acervo** das rodadas anteriores em [docs/design/historico/](../docs/design/historico/), só para consulta.
+- **O aceite do card no Linear define o recorte.** Se um print e o card discordarem, vale o card.
+- **A referência é o mobile.** Os prints desktop mostram como a mesma tela usa a largura extra (veja [Desktop](#desktop)).
 - Quando o desktop e o mobile divergem, segue o mobile. Exemplo: o status `em_andamento` aparece como **Em atendimento**.
-- As telas dos cards ORB-37 a ORB-44 servem para consulta: os cards foram cancelados no Linear.
 
 ## Como usar um print
 
@@ -61,7 +62,7 @@ Nos prints, toda tela logada segue esta ordem (o que o código já faz diferente
 
 ### Desktop
 
-A mesma estrutura, com estas diferenças (veja os prints em `docs/design/desktop/`):
+A mesma estrutura, com estas diferenças (veja os prints desktop no [catálogo](../docs/design/telas.md)):
 
 - O cabeçalho traz o seletor de condomínio ao lado da marca, e o selo do papel e o "Sair" à direita.
 - O conteúdo fica centralizado, com largura máxima de 1080 px e margem lateral de 100 px na tela de 1280 px.
