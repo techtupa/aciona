@@ -155,6 +155,24 @@
     white-space: pre-wrap;
 }
 
+.detalhe-ocorrencia__colunas,
+.detalhe-ocorrencia__leitura {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-16);
+    min-width: 0;
+}
+
+/* No desktop, o relato à esquerda e o encaminhamento à direita. */
+@media (min-width: 761px) {
+    .detalhe-ocorrencia__colunas {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        align-items: start;
+        gap: var(--spacing-24);
+    }
+}
+
 /* No celular: ícone no local, data na linha de baixo e a origem em duas linhas. */
 @media (max-width: 480px) {
     .detalhe-ocorrencia h1 {

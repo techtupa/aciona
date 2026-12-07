@@ -1,0 +1,115 @@
+.encaminhamento,
+.encaminhamento__painel,
+.encaminhamento__categoria {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-8);
+}
+
+.encaminhamento {
+    gap: var(--spacing-16);
+}
+
+.encaminhamento p,
+.encaminhamento h2,
+.encaminhamento h3,
+.encaminhamento dl {
+    margin: 0;
+}
+
+.encaminhamento h3 {
+    font-size: 17px;
+}
+
+.encaminhamento h2:focus-visible,
+.encaminhamento__aviso:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+.encaminhamento dt,
+.encaminhamento label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--color-text-primary);
+}
+
+.encaminhamento__dados dd {
+    margin: 0 0 var(--spacing-8);
+    color: var(--color-text-secondary);
+}
+
+.encaminhamento__marca,
+.encaminhamento__dica {
+    color: var(--color-text-secondary);
+    font-size: 13px;
+}
+
+/* No detalhe, o botão da categoria é o alternativo do print. */
+.encaminhamento .encaminhamento__editor {
+    max-width: none;
+    margin-top: 0;
+}
+
+.encaminhamento .encaminhamento__editor button {
+    width: auto;
+    min-height: 44px;
+    border: 1px solid var(--color-primary);
+    background-color: var(--color-background);
+    color: var(--color-primary);
+}
+
+.encaminhamento .encaminhamento__editor button:hover:not(:disabled) {
+    background-color: var(--color-primary-light);
+}
+
+.encaminhamento__acoes {
+    display: flex;
+    gap: var(--spacing-12);
+}
+
+.encaminhamento__acoes .button {
+    width: auto;
+    min-width: 96px;
+}
+
+.encaminhamento__paineis {
+    display: grid;
+}
+
+.encaminhamento__painel {
+    grid-area: 1 / 1;
+    min-width: 0;
+}
+
+.encaminhamento__painel--oculto {
+    visibility: hidden;
+}
+
+.encaminhamento select {
+    width: 100%;
+    min-height: 44px;
+    padding: var(--spacing-8) var(--spacing-12);
+    border: 1px solid var(--color-control-border);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-background);
+    color: var(--color-text-primary);
+    font: inherit;
+}
+
+.encaminhamento select:focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+@media (min-width: 761px) {
+    .encaminhamento__painel > .button {
+        align-self: flex-start;
+        width: auto;
+        min-width: 240px;
+    }
+}
+
+.encaminhamento__aviso .feedback-message {
+    margin: 0;
+}
