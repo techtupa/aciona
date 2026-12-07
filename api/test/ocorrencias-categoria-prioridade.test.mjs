@@ -116,7 +116,7 @@ describe('POST /ocorrencias/{numero}/sugestao-categoria encadeia a prioridade', 
     conferirPedido(gravacao, 'rpc/registrar_sugestao_prioridade', { metodo: 'POST' });
     assert.deepEqual(JSON.parse(gravacao.corpo), {
       p_numero: 'AC-0042', p_nivel: 'alta', p_motivo: 'A água continua subindo.', p_modelo: 'modelo-teste', p_base: BASE,
-      p_categoria: 'hidraulica',
+      p_categoria: 'hidraulica', p_falha: null,
     });
 
     assert.equal(ia.pedidos.length, 2, 'uma chamada para a categoria e uma para a prioridade, nessa ordem');
