@@ -564,7 +564,7 @@ As duas respondem com o mesmo objeto:
 | `revisao_humana` | `null` | `null` | o que esclarecer | O relato não permite saber qual é o problema, ou falta um fato que pode levar a `alta` ou `urgente` |
 | `desatualizada` | `null` | `null` | `null` | O local, a descrição ou as respostas complementares mudaram depois da análise |
 
-- **Escala (critérios do ORB-14):** `urgente` (risco imediato a pessoas relatado), `alta` (dano em andamento, piora rápida ou serviço essencial parado sem alternativa adequada), `media` (dano ou perda de uso com impacto real, estável) e `baixa` (incômodo ou conservação, sem perda relevante de uso). O `nome` vem da API, com acento em "Média"; o front não traduz o `nivel`.
+- **Escala (critérios do ORB-14):** `urgente` (risco físico a alguém agora, relatado; falha de segurança ou de acesso sem risco físico é `alta`), `alta` (dano em andamento, piora rápida ou serviço essencial parado sem alternativa adequada), `media` (dano ou perda de uso com impacto real, mesmo antigo ou estável, inclusive serviço parado com alternativa) e `baixa` (incômodo ou conservação, só quando nada deixou de funcionar). O `nome` vem da API, com acento em "Média"; o front não traduz o `nivel`.
 - **`urgente` é só um rótulo.** Não avisa ninguém e não muda a ordem da fila. Escalar o risco é o ORB-16.
 - **`revisao_humana` fica no lugar do nível**, nunca junto com ele. Quando o relato já descreve risco imediato, a falta de outros detalhes mantém `urgente`.
 - **A IA nunca é erro para quem chama.** Sem configuração, timeout (10 s), erro ou resposta fora da escala: 200 com `indisponivel`.
