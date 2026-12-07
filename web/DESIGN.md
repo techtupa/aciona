@@ -4,16 +4,17 @@ Regras para quem implementa telas em `web/`, pessoa ou IA. Complementa o [AGENTS
 
 ## Onde ver as telas
 
-- **Os prints ficam no repositório**, em [docs/design/mobile/](../docs/design/mobile/) e [docs/design/desktop/](../docs/design/desktop/), e o [catálogo](../docs/design/telas.md) liga cada card às telas dele. Não é preciso acesso ao Figma para implementar.
-- **A referência é o mobile**, principalmente as telas dos cards ORB-110 a ORB-113. Os prints desktop mostram como a mesma tela usa a largura extra (veja [Desktop](#desktop)).
+- **A fonte das telas é o card no Linear.** O protótipo muda durante o refinamento, e o card traz os prints atualizados e os links do Figma. Leia o card antes de implementar; uma IA lê os prints pelo conector do Linear.
+- **Os prints do repositório** ([docs/design/mobile/](../docs/design/mobile/) e [docs/design/desktop/](../docs/design/desktop/)) são o export de 05/12/2026 e não são atualizados a cada mudança. Servem para ver o visual geral do produto. Se um print do repositório e o card discordarem, vale o card. O [catálogo](../docs/design/telas.md) liga cada card às telas e lista o que já mudou.
+- **A referência é o mobile.** Os prints desktop mostram como a mesma tela usa a largura extra (veja [Desktop](#desktop)).
 - Quando o desktop e o mobile divergem, segue o mobile. Exemplo: o status `em_andamento` aparece como **Em atendimento**.
 - As telas dos cards ORB-37 a ORB-44 servem para consulta: os cards foram cancelados no Linear.
 
 ## Como usar um print
 
-- Abra o print da tela do card e trate-o como o alvo visual. Com uma IA, passe o caminho do PNG para ela ler a imagem.
+- Abra o print da tela no card e trate-o como o alvo visual.
 - Monte o layout com flex ou grid, com os componentes de `src/components` e os tokens de `src/styles/variables.css`. Não meça pixel a pixel: use a tabela de tokens abaixo.
-- Copie os textos do print exatamente, inclusive a pontuação. Os dados (nomes, números, datas) são fictícios e vêm da API.
+- Copie os textos do print exatamente, inclusive a pontuação, salvo o que o card, o [catálogo](../docs/design/telas.md) ou a tabela de [textos](#textos-e-estados) corrigem (ex.: "Em atendimento"). Os dados (nomes, números, datas) são fictícios e vêm da API.
 - Se o print e este arquivo discordarem, avise o time no card antes de escolher.
 
 ## Tokens

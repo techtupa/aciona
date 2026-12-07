@@ -10,7 +10,7 @@ Valem para qualquer alteração em `web/`. Como rodar e a organização do códi
 ## Organização
 
 - Componentes em `src/components`, um por arquivo, com o `.css` ao lado quando tem estilo. Os tokens ficam em `src/styles/variables.css`.
-- Tela nova ou mudança visual segue o [DESIGN.md](DESIGN.md): prints das telas, tokens, componentes e textos.
+- Tela nova ou mudança visual segue o [DESIGN.md](DESIGN.md): telas no card do Linear, tokens, componentes e textos.
 - Páginas em `src/pages`. As rotas ficam no `App.jsx`, e a tela de quem está logado vai dentro de `RotaProtegida`.
 - Responsáveis (`src/responsaveis/`), registro de ocorrência (`src/ocorrencias/`) e login (`src/login/`): a regra fica em módulos puros, sem React, e as páginas e os componentes só mostram o que eles calculam. Os testes ficam em `test/`, são escritos antes do código e rodam com o `node --test`. As outras telas ainda não seguem esse formato.
 
