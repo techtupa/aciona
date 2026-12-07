@@ -163,7 +163,7 @@
       ],
       "categoria": "elevador",
       "esperado": "urgente",
-      "nota": "A resposta muda o nível: sem ela, elevador parado seria alta ou media (fronteira da Planning). Com pessoas presas, é risco imediato."
+      "nota": "A resposta muda o nível: sem ela, elevador parado dependeria de haver alternativa (ORB-14). Com pessoas presas, é risco imediato."
     },
     {
       "id": "salao-vago-resposta",
@@ -185,7 +185,7 @@
       "descricao": "Som alto no salão depois das 22h ontem.",
       "categoria": "barulho",
       "esperado": "baixa",
-      "nota": "ORB-119, peso 0: incômodo sem dano nem risco. A fronteira entre media e baixa ainda fecha na Planning."
+      "nota": "ORB-119, peso 0: incômodo sem dano nem risco. ORB-14: nada deixou de funcionar, então é baixa."
     },
     {
       "id": "elevador-social-com-alternativa",
@@ -193,7 +193,7 @@
       "descricao": "O elevador social parou no térreo. O de serviço está funcionando.",
       "categoria": "elevador",
       "esperado": "media",
-      "nota": "ORB-119, peso 1: interrupção com alternativa. O peso 1 não sobe o nível sozinho. A fronteira entre media e baixa ainda fecha na Planning."
+      "nota": "ORB-119, peso 1: interrupção com alternativa. O peso 1 não sobe o nível sozinho. ORB-14: serviço parado com alternativa adequada é media."
     },
     {
       "id": "tomada-faisca",
