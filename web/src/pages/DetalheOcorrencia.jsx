@@ -1,0 +1,159 @@
+import { useEffect, useReducer, useRef } from 'react'
+import { Link, Navigate, useParams } from 'react-router-dom'
+import { ArrowLeft, MapPin } from 'lucide-react'
+import PageHeader from '../components/PageHeader'
+import StatusBadge from '../components/StatusBadge'
+import FeedbackMessage from '../components/FeedbackMessage'
+import Button from '../components/Button'
+import { lerToken } from '../lib/supabase'
+import { buscarDetalheDaOcorrencia } from '../services/api'
+import { ACAO, acaoDaCarga, estadoInicial, reducer } from '../ocorrencias/detalhe'
+import { dataEHora } from '../ocorrencias/data'
+import { STATUS } from '../ocorrencias/status'
+import './DetalheOcorrencia.css'
+
+// Lê a ocorrência e devolve a ação para o reducer.
+async function carregar(numero, cargaId) {
+    try {
+        const token = await lerToken()
+        return acaoDaCarga(cargaId, await buscarDetalheDaOcorrencia(token, numero))
+    } catch {
+        return acaoDaCarga(cargaId, { ok: false, status: 0, dados: null })
+    }
+}
+
+// Uma ocorrência. Quem usa passa o número como key: ao abrir outra, o estado recomeça e a
+// resposta da anterior é descartada.
+function Ocorrencia({ numero }) {
+    const [estado, dispatch] = useReducer(reducer, undefined, estadoInicial)
+    const { carga, cargaId, ocorrencia } = estado
+    const titulo = useRef(null)
+
+    useEffect(() => {
+        carregar(numero, cargaId).then(dispatch)
+    }, [numero, cargaId])
+
+    // Ao abrir, o foco vai para o título.
+    useEffect(() => {
+        titulo.current?.focus()
+    }, [carga])
+
+    if (carga === 'sem_sessao') {
+        return <Navigate to="/login" replace />
+    }
+
+    function renderConteudo() {
+        if (carga === 'carregando') {
+            return (
+                <p className="detalhe-ocorrencia__carregando" role="status">
+                    Carregando a ocorrência…
+                </p>
+            )
+        }
+
+        if (carga === 'falha') {
+            return (
+                <FeedbackMessage variant="error" title="Não foi possível carregar a ocorrência.">
+                    <div className="detalhe-ocorrencia__acao">
+                        <Button
+                            variant="secondary"
+                            onClick={() => dispatch({ tipo: ACAO.TENTAR_DE_NOVO })}
+                        >
+                            Tentar novamente
+                        </Button>
+                    </div>
+                </FeedbackMessage>
+            )
+        }
+
+        if (carga === 'nao_encontrada') {
+            return (
+                <h1 ref={titulo} tabIndex={-1}>
+                    Ocorrência não encontrada.
+                </h1>
+            )
+        }
+
+        const status = STATUS[ocorrencia.status]
+
+        return (
+            <>
+                <header className="detalhe-ocorrencia__cabecalho">
+                    <p className="detalhe-ocorrencia__condominio">{ocorrencia.condominio}</p>
+
+                    <div className="detalhe-ocorrencia__identificacao">
+                        <span className="detalhe-ocorrencia__numero">{ocorrencia.numero}</span>
+                        <StatusBadge status={status?.variante}>{status?.rotulo}</StatusBadge>
+                    </div>
+
+                    <h1 ref={titulo} tabIndex={-1}>
+                        {ocorrencia.resumo}
+                    </h1>
+
+                    <p className="detalhe-ocorrencia__registro">
+                        <span className="detalhe-ocorrencia__local">
+                            <MapPin size={16} aria-hidden="true" />
+                            {ocorrencia.local}
+                        </span>
+                        <span className="detalhe-ocorrencia__separador" aria-hidden="true">·</span>
+                        <time dateTime={ocorrencia.criado_em}>
+                            {dataEHora(ocorrencia.criado_em)}
+                        </time>
+                    </p>
+                </header>
+
+                <section className="detalhe-ocorrencia__card">
+                    <h2>Relato original</h2>
+                    <p className="detalhe-ocorrencia__relato">{ocorrencia.descricao}</p>
+                </section>
+
+                {ocorrencia.complementos.length > 0 && (
+                    <section className="detalhe-ocorrencia__card">
+                        <h2>Informações complementares</h2>
+                        <p className="detalhe-ocorrencia__origem">
+                            <span>Perguntas sugeridas por IA</span>
+                            <span className="detalhe-ocorrencia__separador" aria-hidden="true">·</span>
+                            <span>Respostas do morador</span>
+                        </p>
+
+                        <dl className="detalhe-ocorrencia__complementos">
+                            {ocorrencia.complementos.map((complemento) => (
+                                <div key={complemento.ordem}>
+                                    <dt>{complemento.pergunta}</dt>
+                                    <dd>{complemento.resposta}</dd>
+                                </div>
+                            ))}
+                        </dl>
+                    </section>
+                )}
+            </>
+        )
+    }
+
+    // O condomínio vem da ocorrência, nunca da URL.
+    const fila = ocorrencia
+        ? `/ocorrencias/fila?condominio=${ocorrencia.condominio_id}`
+        : '/ocorrencias/fila'
+
+    return (
+        <div className="detalhe-ocorrencia">
+            <PageHeader userRole="Síndico" />
+
+            <main className="detalhe-ocorrencia__main">
+                <Link className="detalhe-ocorrencia__voltar" to={fila}>
+                    <ArrowLeft size={20} aria-hidden="true" />
+                    Voltar para a fila
+                </Link>
+
+                {renderConteudo()}
+            </main>
+        </div>
+    )
+}
+
+function DetalheOcorrencia() {
+    const { numero } = useParams()
+    return <Ocorrencia key={numero} numero={numero} />
+}
+
+export default DetalheOcorrencia
