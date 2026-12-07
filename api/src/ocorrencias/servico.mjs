@@ -1,4 +1,5 @@
 import { SEM_CATEGORIA, formatoResposta, montarMensagens, validarResposta } from './sugestao-categoria.mjs';
+import { tipoDeFalha } from './falha-ia.mjs';
 import {
   MAX_PERGUNTAS,
   PERGUNTA_MAX,
@@ -121,7 +122,7 @@ const comoConsulta = (falha) => (falha === 'falha_gravacao' ? 'falha_consulta' :
 // Telemetria da IA: uma linha JSON por chamada, nunca com o texto do relato nem a chave.
 // "origem" só aparece nas chamadas do lote da fila (ORB-98) e na prioridade pedida pela rota de categoria
 // (ORB-119); as das rotas seguem como no ORB-87 e no ORB-95.
-function registrarTelemetriaIa(evento, { modelo, chamada, motivoInvalido, resultado, origem, ...extras }) {
+function registrarTelemetriaIa(evento, { modelo, chamada, motivoInvalido, resultado, origem, tentativa, ...extras }) {
   console.log(JSON.stringify({
     evento,
     ...extras,
@@ -133,6 +134,7 @@ function registrarTelemetriaIa(evento, { modelo, chamada, motivoInvalido, result
     duracao_ms: chamada.duracaoMs,
     resultado,
     ...(origem ? { origem } : {}),
+    ...(tentativa ? { tentativa } : {}),
   }));
 }
 
@@ -338,7 +340,8 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
 
     // ORB-87: sugestão de categoria pela IA. Falha da IA não é erro: a ocorrência fica em a_classificar.
     // ORB-98: o lote da fila usa este mesmo caminho, com origem 'lote_fila' só na telemetria.
-    async sugerirCategoria(token, numero, { origem } = {}) {
+    // ORB-102: a falha da chamada (temporária ou permanente) vai com a tentativa; o lote passa a tentativa.
+    async sugerirCategoria(token, numero, { origem, tentativa } = {}) {
       const id = lerNumero(numero);
       if (!id) return { falha: 'nao_encontrada' };
 
@@ -375,11 +378,12 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       const validada = chamada.status === 'ok' ? validarResposta(chamada.conteudo, categorias) : null;
       const motivoInvalido = validada && !validada.ok ? validada.motivo_invalido : null;
       const slug = validada?.ok && validada.categoria !== SEM_CATEGORIA ? validada.categoria : null;
+      const falha = tipoDeFalha(chamada, validada);
 
       // 5. Grava pelo banco, que nunca sobrescreve uma decisão do síndico tomada no meio tempo.
       // Sem sugestão válida, a chamada só registra a tentativa.
       const gravacao = await repositorio.registrarSugestao(token, {
-        numero: linha.numero, slug, motivo: slug ? validada.motivo : null, modelo: ia.modelo,
+        numero: linha.numero, slug, motivo: slug ? validada.motivo : null, modelo: ia.modelo, falha,
       });
       const gravada = gravacao.dados?.[0];
       let resultado;
@@ -396,14 +400,14 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       registrarTelemetriaIa('sugestao_categoria', {
         numero: linha.numero, modelo: ia.modelo, chamada, motivoInvalido,
         resultado: resultado.resposta?.classificacao.estado ?? resultado.falha,
-        origem,
+        falha, origem, tentativa,
       });
       return resultado;
     },
 
     // ORB-95: prioridade sugerida pela IA. Falha da IA não é erro: a resposta fica indisponível.
     // Relato, complementos e base vêm de uma leitura só; o banco descarta a resposta se a base mudou.
-    async sugerirPrioridade(token, numero, { origem } = {}) {
+    async sugerirPrioridade(token, numero, { origem, tentativa } = {}) {
       const id = lerNumero(numero);
       if (!id) return { falha: 'nao_encontrada' };
 
@@ -414,7 +418,8 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       const linha = atual.dados[0];
       const responder = (dados) => ({ resposta: { numero: linha.numero, prioridade: montarPrioridade(dados) } });
 
-      // 2. Já sugerida, em revisão humana ou desatualizada: devolve como está, sem chamar a IA (nova tentativa é o ORB-102).
+      // 2. Já sugerida, em revisão humana ou desatualizada: devolve como está, sem chamar a IA.
+      // A nova tentativa depois de uma falha temporária vem do lote da fila (ORB-102).
       if (linha.sugestao_prioridade) return responder(linha);
 
       // 3. Sem configuração, nada é registrado: a ocorrência ainda pode receber sugestão quando a IA for ligada.
@@ -441,11 +446,12 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       const validada = chamada.status === 'ok' ? validarRespostaPrioridade(chamada.conteudo) : null;
       const motivoInvalido = validada && !validada.ok ? validada.motivo_invalido : null;
       const nivel = validada?.ok ? validada.prioridade : null;
+      const falha = tipoDeFalha(chamada, validada);
 
       // 5. Grava pelo banco, que não sobrescreve uma sugestão e descarta a resposta sobre um relato que mudou.
       // Sem sugestão válida, a chamada só registra a tentativa.
       const gravacao = await repositorio.registrarPrioridade(token, {
-        numero: linha.numero, nivel, motivo: nivel ? validada.motivo : null, modelo: ia.modelo, base, categoria,
+        numero: linha.numero, nivel, motivo: nivel ? validada.motivo : null, modelo: ia.modelo, base, categoria, falha,
       });
       const gravada = gravacao.dados?.[0];
       let resultado;
@@ -465,7 +471,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
         peso_prioridade: categoria ? peso : null,
         modelo: ia.modelo, chamada, motivoInvalido,
         resultado: resultado.resposta?.prioridade.estado ?? resultado.falha,
-        origem,
+        falha, origem, tentativa,
       });
       return resultado;
     },
