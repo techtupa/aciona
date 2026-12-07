@@ -238,7 +238,8 @@ describe('GET /ocorrencias: o lote do ORB-98 não encadeia a prioridade', () => 
     await ia.encerrar();
   });
 
-  test('o lote sugere a categoria e não pede a prioridade', async () => {
+  // ORB-102: a prioridade entra no lote só como tarefa própria da reserva, nunca encadeada na categoria.
+  test('a tarefa de categoria do lote não pede a prioridade', async () => {
     const LINHA_FILA = {
       numero: 'AC-0001', categoria: null, local: 'Teto', resumo: 'Mancha de água',
       status: 'registrada', origem: 'formulario', criado_em: '2026-11-19T12:00:00Z',
@@ -248,7 +249,7 @@ describe('GET /ocorrencias: o lote do ORB-98 não encadeia a prioridade', () => 
     cenario.supabase.responder(
       { corpo: [{ papel: 'sindico' }] },
       { cabecalhos: { 'Content-Range': '0-0/1' }, corpo: [LINHA_FILA] },
-      { corpo: [{ numero: 'AC-0042' }] },
+      { corpo: [{ numero: 'AC-0042', tipo: 'categoria', tentativa: 1 }] },
       ...CATEGORIA_SUGERIDA,
     );
     ia.responder(IA_CATEGORIA);

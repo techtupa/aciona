@@ -543,6 +543,8 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
 
     // ORB-98: recupera a sugestão das ocorrências que nunca tiveram tentativa (o morador saiu da página
     // antes de o front pedir). A rota da fila chama depois de responder, sem esperar: nada daqui muda a fila.
+    // ORB-102: o banco reserva tarefas de categoria e de prioridade, até 5 somando as duas, categoria primeiro,
+    // incluindo a nova tentativa depois de uma falha temporária.
     // Nunca rejeita: qualquer problema vai só para o log, e as ocorrências seguem para o síndico classificar.
     async recuperarSugestoes(token, condominioId) {
       // 1. IA desligada: não reserva nada, para as ocorrências poderem receber sugestão quando ela for ligada.
@@ -557,21 +559,26 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
           console.error('Lote de sugestões: a reserva falhou.', condominioId, reserva.falha ?? reserva.erro?.corpo?.code);
           return { reservadas: 0, processadas: 0 };
         }
-        const numeros = reserva.dados.map((linha) => linha.numero);
+        const tarefas = reserva.dados;
 
-        // 4. Uma de cada vez, pelo mesmo caminho da rota da sugestão.
+        // 4. Uma de cada vez, na ordem da reserva, pelo mesmo caminho das rotas de sugestão.
+        const sugerir = { categoria: servico.sugerirCategoria, prioridade: servico.sugerirPrioridade };
         let processadas = 0;
-        for (const numero of numeros) {
-          const resultado = await servico.sugerirCategoria(token, numero, { origem: 'lote_fila' });
+        for (const [indice, { numero, tipo, tentativa }] of tarefas.entries()) {
+          if (!Object.hasOwn(sugerir, tipo)) {
+            console.error('Lote de sugestões: tarefa de tipo desconhecido em', numero, tipo);
+            continue;
+          }
+          const resultado = await sugerir[tipo](token, numero, { origem: 'lote_fila', tentativa });
           if (resultado.falha === 'sessao_invalida') {
-            // As seguintes falhariam igual. As reservadas ficam em a_classificar para o síndico.
-            console.error(`Lote de sugestões: a sessão expirou; ${numeros.length - processadas} reservada(s) ficam sem sugestão.`, condominioId);
-            return { reservadas: numeros.length, processadas, interrompido: 'sessao_invalida' };
+            // As seguintes falhariam igual. As reservadas ficam para o síndico.
+            console.error(`Lote de sugestões: a sessão expirou; ${tarefas.length - indice} reservada(s) ficam sem sugestão.`, condominioId);
+            return { reservadas: tarefas.length, processadas, interrompido: 'sessao_invalida' };
           }
           processadas += 1;
-          if (resultado.falha) console.error('Lote de sugestões: falha em', numero, resultado.falha);
+          if (resultado.falha) console.error('Lote de sugestões: falha em', numero, tipo, resultado.falha);
         }
-        return { reservadas: numeros.length, processadas };
+        return { reservadas: tarefas.length, processadas };
       } catch (erro) {
         console.error('Lote de sugestões: erro inesperado.', condominioId, erro?.message);
         return { reservadas: 0, processadas: 0 };
