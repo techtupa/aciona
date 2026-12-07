@@ -5,6 +5,7 @@ import StatusBadge from './StatusBadge'
 import './OccurrenceItem.css'
 import { ChevronRight, MapPin } from 'lucide-react'
 import { STATUS } from '../ocorrencias/status'
+import { rotuloDaClassificacao } from '../ocorrencias/categorias'
 
 function OccurrenceItem({
     occurrence,
@@ -105,7 +106,7 @@ function OccurrenceItem({
         if (classification?.estado === 'a_classificar') {
             return (
                 <div className="occurrence-item__classification">
-                    <strong>A classificar</strong>
+                    <strong>{rotuloDaClassificacao(classification.estado)}</strong>
                 </div>
             )
         }
@@ -116,7 +117,7 @@ function OccurrenceItem({
         ) {
             return (
                 <div className="occurrence-item__classification">
-                    <span>Categoria sugerida pela IA</span>
+                    <span>{rotuloDaClassificacao(classification.estado)}</span>
                     <strong>{classification.sugestao.nome}</strong>
                     {classification.sugestao.motivo && (
                         <p>{classification.sugestao.motivo}</p>
@@ -131,11 +132,7 @@ function OccurrenceItem({
         ) {
             return (
                 <div className="occurrence-item__classification">
-                    <span>
-                        {classification.estado === 'confirmada'
-                            ? 'Categoria confirmada'
-                            : 'Categoria corrigida pelo síndico'}
-                    </span>
+                    <span>{rotuloDaClassificacao(classification.estado)}</span>
                     <strong>{classification.categoria.nome}</strong>
                 </div>
             )
@@ -143,7 +140,7 @@ function OccurrenceItem({
 
         return (
             <div className="occurrence-item__classification">
-                <span>Classificação indisponível</span>
+                <span>{rotuloDaClassificacao()}</span>
             </div>
         )
     }
