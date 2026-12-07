@@ -152,24 +152,33 @@ describe('carga do encaminhamento', () => {
   })
 })
 
-describe('falha na releitura depois do conflito', () => {
+describe('falhas da seção', () => {
+  const semAreas = { ...respostas(), areas: erro(503) }
+  const falhou = () => carregar(estadoInicial(), semAreas)
+  const tentarOutraVez = (estado) => carregar(fazer(estado, ACAO.TENTAR_DE_NOVO), semAreas)
   const conflito = () => responder(enviar(pronta()), erro(409, { error: 'responsavel_alterado' }))
-  const semReleitura = () => carregar(conflito(), { ...respostas(), areas: erro(503) })
 
-  test('o foco vai para o "Tentar novamente" que entra no lugar do botão de salvar', () => {
-    assert.equal(ver(semReleitura()).falha, true)
-    assert.equal(ver(semReleitura()).focarFalha, true)
+  test('a falha ao abrir a seção não puxa o foco', () => {
+    assert.equal(ver(falhou()).falhaId, 0)
+  })
+
+  test('cada nova falha tem outro identificador, que não muda durante a tentativa', () => {
+    const segunda = tentarOutraVez(falhou())
+    const terceira = tentarOutraVez(segunda)
+    assert.deepEqual([segunda, terceira].map((estado) => ver(estado).falhaId), [1, 2])
+    assert.equal(ver(fazer(segunda, ACAO.TENTAR_DE_NOVO)).falhaId, 1)
+  })
+
+  test('releitura que falha depois do conflito leva o foco ao "Tentar novamente"', () => {
+    const estado = carregar(conflito(), semAreas)
+    assert.equal(ver(estado).falha, true)
+    assert.ok(ver(estado).falhaId)
   })
 
   test('recuperada pelo botão, o foco vai para o conteúdo', () => {
-    const estado = carregar(fazer(semReleitura(), ACAO.TENTAR_DE_NOVO), respostas(ENCAMINHADA))
+    const falha = carregar(conflito(), semAreas)
+    const estado = carregar(fazer(falha, ACAO.TENTAR_DE_NOVO), respostas(ENCAMINHADA))
     assert.equal(ver(estado).focarResultado, true)
-    assert.equal(ver(estado).focarFalha, false)
-  })
-
-  test('a falha ao abrir a seção não puxa o foco', () => {
-    const estado = carregar(estadoInicial(), { ...respostas(), areas: erro(503) })
-    assert.equal(ver(estado).focarFalha, false)
   })
 })
 

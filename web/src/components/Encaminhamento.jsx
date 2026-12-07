@@ -110,9 +110,10 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
         if (estado.focarResultado && document.activeElement === document.body) resultado.current?.focus()
     }, [estado.focarResultado])
 
+    // A caixa de uma nova falha é outra: o foco volta ao botão dela.
     useEffect(() => {
-        if (estado.focarFalha && document.activeElement === document.body) tentar.current?.focus()
-    }, [estado.focarFalha])
+        if (estado.falhaId && document.activeElement === document.body) tentar.current?.focus()
+    }, [estado.falhaId])
 
     useEffect(() => {
         if (estado.focarLista && document.activeElement === document.body) {
@@ -296,9 +297,10 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
         }
 
         if (vista.falha) {
-            // O texto do botão não muda: ele está no alerta, que seria lido inteiro de novo.
+            // O texto do botão não muda: ele está no alerta, que seria lido inteiro de novo. A `key` recria
+            // o alerta a cada nova falha, para ela ser anunciada.
             return (
-                <FeedbackMessage variant="error" title={FALHA_AO_CARREGAR}>
+                <FeedbackMessage key={vista.falhaId} variant="error" title={FALHA_AO_CARREGAR}>
                     <Button
                         ref={tentar}
                         variant="secondary"
