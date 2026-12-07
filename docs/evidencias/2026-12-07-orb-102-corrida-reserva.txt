@@ -1,0 +1,87 @@
+ORB-102 — corrida entre duas reservas do lote (reservar_sugestoes_pendentes), em duas sessões psql — 2026-12-07
+
+Objetivo: duas abas do síndico abrindo a fila ao mesmo tempo não reservam a mesma tarefa (numero, tipo).
+O pgTAP roda numa sessão só e não prova corrida (supabase/AGENTS.md).
+
+Revisão: feat/ORB-102-nova-tentativa-ia, migração 20261207205940_nova_tentativa_ia.sql.
+Ambiente: Supabase local (npx supabase db reset com o seed), Vista (condominio_id 1),
+conta do seed sindico.vista@teste.local (00000000-0000-0000-0000-0000000000a2), sem a IA (só a reserva).
+Estado antes: no Vista, 2 categorias nunca tentadas e 5 prioridades nunca tentadas fora das resolvidas
+(as resolvidas não entram no lote).
+
+Roteiro (cada sessão roda em psql, com o token do síndico):
+  BEGIN; SET LOCAL ROLE authenticated; SET LOCAL request.jwt.claims = '{"sub":"...a2","role":"authenticated"}';
+  SELECT numero, tipo, tentativa FROM reservar_sugestoes_pendentes(1);
+  SELECT pg_sleep(n); COMMIT;
+- Sessão A: reserva e segura a transação por 3 s (pg_sleep(3)).
+- Sessão B: começa 1 s depois de A, com A ainda aberta.
+- Sessão C: depois do COMMIT de A.
+- Sessão D: logo depois de C.
+
+Saída real:
+
+--- Sessão A
+ sessao |    inicio    
+--------+--------------
+ A      | 21:08:23.473
+ numero  |    tipo    | tentativa 
+---------+------------+-----------
+ AC-0031 | categoria  |         1
+ AC-0281 | categoria  |         1
+ AC-0020 | prioridade |         1
+ AC-0031 | prioridade |         1
+ AC-0281 | prioridade |         1
+ sessao |   reservou   
+--------+--------------
+ A      | 21:08:23.490
+ sessao |    commit    
+--------+--------------
+ A      | 21:08:26.499
+
+--- Sessão B (A ainda aberta)
+ sessao |    inicio    
+--------+--------------
+ B      | 21:08:24.477
+ numero | tipo | tentativa 
+--------+------+-----------
+ sessao |   reservou   
+--------+--------------
+ B      | 21:08:24.488
+ sessao |    commit    
+--------+--------------
+ B      | 21:08:24.490
+
+--- Sessão C (depois do COMMIT de A)
+ sessao |    inicio    
+--------+--------------
+ C      | 21:08:27.583
+ numero  |    tipo    | tentativa 
+---------+------------+-----------
+ AC-0336 | prioridade |         1
+ AC-0350 | prioridade |         1
+ sessao |   reservou   
+--------+--------------
+ C      | 21:08:27.594
+ sessao |    commit    
+--------+--------------
+ C      | 21:08:27.598
+
+--- Sessão D
+ sessao |    inicio    
+--------+--------------
+ D      | 21:08:27.689
+ numero | tipo | tentativa 
+--------+------+-----------
+ sessao |   reservou   
+--------+--------------
+ D      | 21:08:27.704
+ sessao |    commit    
+--------+--------------
+ D      | 21:08:27.706
+
+Resultado: PASSOU.
+- B começou com A aberta e voltou vazia na hora (11 ms), sem esperar: o SKIP LOCKED pula as linhas que A travou.
+  Enquanto uma reserva está aberta, a outra não pega nenhuma candidata do condomínio; o que sobra entra na abertura seguinte.
+- C, depois do COMMIT de A, reservou só o que A deixou (as 2 prioridades que não couberam no limite de 5).
+- D voltou vazia: nenhuma tarefa se repetiu entre A, B, C e D.
+- A categoria vem antes da prioridade, e a prioridade de AC-0031 e AC-0281 coube no mesmo lote da categoria delas.
