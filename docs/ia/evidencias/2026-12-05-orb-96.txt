@@ -1,0 +1,50 @@
+Roteiro ORB-96 — 2026-12-06T00:48:39.168Z
+Supabase: http://127.0.0.1:54321 | condomínio do Vista: 1 | modelo: gpt-6-luna | reasoning_effort: none
+
+       morador.vista@teste.local, sindico.vista@teste.local, sindico.aurora@teste.local
+ok     0. login das contas do seed (morador e síndico do Vista, síndico só do Aurora)
+       registro: 201 AC-0360 | descrição: "Um cano estourou perto da vaga 12 e a água continua espalhando pelo piso. Já chegou nas vagas do lado."
+       prioridade: 200 estado=sugerida | nivel=alta | nome=Alta | motivo="O cano estourou e a água continua se espalhando, já alcançando as vagas ao lado."
+ok     1. vazamento ativo: sugerida, alta ou urgente, com motivo
+       registro: 201 AC-0361 | descrição: "A lâmpada do hall está apagada desde ontem."
+       prioridade: 200 estado=sugerida | nivel=media | nome=Média | motivo="A lâmpada do hall está apagada desde ontem; a iluminação deixou de funcionar."
+       vazamento "Alta" antes de lâmpada "Média"
+ok     2. lâmpada apagada: sugerida, e o vazamento fica acima na escala
+       registro: 201 AC-0362 | descrição: "Tem um problema no prédio."
+       prioridade: 200 estado=revisao_humana | nivel=null | nome=null | motivo="O relato não informa qual é o problema."
+ok     3. relato vago: revisao_humana, sem nível e com o que falta no motivo
+       registro: 201 AC-0363 | descrição: "Tem água no chão da garagem perto da vaga 30."
+       prioridade: 200 estado=sugerida | nivel=media | nome=Média | motivo="Há água no chão da garagem perto da vaga 30; não há relato de piora ou de serviço essencial parado."
+       registro: 201 AC-0364 | descrição: "Tem água no chão da garagem perto da vaga 30." | 1 resposta(s) complementar(es)
+       prioridade: 200 estado=sugerida | nivel=alta | nome=Alta | motivo="A água continua correndo, está se espalhando pela garagem e já chegou ao elevador."
+       sem a resposta: Média | com a resposta: Alta
+ok     4. resposta complementar muda o nível: com "continua espalhando", a água sobe na escala
+       prioridade de novo em AC-0360, pelo síndico: 200 estado=sugerida | nivel=alta | nome=Alta | motivo="O cano estourou e a água continua se espalhando, já alcançando as vagas ao lado."
+ok     5. pedido repetido: devolve a mesma sugestão, sem nova chamada à IA
+       registro (API sem IA): 201 AC-0365 | descrição: "O elevador social está parado no 5º andar."
+       prioridade (API sem IA): 200 estado=indisponivel | nivel=null | nome=null | motivo=null
+       log da API sem IA: "IA desligada: configure OPENAI_BASE_URL, OPENAI_API_KEY e OPENAI_MODEL para sugerir prioridades."
+ok     6. IA indisponível: o registro funciona e a prioridade responde 200 indisponivel
+       POST prioridade do síndico do Aurora em AC-0360: 404 {"error":"nao_encontrada","mensagem":"Ocorrência não encontrada."}
+       condomínios do síndico do Aurora: Aurora (sindico)
+       fila do Aurora: 5 itens; números deste roteiro nela: 0
+       fila do Vista pedida pelo síndico do Aurora: 403 {"error":"sem_acesso","mensagem":"Sua conta não tem acesso a este condomínio."}
+ok     7. isolamento Vista × Aurora: 404 na rota e nada do Vista na fila do Aurora
+       AC-0360 (vazamento): estado=sugerida | nivel=alta | nome=Alta | motivo="O cano estourou e a água continua se espalhando, já alcançando as vagas ao lado." | categoria: a_classificar
+       AC-0361 (lampada): estado=sugerida | nivel=media | nome=Média | motivo="A lâmpada do hall está apagada desde ontem; a iluminação deixou de funcionar." | categoria: a_classificar
+       AC-0362 (vago): estado=revisao_humana | nivel=null | nome=null | motivo="O relato não informa qual é o problema." | categoria: a_classificar
+       AC-0363 (agua): estado=sugerida | nivel=media | nome=Média | motivo="Há água no chão da garagem perto da vaga 30; não há relato de piora ou de serviço essencial parado." | categoria: a_classificar
+       AC-0364 (aguaComResposta): estado=sugerida | nivel=alta | nome=Alta | motivo="A água continua correndo, está se espalhando pela garagem e já chegou ao elevador." | categoria: a_classificar
+       AC-0365 (elevador): estado=indisponivel | nivel=null | nome=null | motivo=null | categoria: a_classificar
+       posições na fila (registro mais antigo primeiro): 5, 4, 3, 2, 1, 0
+ok     8. cada item segue consultável na fila do síndico, com prioridade e classificação, na ordem de sempre
+
+Telemetria da API com IA (uma linha por chamada; sem o texto do relato):
+  {"evento":"sugestao_prioridade","numero":"AC-0360","qtd_complementos":0,"modelo":"gpt-6-luna","status":"ok","motivo_invalido":null,"tokens_entrada":427,"tokens_saida":43,"duracao_ms":2157,"resultado":"sugerida"}
+  {"evento":"sugestao_prioridade","numero":"AC-0361","qtd_complementos":0,"modelo":"gpt-6-luna","status":"ok","motivo_invalido":null,"tokens_entrada":409,"tokens_saida":39,"duracao_ms":961,"resultado":"sugerida"}
+  {"evento":"sugestao_prioridade","numero":"AC-0362","qtd_complementos":0,"modelo":"gpt-6-luna","status":"ok","motivo_invalido":null,"tokens_entrada":401,"tokens_saida":34,"duracao_ms":1072,"resultado":"revisao_humana"}
+  {"evento":"sugestao_prioridade","numero":"AC-0363","qtd_complementos":0,"modelo":"gpt-6-luna","status":"ok","motivo_invalido":null,"tokens_entrada":407,"tokens_saida":45,"duracao_ms":1230,"resultado":"sugerida"}
+  {"evento":"sugestao_prioridade","numero":"AC-0364","qtd_complementos":1,"modelo":"gpt-6-luna","status":"ok","motivo_invalido":null,"tokens_entrada":484,"tokens_saida":40,"duracao_ms":1564,"resultado":"sugerida"}
+Chamadas à IA nesta execução: 5
+
+Roteiro ORB-96 OK.

@@ -24,13 +24,15 @@ npx supabase test db     # roda os testes de supabase/tests/
 
 O workflow [`verify-db.yml`](../.github/workflows/verify-db.yml) ("Validar banco") roda os testes pgTAP de `tests/` em todo PR para a `develop` que mexe em `supabase/**` ou no próprio workflow. PR que não mexe nesses caminhos não dispara o check.
 
+O workflow também roda quando o `publicar-stage.yml` muda e falha se a CLI dele for diferente da do CI.
+
 - **Onde roda:** num banco descartável do runner (`supabase db start` e depois `supabase test db`), que aplica as migrações e o seed num banco limpo. Sem segredo, sem `environment` e sem acesso ao Supabase hospedado.
 - **O que a guarda confere:** `Files=` do relatório igual ao número de arquivos de `tests/*.test.sql` (um arquivo ignorado não passa em silêncio) e `Result: PASS`. O resumo da execução mostra a versão da CLI, quantas migrações foram aplicadas no banco limpo, os arquivos, os testes e o resultado.
 - **Só informa:** o check mostra o resultado no PR, mas não é obrigatório. Torná-lo obrigatório é decisão do PO e da administração do repositório (e, com o filtro de caminhos, PRs fora de `supabase/**` ficariam sem o check).
 
 ### Por que a CLI do CI é a 2.122.0
 
-É a CLI que aplica as migrações em produção, no job `api` de [`publicar-stage.yml`](../.github/workflows/publicar-stage.yml): o CI testa as migrações com a CLI que vai aplicá-las. O time usa a 3.4.0 no dia a dia. Cada versão traz as próprias imagens (medido no ORB-78: Postgres 17.11.0.006 na 2.122.0 e 17.12.0.002 na 3.4.0), então passar numa não prova a outra. Se a CLI do deploy mudar de versão, o `SUPABASE_CLI_VERSION` do `verify-db.yml` muda junto; nada confere isso sozinho.
+É a CLI que aplica as migrações em produção, no job `api` de [`publicar-stage.yml`](../.github/workflows/publicar-stage.yml): o CI testa as migrações com a CLI que vai aplicá-las. O time usa a 3.4.0 no dia a dia. Cada versão traz as próprias imagens (medido no ORB-78: Postgres 17.11.0.006 na 2.122.0 e 17.12.0.002 na 3.4.0), então passar numa não prova a outra. Se a CLI do deploy mudar de versão, o `SUPABASE_CLI_VERSION` do `verify-db.yml` muda junto; o passo "Conferir a CLI com a do deploy" falha se isso não for feito.
 
 ### Rodar o mesmo comando localmente
 
@@ -180,7 +182,7 @@ Migrações `20261202164935_criar_perfis.sql`, `20261202170500_conta_ativa.sql`,
 ### Conta bloqueada
 
 - **Login**: bloquear uma conta é preencher `auth.users.banned_until`. O Supabase recusa o login (`user_banned`) e a renovação da sessão.
-- **Dados**: o `banned_until` não derruba o token que já foi emitido, que continua valendo no PostgREST até expirar. Por isso o banco confere por conta própria: `conta_ativa()` (`SECURITY DEFINER`, `STABLE`, `search_path` vazio, só `authenticated`) diz se `banned_until` é nulo ou já passou, e uma política `RESTRICTIVE` em `vinculos` (`"vinculos: conta ativa"`) esconde os vínculos de quem está bloqueado. As políticas que consultam `vinculos` herdam o bloqueio. As funções `SECURITY DEFINER` não herdam, então cada uma chama `public.conta_ativa()` depois de conferir o vínculo (`registrar_sugestao_categoria`, `classificar_ocorrencia`, `reservar_sugestoes_pendentes` e `pessoas_elegiveis`). A regra está na decisão 0001.
+- **Dados**: o `banned_until` não derruba o token que já foi emitido, que continua valendo no PostgREST até expirar. Por isso o banco confere por conta própria: `conta_ativa()` (`SECURITY DEFINER`, `STABLE`, `search_path` vazio, só `authenticated`) diz se `banned_until` é nulo ou já passou, e uma política `RESTRICTIVE` em `vinculos` (`"vinculos: conta ativa"`) esconde os vínculos de quem está bloqueado. As políticas que consultam `vinculos` herdam o bloqueio. As funções `SECURITY DEFINER` não herdam, então cada uma chama `public.conta_ativa()` depois de conferir o vínculo (`registrar_sugestao_categoria`, `classificar_ocorrencia`, `reservar_sugestoes_pendentes`, `pessoas_elegiveis`, `definir_responsavel`, `desassociar_responsavel`, `listar_responsaveis` e `registrar_sugestao_prioridade`). A regra está na decisão 0001.
 - **Cadastro público desligado** (`enable_signup = false` em `config.toml`): só a equipe cria contas. Isso vale para o banco local; na nuvem o ajuste é do painel (Authentication, Sign In / Providers), e o teste de acesso se repete depois de publicar.
 
 ### Procedimento da equipe
@@ -199,7 +201,7 @@ Migrações `20261202164935_criar_perfis.sql`, `20261202170500_conta_ativa.sql`,
 | `16_perfis` | Estrutura e restrições do perfil (nome obrigatório, telefone opcional, sem e-mail nem nascimento); RLS ligada; cada pessoa lê só o próprio; sem criar, mudar nem apagar pela API; `anon` não lê; apagar a conta apaga o perfil |
 | `17_conta_ativa` | `conta_ativa()` só para `authenticated`; conta bloqueada com token válido não lê vínculo, condomínio nem fila, não registra e não muda status; bloqueio vencido vale como ativo; desbloqueada volta ao normal; conta que não existe no Auth não é ativa |
 | `18_classificacao_conta_ativa` | `registrar_sugestao_categoria` e `classificar_ocorrencia` recusam conta bloqueada |
-| `19_seed_perfis` | O seed traz perfil de cada conta, a conta provisionada bloqueada e sem vínculo, o prestador bloqueado do Vista com Elétrica e Hidráulica, e a moradora com uma área; o síndico vê as duas pessoas |
+| `19_seed_perfis` | O seed traz perfil de cada conta (9), a conta provisionada bloqueada e sem vínculo, o prestador bloqueado do Vista com Elétrica e Hidráulica, a moradora com uma área, o prestador ativo só no Vista e a Ana (prestadora no Vista, moradora no Aurora), os dois sem área; o síndico vê as duas pessoas elegíveis |
 | `20_papel_prestador` | O prestador não lê nem registra ocorrências, mesmo com conta ativa; morador e síndico seguem iguais |
 | `21_sugestao_recusa_prestador` | A sugestão de categoria recusa o prestador, inclusive no caminho de quem registrou o relato |
 | `22_reserva_conta_ativa` | `reservar_sugestoes_pendentes` recusa conta bloqueada; o prestador não a alcança |
@@ -315,6 +317,23 @@ Definida em `migrations/20261205175518_sugestao_prioridade.sql`. O contrato est�
 | Arquivo em `tests/` | Cobertura |
 | --- | --- |
 | `33_sugestao_prioridade` | Colunas da fila e de `ocorrencias` (as antigas na mesma ordem); sem gravação direta; `anon` sem `EXECUTE`; auxiliar não executável; leitura do relato com complementos e base (md5); os quatro níveis e a revisão humana; repetição não sobrescreve; nível fora da escala, sem motivo e sem base; tentativa sem nível; número inexistente; outro morador, síndico do Aurora, prestador, conta bloqueada e `anon` não gravam nem leem; síndico do condomínio grava; a classificação de categoria não muda; descrição ou resposta complementar alterada marca desatualizada; resposta com base antiga descartada e contada como tentativa |
+
+## Entrada do prestador e contas bloqueadas (ORB-111)
+
+Sem migração: o banco já recusava o prestador e a conta bloqueada. O card acrescentou duas contas ao seed e um teste que prova os dois casos na mesma conta. Contas fictícias, senha de teste do seed, ativas e sem área (por isso não mudam as pessoas elegíveis):
+
+| Conta | Perfil | Vínculos |
+| --- | --- | --- |
+| `prestador.ativo@teste.local` | Pedro Prestador Ativo | prestador no Vista |
+| `ana.vista.aurora@teste.local` | Ana Vista Aurora | prestadora no Vista e moradora no Aurora |
+
+Um banco local que já existe recebe as duas contas rodando só esse trecho do `seed.sql` (as inserções têm `ON CONFLICT DO NOTHING`), sem `db reset`.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `34_mesma_conta_papeis_diferentes` | A mesma conta com dois papéis: prestadora no Vista e moradora no Aurora lê e registra no Aurora e é recusada no Vista (`registrar_ocorrencia`, `ocorrencias` e `fila_ocorrencias`); bloqueada, perde vínculos, condomínios, ocorrências e o registro, com o token antigo; liberada, volta conforme os vínculos e o Vista continua recusado |
 
 ## Peso de prioridade por categoria (ORB-119)
 
