@@ -1,8 +1,9 @@
 import Button from './Button'
+import { TEXTOS } from '../responsaveis/textos'
 import './ResponsavelForm.css'
 
 // Formulário "Responsável por área". Não decide nada: recebe o que mostrar de `derivar` e avisa o que a pessoa fez.
-function ResponsavelForm({ vista, onArea, onPessoa, onSalvar, onRemover }) {
+function ResponsavelForm({ vista, onArea, onPessoa, onPedirPessoas, onSalvar, onRemover }) {
     const { aviso } = vista
     const mensagem = aviso && aviso.tipo !== 'erro' ? aviso.texto : ''
     const erro = aviso?.tipo === 'erro' ? aviso.texto : ''
@@ -38,9 +39,7 @@ function ResponsavelForm({ vista, onArea, onPessoa, onSalvar, onRemover }) {
                 aria-describedby="responsavel-contato"
                 onChange={(event) => onPessoa(event.target.value)}
             >
-                <option value="">
-                    {vista.opcoes.length ? 'Selecione uma pessoa' : 'Nenhuma pessoa elegível'}
-                </option>
+                <option value="">{vista.opcaoVazia}</option>
                 {vista.opcoes.map((opcao) => (
                     <option key={opcao.id} value={opcao.id}>
                         {opcao.nome}
@@ -51,6 +50,17 @@ function ResponsavelForm({ vista, onArea, onPessoa, onSalvar, onRemover }) {
             <p id="responsavel-contato" className="responsavel-form__contato" aria-live="polite">
                 {vista.contato}
             </p>
+
+            {vista.falhaDaLista && (
+                <>
+                    <p className="responsavel-form__erro" role="alert">
+                        {TEXTOS.falhaConsulta}
+                    </p>
+                    <Button variant="secondary" onClick={onPedirPessoas}>
+                        {TEXTOS.tentarDeNovo}
+                    </Button>
+                </>
+            )}
 
             <div className="responsavel-form__aviso" role="status" aria-live="polite">
                 {mensagem}

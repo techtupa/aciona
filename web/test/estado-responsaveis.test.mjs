@@ -31,14 +31,27 @@ const TEXTO_FALHA_AO_SALVAR = 'Não foi possível salvar. Sua seleção foi mant
 const TEXTO_409 =
   'O responsável desta área foi alterado por outra pessoa. A lista foi atualizada; confira antes de salvar.'
 
-function aplicar(estado, ...acoes) {
-  return acoes.reduce(reducer, estado)
+// A API devolvendo, da lista dada, quem atende a área do pedido em andamento.
+function chegar(estado, pessoas = PESSOAS) {
+  const pedido = estado.pedidoDaLista
+  if (!pedido) return estado
+  const daArea = pessoas.filter((p) => p.areas.some((area) => area.id === pedido.areaId))
+  return reducer(estado, { tipo: ACAO.PESSOAS_OK, listaId: pedido.id, pessoas: daArea })
+}
+
+// Condomínio 1 com as áreas e o total de elegíveis lidos; a lista da área ainda não chegou.
+function semLista(areas = AREAS, temElegivel = true) {
+  const inicial = estadoInicial(1)
+  return reducer(inicial, { tipo: ACAO.CARREGAR_OK, cargaId: inicial.cargaId, areas, temElegivel })
 }
 
 // Condomínio 1 já carregado, com a área Elétrica (e o João) selecionada.
 function carregado(areas = AREAS, pessoas = PESSOAS) {
-  const inicial = estadoInicial(1)
-  return reducer(inicial, { tipo: ACAO.CARREGAR_OK, cargaId: inicial.cargaId, areas, pessoas })
+  return chegar(semLista(areas, pessoas.length > 0), pessoas)
+}
+
+function naArea(estado, areaId, pessoas) {
+  return chegar(reducer(estado, { tipo: ACAO.SELECIONAR_AREA, areaId }), pessoas)
 }
 
 function enviando(estado, tipo) {
@@ -70,7 +83,7 @@ describe('carregamento', () => {
       tipo: ACAO.CARREGAR_OK,
       cargaId: inicial.cargaId,
       areas: AREAS,
-      pessoas: PESSOAS,
+      temElegivel: true,
     })
     assert.equal(depois, reiniciado)
   })
@@ -137,13 +150,13 @@ describe('lista de áreas e textos', () => {
 })
 
 describe('seleção e pessoas elegíveis', () => {
-  test('oferece só quem tem a área escolhida, mostrando só o nome', () => {
+  test('oferece a lista que a API devolveu para a área, mostrando só o nome', () => {
     const e = carregado()
     assert.deepEqual(derivar(e).opcoes, [
       { id: 'u-joao', nome: 'João Lima' },
       { id: 'u-marina', nome: 'Marina Alves' },
     ])
-    const hidraulica = reducer(e, { tipo: ACAO.SELECIONAR_AREA, areaId: '2' })
+    const hidraulica = naArea(e, '2')
     assert.deepEqual(
       derivar(hidraulica).opcoes.map((o) => o.id),
       ['u-marina', 'u-lia'],
@@ -152,10 +165,10 @@ describe('seleção e pessoas elegíveis', () => {
 
   test('trocar de área seleciona o responsável vigente dela, ou ninguém', () => {
     const e = carregado()
-    const hidraulica = reducer(e, { tipo: ACAO.SELECIONAR_AREA, areaId: 2 })
+    const hidraulica = naArea(e, 2)
     assert.equal(hidraulica.areaId, 2)
     assert.equal(hidraulica.pessoaId, '')
-    assert.equal(reducer(hidraulica, { tipo: ACAO.SELECIONAR_AREA, areaId: 1 }).pessoaId, 'u-joao')
+    assert.equal(naArea(hidraulica, 1).pessoaId, 'u-joao')
   })
 
   test('escolher a pessoa e trocar de área limpam o aviso anterior', () => {
@@ -165,7 +178,7 @@ describe('seleção e pessoas elegíveis', () => {
   })
 
   test('sem pessoa escolhida: orienta a escolher e não deixa salvar', () => {
-    const d = derivar(reducer(carregado(), { tipo: ACAO.SELECIONAR_AREA, areaId: 2 }))
+    const d = derivar(naArea(carregado(), 2))
     assert.equal(d.contato, 'Selecione uma pessoa elegível.')
     assert.equal(d.salvarDesabilitado, true)
     assert.equal(d.pessoaDesabilitada, false)
@@ -201,7 +214,7 @@ describe('seleção e pessoas elegíveis', () => {
 
   test('condomínio com elegíveis, mas nenhuma com a área escolhida: texto da área, e seleção e salvar desabilitados', () => {
     const soEletrica = PESSOAS.filter((p) => p.areas.every((a) => a.id === 1))
-    const d = derivar(reducer(carregado(AREAS, soEletrica), { tipo: ACAO.SELECIONAR_AREA, areaId: 2 }))
+    const d = derivar(naArea(carregado(AREAS, soEletrica), 2, soEletrica))
     assert.equal(d.contato, 'Nenhuma pessoa elegível para esta área.')
     assert.equal(d.pessoaDesabilitada, true)
     assert.equal(d.salvarDesabilitado, true)
@@ -243,11 +256,7 @@ describe('envio', () => {
   })
 
   test('em área sem responsável, designacao_atual_id é null', () => {
-    const e = aplicar(
-      carregado(),
-      { tipo: ACAO.SELECIONAR_AREA, areaId: 2 },
-      { tipo: ACAO.SELECIONAR_PESSOA, pessoaId: 'u-lia' },
-    )
+    const e = reducer(naArea(carregado(), 2), { tipo: ACAO.SELECIONAR_PESSOA, pessoaId: 'u-lia' })
     assert.equal(enviando(e, 'salvar').pedido.designacaoAtualId, null)
   })
 
@@ -377,12 +386,13 @@ describe('resultado do envio', () => {
       dados: { error: 'responsavel_alterado' },
     })
     const mudou = [{ ...AREAS[0], responsavel: marina }, AREAS[1]]
-    const recarregado = reducer(conflito, {
+    const lido = reducer(conflito, {
       tipo: ACAO.CARREGAR_OK,
       cargaId: conflito.cargaId,
       areas: mudou,
-      pessoas,
+      temElegivel: true,
     })
+    const recarregado = chegar(lido, pessoas)
     assert.equal(recarregado.areas[0].responsavel, marina)
     assert.equal(recarregado.pessoaId, 'u-marina')
     assert.equal(recarregado.areaId, 1)
@@ -402,12 +412,13 @@ describe('resultado do envio', () => {
     assert.equal(derivar(conflito).salvarDesabilitado, true)
     assert.equal(derivar(conflito).removerDesabilitado, true)
     assert.equal(reducer(conflito, { tipo: ACAO.ENVIAR, envio: 'salvar' }), conflito)
-    const recarregado = reducer(conflito, {
+    const lido = reducer(conflito, {
       tipo: ACAO.CARREGAR_OK,
       cargaId: conflito.cargaId,
       areas: AREAS,
-      pessoas: PESSOAS,
+      temElegivel: true,
     })
+    const recarregado = chegar(lido)
     assert.equal(derivar(recarregado).removerDesabilitado, false)
   })
 
@@ -463,5 +474,130 @@ describe('resultado do envio', () => {
     )
     const livre = carregado()
     assert.equal(reducer(livre, { tipo: ACAO.ENVIO_OK, pedidoId: 1, responsavel: null }), livre)
+  })
+})
+
+describe('lista de pessoas da área', () => {
+  const falhar = (estado, status = 503) =>
+    reducer(estado, { tipo: ACAO.PESSOAS_FALHA, listaId: estado.pedidoDaLista.id, status })
+
+  const conflitar = (estado) => {
+    const { depois, pedido } = enviando(estado, 'remover')
+    return reducer(depois, {
+      tipo: ACAO.ENVIO_FALHA,
+      pedidoId: pedido.id,
+      status: 409,
+      dados: { error: 'responsavel_alterado' },
+    })
+  }
+
+  const reler = (estado) =>
+    reducer(estado, { tipo: ACAO.CARREGAR_OK, cargaId: estado.cargaId, areas: AREAS, temElegivel: true })
+
+  test('com a carga pronta, pede a lista da área inicial', () => {
+    const e = semLista()
+    assert.equal(e.carga, 'pronta')
+    assert.equal(e.pedidoDaLista.areaId, 1)
+  })
+
+  test('condomínio sem área ativa não pede lista', () => {
+    assert.equal(semLista([]).pedidoDaLista, null)
+  })
+
+  test('trocar de área esvazia a lista e pede a da área nova', () => {
+    const antes = carregado()
+    const e = reducer(antes, { tipo: ACAO.SELECIONAR_AREA, areaId: 2 })
+    assert.equal(e.pedidoDaLista.areaId, 2)
+    assert.deepEqual(derivar(e).opcoes, [])
+  })
+
+  test('resposta de uma área anterior é descartada, com sucesso ou falha', () => {
+    const naPrimeira = semLista()
+    const naSegunda = reducer(naPrimeira, { tipo: ACAO.SELECIONAR_AREA, areaId: 2 })
+    const listaId = naPrimeira.pedidoDaLista.id
+    assert.notEqual(naSegunda.pedidoDaLista.id, listaId)
+    assert.equal(reducer(naSegunda, { tipo: ACAO.PESSOAS_OK, listaId, pessoas: PESSOAS }), naSegunda)
+    assert.equal(reducer(naSegunda, { tipo: ACAO.PESSOAS_FALHA, listaId, status: 503 }), naSegunda)
+  })
+
+  test('carregando: "Carregando…", pessoa e salvar desabilitados, e a área continua habilitada', () => {
+    const d = derivar(semLista())
+    assert.equal(d.contato, 'Carregando…')
+    assert.equal(d.opcaoVazia, 'Carregando…')
+    assert.equal(d.pessoaDesabilitada, true)
+    assert.equal(d.salvarDesabilitado, true)
+    assert.equal(d.areaDesabilitada, false)
+    assert.equal(d.falhaDaLista, false)
+  })
+
+  test('remover não espera a lista', () => {
+    assert.equal(derivar(semLista()).removerDesabilitado, false)
+  })
+
+  test('o rótulo da opção vazia acompanha a lista', () => {
+    assert.equal(derivar(carregado()).opcaoVazia, 'Selecione uma pessoa')
+    assert.equal(derivar(carregado(AREAS, [])).opcaoVazia, 'Nenhuma pessoa elegível')
+  })
+
+  test('falha: avisa sem dizer que não há elegível, e a área continua habilitada', () => {
+    const d = derivar(falhar(semLista()))
+    assert.equal(d.falhaDaLista, true)
+    assert.equal(d.falha, false)
+    assert.equal(d.contato, '')
+    assert.equal(d.opcaoVazia, 'Selecione uma pessoa')
+    assert.equal(d.areaDesabilitada, false)
+    assert.equal(d.pessoaDesabilitada, true)
+    assert.equal(d.salvarDesabilitado, true)
+  })
+
+  test('tentar de novo pede a mesma área com outro id', () => {
+    const falhou = falhar(semLista())
+    const outra = reducer(falhou, { tipo: ACAO.PEDIR_PESSOAS })
+    assert.equal(outra.pedidoDaLista.areaId, 1)
+    assert.equal(outra.pedidoDaLista.id, falhou.ultimaLista + 1)
+    assert.equal(derivar(outra).falhaDaLista, false)
+    assert.equal(chegar(outra).pessoaId, 'u-joao')
+  })
+
+  test('sem falha, não há o que pedir de novo', () => {
+    const e = carregado()
+    assert.equal(reducer(e, { tipo: ACAO.PEDIR_PESSOAS }), e)
+  })
+
+  test('trocar de área limpa a falha', () => {
+    const e = reducer(falhar(semLista()), { tipo: ACAO.SELECIONAR_AREA, areaId: 2 })
+    assert.equal(derivar(e).falhaDaLista, false)
+    assert.equal(e.pedidoDaLista.areaId, 2)
+  })
+
+  test('401 na lista da área pede a volta ao login', () => {
+    assert.equal(derivar(falhar(semLista(), 401)).semSessao, true)
+  })
+
+  test('o 409 relê a carga e a lista da área, e só libera com a lista na mão', () => {
+    const lido = reler(conflitar(carregado()))
+    assert.equal(lido.pedidoDaLista.areaId, 1)
+    assert.equal(derivar(lido).areaDesabilitada, true)
+    assert.equal(derivar(lido).removerDesabilitado, true)
+    const pronto = chegar(lido)
+    assert.equal(derivar(pronto).areaDesabilitada, false)
+    assert.equal(derivar(pronto).removerDesabilitado, false)
+    assert.equal(pronto.aviso.texto, TEXTO_409)
+  })
+
+  test('se a lista falhar depois do 409, libera a tela, mantém o aviso e deixa tentar de novo', () => {
+    const e = falhar(reler(conflitar(carregado())))
+    assert.equal(e.aviso.texto, TEXTO_409)
+    assert.equal(derivar(e).falhaDaLista, true)
+    assert.equal(derivar(e).areaDesabilitada, false)
+    assert.notEqual(reducer(e, { tipo: ACAO.PEDIR_PESSOAS }), e)
+  })
+
+  test('o 409 descarta a lista que ainda estava a caminho, sem dizer que a área está vazia', () => {
+    const antes = semLista()
+    const conflito = conflitar(antes)
+    const listaId = antes.pedidoDaLista.id
+    assert.equal(reducer(conflito, { tipo: ACAO.PESSOAS_OK, listaId, pessoas: PESSOAS }), conflito)
+    assert.equal(derivar(conflito).contato, 'Carregando…')
   })
 })

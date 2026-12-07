@@ -1,17 +1,21 @@
-import { elegiveisDaArea } from './elegiveis.js'
 import { rotuloDoResponsavel, TEXTOS, textoDeContato } from './textos.js'
 
 // Estado da tela de responsáveis de um condomínio. Tudo aqui é puro: a página faz as chamadas
 // à API e conta o que aconteceu por ações.
 //
-// - `cargaId` identifica a leitura (GET responsáveis + pessoas elegíveis). A página lê de novo
+// - `cargaId` identifica a leitura (GET responsáveis + total de pessoas elegíveis). A página lê de novo
 //   sempre que ele muda, e a resposta de uma leitura antiga é descartada.
+// - `pedidoDaLista` é a leitura em andamento das pessoas que atendem a área, ou null. A página busca
+//   sempre que ele muda, e a resposta de outro pedido é descartada.
 // - `pedido.id` identifica o envio em andamento, e a resposta de outro pedido é descartada.
 // Um condomínio por estado: a página monta um reducer novo (key) ao trocar de condomínio.
 export const ACAO = {
   CARREGAR_OK: 'carregar_ok',
   CARREGAR_FALHA: 'carregar_falha',
   TENTAR_DE_NOVO: 'tentar_de_novo',
+  PEDIR_PESSOAS: 'pedir_pessoas',
+  PESSOAS_OK: 'pessoas_ok',
+  PESSOAS_FALHA: 'pessoas_falha',
   SELECIONAR_AREA: 'selecionar_area',
   SELECIONAR_PESSOA: 'selecionar_pessoa',
   ENVIAR: 'enviar',
@@ -27,7 +31,11 @@ export function estadoInicial(condominioId) {
     recarregando: false,
     ultimoPedido: 0,
     areas: [],
-    pessoas: [],
+    temElegivel: false, // há alguma pessoa elegível no condomínio, em qualquer área
+    pessoas: [], // as que atendem a área selecionada
+    falhaNaLista: false,
+    pedidoDaLista: null,
+    ultimaLista: 0,
     areaId: null,
     pessoaId: '',
     salvando: false,
@@ -41,41 +49,61 @@ function areaDe(estado, areaId = estado.areaId) {
   return estado.areas.find((item) => item.area.id === areaId)
 }
 
-// A pessoa que já responde pela área, se ela ainda puder ser escolhida na lista.
-function pessoaVigente(areas, pessoas, areaId) {
-  const responsavel = areas.find((item) => item.area.id === areaId)?.responsavel
-  const escolhivel = elegiveisDaArea(pessoas, areaId).some(
-    (pessoa) => pessoa.usuario_id === responsavel?.usuario_id,
-  )
-  return escolhivel ? responsavel.usuario_id : ''
-}
-
 function opcoesDaArea(estado) {
-  return elegiveisDaArea(estado.pessoas, estado.areaId).map((pessoa) => ({
-    id: pessoa.usuario_id,
-    nome: pessoa.nome_completo,
-  }))
+  return estado.pessoas.map((pessoa) => ({ id: pessoa.usuario_id, nome: pessoa.nome_completo }))
 }
 
 function pessoaEscolhida(estado) {
   return opcoesDaArea(estado).some((opcao) => opcao.id === estado.pessoaId)
 }
 
-function aoCarregar(estado, { cargaId, areas, pessoas }) {
+function pedirPessoas(estado) {
+  const id = estado.ultimaLista + 1
+  return { ...estado, ultimaLista: id, pedidoDaLista: { id, areaId: estado.areaId }, falhaNaLista: false }
+}
+
+// Seleciona a área, esvazia a lista anterior e pede a dela.
+function abrirArea(estado, areaId) {
+  const vazia = { ...estado, areaId, pessoaId: '', pessoas: [], falhaNaLista: false, pedidoDaLista: null }
+  return areaId === null ? vazia : pedirPessoas(vazia)
+}
+
+// Depois do 409, `recarregando` só termina quando a lista da área também chega.
+function aoCarregar(estado, { cargaId, areas, temElegivel }) {
   if (cargaId !== estado.cargaId) return estado
   const areaId = areas.some((item) => item.area.id === estado.areaId)
     ? estado.areaId
     : (areas[0]?.area.id ?? null)
+  return abrirArea(
+    {
+      ...estado,
+      carga: 'pronta',
+      recarregando: estado.recarregando && areaId !== null,
+      status: null,
+      areas,
+      temElegivel,
+    },
+    areaId,
+  )
+}
+
+// Se nada foi escolhido e a lista trouxe quem já responde pela área, essa pessoa fica selecionada.
+function aoReceberPessoas(estado, { listaId, pessoas }) {
+  if (estado.pedidoDaLista?.id !== listaId) return estado
+  const vigente = areaDe(estado)?.responsavel?.usuario_id
+  const veioVigente = pessoas.some((pessoa) => pessoa.usuario_id === vigente)
   return {
     ...estado,
-    carga: 'pronta',
     recarregando: false,
-    status: null,
-    areas,
+    pedidoDaLista: null,
     pessoas,
-    areaId,
-    pessoaId: pessoaVigente(areas, pessoas, areaId),
+    pessoaId: estado.pessoaId || (veioVigente ? vigente : ''),
   }
+}
+
+function aoFalharPessoas(estado, { listaId, status }) {
+  if (estado.pedidoDaLista?.id !== listaId) return estado
+  return { ...estado, recarregando: false, pedidoDaLista: null, falhaNaLista: true, status }
 }
 
 function aoFalharCarga(estado, { cargaId, status }) {
@@ -84,7 +112,14 @@ function aoFalharCarga(estado, { cargaId, status }) {
 }
 
 function aoTentarDeNovo(estado) {
-  return { ...estado, carga: 'carregando', cargaId: estado.cargaId + 1, aviso: null, status: null }
+  return {
+    ...estado,
+    carga: 'carregando',
+    cargaId: estado.cargaId + 1,
+    pedidoDaLista: null,
+    aviso: null,
+    status: null,
+  }
 }
 
 function podeMexer(estado) {
@@ -94,7 +129,12 @@ function podeMexer(estado) {
 function aoSelecionarArea(estado, { areaId }) {
   const id = Number(areaId)
   if (!podeMexer(estado) || !areaDe(estado, id)) return estado
-  return { ...estado, areaId: id, pessoaId: pessoaVigente(estado.areas, estado.pessoas, id), aviso: null }
+  return abrirArea({ ...estado, aviso: null }, id)
+}
+
+function aoPedirPessoas(estado) {
+  if (!podeMexer(estado) || !estado.falhaNaLista) return estado
+  return pedirPessoas(estado)
 }
 
 function aoSelecionarPessoa(estado, { pessoaId }) {
@@ -151,6 +191,7 @@ function aoFalharEnvio(estado, { pedidoId, status, dados }) {
       ...encerrado,
       cargaId: estado.cargaId + 1,
       recarregando: true,
+      pedidoDaLista: null,
       aviso: { tipo: 'erro', texto: TEXTOS.responsavelAlterado },
     }
   }
@@ -162,6 +203,9 @@ const TRATAMENTO = {
   [ACAO.CARREGAR_OK]: aoCarregar,
   [ACAO.CARREGAR_FALHA]: aoFalharCarga,
   [ACAO.TENTAR_DE_NOVO]: aoTentarDeNovo,
+  [ACAO.PEDIR_PESSOAS]: aoPedirPessoas,
+  [ACAO.PESSOAS_OK]: aoReceberPessoas,
+  [ACAO.PESSOAS_FALHA]: aoFalharPessoas,
   [ACAO.SELECIONAR_AREA]: aoSelecionarArea,
   [ACAO.SELECIONAR_PESSOA]: aoSelecionarPessoa,
   [ACAO.ENVIAR]: aoEnviar,
@@ -181,10 +225,21 @@ export function derivar(estado) {
   const escolhida = pessoaEscolhida(estado)
   const ocupado = estado.salvando || estado.recarregando
 
+  const esperando = !opcoes.length && (estado.pedidoDaLista !== null || estado.recarregando)
+
   let contato = TEXTOS.escolhaUmaPessoa
-  if (!estado.pessoas.length) contato = TEXTOS.semElegivel
-  else if (!opcoes.length) contato = TEXTOS.semElegivelNaArea
-  else if (escolhida) contato = textoDeContato(estado.pessoas.find((p) => p.usuario_id === estado.pessoaId)?.telefone)
+  let opcaoVazia = TEXTOS.selecionePessoa
+  if (esperando) {
+    contato = TEXTOS.carregando
+    opcaoVazia = TEXTOS.carregando
+  } else if (!opcoes.length && estado.falhaNaLista) {
+    contato = ''
+  } else if (!opcoes.length) {
+    contato = estado.temElegivel ? TEXTOS.semElegivelNaArea : TEXTOS.semElegivel
+    opcaoVazia = TEXTOS.nenhumaPessoa
+  } else if (escolhida) {
+    contato = textoDeContato(estado.pessoas.find((p) => p.usuario_id === estado.pessoaId)?.telefone)
+  }
 
   return {
     carregando: estado.carga === 'carregando',
@@ -197,6 +252,8 @@ export function derivar(estado) {
     })),
     areaId: estado.areaId,
     opcoes,
+    opcaoVazia,
+    falhaDaLista: estado.falhaNaLista,
     pessoaId: estado.pessoaId,
     contato,
     aviso: estado.aviso,

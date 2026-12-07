@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { ACAO } from '../src/responsaveis/estado.js'
-import { acaoDaCarga, acaoDoEnvio } from '../src/responsaveis/resultado.js'
+import { acaoDaCarga, acaoDasPessoas, acaoDoEnvio } from '../src/responsaveis/resultado.js'
 
 const MARINA = { designacao_id: 9, usuario_id: 'u-marina', nome_completo: 'Marina Alves', papel: 'morador' }
 const SALVAR = { id: 3, envio: 'salvar', condominioId: 1, areaId: 1, usuarioId: 'u-marina', designacaoAtualId: 7 }
@@ -51,40 +51,69 @@ describe('acaoDoEnvio', () => {
 
 describe('acaoDaCarga', () => {
   const areas = [{ area: { id: 1, nome: 'Elétrica' }, responsavel: null }]
-  const pessoas = [{ usuario_id: 'u-1', nome_completo: 'Ana', areas: [{ id: 1 }] }]
   const respostaAreas = { ok: true, status: 200, dados: { condominio_id: 1, areas } }
+  const elegiveis = (total, pessoas = [{ usuario_id: 'u-1' }]) => ({
+    ok: true,
+    status: 200,
+    dados: { total, pessoas },
+  })
 
-  test('as duas leituras certas viram CARREGAR_OK', () => {
-    assert.deepEqual(acaoDaCarga(5, respostaAreas, { ok: true, pessoas }), {
+  test('as duas leituras certas viram CARREGAR_OK, e o total diz se há elegível', () => {
+    assert.deepEqual(acaoDaCarga(5, respostaAreas, elegiveis(12)), {
       tipo: ACAO.CARREGAR_OK,
       cargaId: 5,
       areas,
-      pessoas,
+      temElegivel: true,
     })
+    assert.equal(acaoDaCarga(5, respostaAreas, elegiveis(0, [])).temElegivel, false)
   })
 
-  test('condomínio sem áreas ativas ou sem elegíveis é carga certa, não falha', () => {
+  test('com total null, há elegível se veio ao menos uma pessoa', () => {
+    assert.equal(acaoDaCarga(5, respostaAreas, elegiveis(null)).temElegivel, true)
+    assert.equal(acaoDaCarga(5, respostaAreas, elegiveis(null, [])).temElegivel, false)
+  })
+
+  test('condomínio sem áreas ativas é carga certa, não falha', () => {
     const vazia = { ok: true, status: 200, dados: { areas: [] } }
-    assert.equal(acaoDaCarga(1, vazia, { ok: true, pessoas: [] }).tipo, ACAO.CARREGAR_OK)
+    assert.equal(acaoDaCarga(1, vazia, elegiveis(0, [])).tipo, ACAO.CARREGAR_OK)
   })
 
   test('falha nos responsáveis vira CARREGAR_FALHA com o status', () => {
-    const acao = acaoDaCarga(5, { ok: false, status: 503, dados: null }, { ok: true, pessoas })
+    const acao = acaoDaCarga(5, { ok: false, status: 503, dados: null }, elegiveis(1))
     assert.deepEqual(acao, { tipo: ACAO.CARREGAR_FALHA, cargaId: 5, status: 503 })
   })
 
   test('falha nas elegíveis vira CARREGAR_FALHA com o status', () => {
-    const acao = acaoDaCarga(5, respostaAreas, { ok: false, status: 403 })
+    const acao = acaoDaCarga(5, respostaAreas, { ok: false, status: 403, dados: null })
     assert.deepEqual(acao, { tipo: ACAO.CARREGAR_FALHA, cargaId: 5, status: 403 })
   })
 
   test('401 em qualquer uma das leituras prevalece', () => {
-    const acao = acaoDaCarga(5, { ok: false, status: 503, dados: null }, { ok: false, status: 401 })
+    const acao = acaoDaCarga(5, { ok: false, status: 503, dados: null }, { ok: false, status: 401, dados: null })
     assert.equal(acao.status, 401)
   })
 
-  test('200 sem a lista de áreas conta como falha', () => {
-    const acao = acaoDaCarga(5, { ok: true, status: 200, dados: {} }, { ok: true, pessoas })
-    assert.equal(acao.tipo, ACAO.CARREGAR_FALHA)
+  test('200 sem a lista de áreas ou de pessoas conta como falha', () => {
+    const semAreas = acaoDaCarga(5, { ok: true, status: 200, dados: {} }, elegiveis(1))
+    assert.equal(semAreas.tipo, ACAO.CARREGAR_FALHA)
+    const semPessoas = acaoDaCarga(5, respostaAreas, { ok: true, status: 200, dados: {} })
+    assert.equal(semPessoas.tipo, ACAO.CARREGAR_FALHA)
+  })
+})
+
+describe('acaoDasPessoas', () => {
+  const pedido = { id: 6, areaId: 1 }
+
+  test('lista certa vira PESSOAS_OK do pedido que a buscou', () => {
+    const pessoas = [{ usuario_id: 'u-1' }]
+    const acao = acaoDasPessoas(pedido, { ok: true, status: 200, dados: { pessoas } })
+    assert.deepEqual(acao, { tipo: ACAO.PESSOAS_OK, listaId: 6, pessoas })
+  })
+
+  test('erro da API, falha de rede e 200 sem a lista viram PESSOAS_FALHA', () => {
+    for (const [ok, status] of [[false, 503], [false, 0], [true, 200]]) {
+      const acao = acaoDasPessoas(pedido, { ok, status, dados: null })
+      assert.deepEqual(acao, { tipo: ACAO.PESSOAS_FALHA, listaId: 6, status })
+    }
   })
 })

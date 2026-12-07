@@ -11,21 +11,29 @@ export function acaoDoEnvio(pedido, resposta) {
   return { tipo: ACAO.ENVIO_FALHA, pedidoId: pedido.id, status, dados }
 }
 
-// `elegiveis` é o resultado de buscarTodasElegiveis: { ok, pessoas } ou { ok: false, status }.
+// `elegiveis` é a consulta de uma pessoa só: dela a tela usa o total do condomínio.
 export function acaoDaCarga(cargaId, responsaveis, elegiveis) {
-  if (responsaveis.ok && Array.isArray(responsaveis.dados?.areas) && elegiveis.ok) {
-    return {
-      tipo: ACAO.CARREGAR_OK,
-      cargaId,
-      areas: responsaveis.dados.areas,
-      pessoas: elegiveis.pessoas,
-    }
+  const areas = responsaveis.dados?.areas
+  const pessoas = elegiveis.dados?.pessoas
+  const temAreas = responsaveis.ok && Array.isArray(areas)
+  if (temAreas && elegiveis.ok && Array.isArray(pessoas)) {
+    // Quando o banco não informa o total, vale o que veio.
+    const temElegivel = (elegiveis.dados.total ?? pessoas.length) > 0
+    return { tipo: ACAO.CARREGAR_OK, cargaId, areas, temElegivel }
   }
   // Sessão vencida em qualquer leitura leva ao login; senão vale o primeiro status de erro.
   const status = [responsaveis.status, elegiveis.status].includes(401)
     ? 401
-    : !responsaveis.ok || !Array.isArray(responsaveis.dados?.areas)
+    : !temAreas
       ? responsaveis.status
       : elegiveis.status
   return { tipo: ACAO.CARREGAR_FALHA, cargaId, status }
+}
+
+// A lista das pessoas que atendem a área, para o `pedido` que a buscou.
+export function acaoDasPessoas(pedido, { ok, status, dados }) {
+  if (ok && Array.isArray(dados?.pessoas)) {
+    return { tipo: ACAO.PESSOAS_OK, listaId: pedido.id, pessoas: dados.pessoas }
+  }
+  return { tipo: ACAO.PESSOAS_FALHA, listaId: pedido.id, status }
 }
