@@ -1,0 +1,56 @@
+ORB-117 — encaminhar pelo detalhe contra a API real, em ambiente local — 2026-12-07
+
+Objetivo: conferir na tela os aceites do ORB-117 e do ORB-118, com a API e o banco reais, sem a API falsa.
+
+Resultado: 40 casos PASSARAM. Leitor de tela: NÃO EXECUTADO.
+
+Revisões
+- Front: feat/ORB-117-encaminhamento em 8105498.
+- API e banco: feat/ORB-120-detalhe-da-ocorrencia em cb9787c (com a develop, #70 e #71), cópia de api/ e supabase/ fora do repositório.
+
+Ambiente
+- Supabase local descartável, CLI 3.4.0, project_id "aciona-orb117-desc"; só o project_id e as portas do config.toml mudam na cópia (API 55921, banco 55922).
+  supabase start sem os serviços que a conferência não usa. 29 migrações e o seed, sem erro.
+- API: Node 24.16.0, localhost:3196, ambiente limpo (sem .env e sem as variáveis da IA).
+- Front: Vite em localhost:5196, apontando para essa API e esse Supabase.
+- Navegador: Google Chrome 158.0.8127.107 sem interface, em 390 e 1280 px, impedido de resolver endereço que não fosse local. Nenhuma exceção no navegador.
+
+Dados (sem IA e sem a conta do protótipo)
+- Pedro (prestador.ativo) recebeu a área Hidráulica no Vista; no caso 6, o vínculo da área é apagado com a tela aberta.
+- Ocorrências "Teste ORB-117: …" criadas pela API como a moradora do Vista: AC-0372 a AC-0401. A resolvida é a AC-0202, do seed.
+- Sugestão de responsável: a Elétrica é do Paulo e a Jardinagem, da Marina (seed).
+
+Contas do seed (senha e tokens não registrados)
+sindico.vista na tela; morador.vista para registrar; sindico.aurora no isolamento.
+
+Casos (ocorrências da AC-0372 à AC-0383 e a AC-0202)
+1. Delegar aceitando a sugestão, aberta pela fila — PASSOU: Paulo pré-selecionado; depois de salvar, Em atendimento, "Encaminhada para Paulo Prestador Vista",
+   autor e data, sem ações, foco no resultado. Igual depois de recarregar, e a fila mostra "Responsável: Paulo Prestador Vista".
+2. Assumir outra — PASSOU: antes de salvar, "Sérgio Síndico Vista · Síndico do Vista"; depois de recarregar, "… assumiu o atendimento" no detalhe e o responsável na fila.
+3. Trocar e confirmar a categoria — PASSOU: sem categoria, ninguém sugerido; só trocar na caixa não muda nada; confirmar Elétrica sugere o Paulo e trocar para
+   Jardim sugere a Marina. Só PATCH de categoria; a ocorrência segue Registrada, sem responsável e sem evento.
+4. "Outros" e sem categoria — PASSOU: escolha manual, com as três pessoas elegíveis do Vista e as áreas de cada uma; a escolha manual é salva.
+5. Conflito com duas abas — PASSOU: PUT 409, o texto do conflito, tela atualizada, sem ações; fica o primeiro responsável.
+6. Pessoa que deixou de ser elegível — PASSOU: PUT 400, "Escolha uma pessoa elegível neste condomínio.", lista relida sem a pessoa, ninguém pré-selecionado,
+   caixa com aria-invalid, Delegar continua escolhido.
+7. Resolvida e já encaminhada, em 390 e 1280 — PASSOU: sem ações e sem editor de categoria.
+8. Alternar Delegar e Assumir, em 390x844 e 1280x500 — PASSOU: a mesma rolagem e o botão no mesmo lugar nas quatro medidas.
+9. Só teclado, delegar e assumir em 390 e 1280 — PASSOU: da fila ao resultado, com contorno de foco em cada parada, pessoa trocada pelas setas, foco no
+   resultado e sem rolagem lateral.
+
+Casos dos aceites do ORB-118 (AC-0393 a AC-0401)
+10. Quem atende a área vem primeiro (Elétrica, Jardim e Hidráulica) e os demais continuam na lista — PASSOU.
+11. "Voltar para a fila" antes e depois de salvar volta à fila do Vista — PASSOU.
+12. Falha ao salvar (PUT cortado no navegador) — PASSOU: aviso, escolha mantida, Registrada e sem evento.
+13. Duplo clique: um PUT e um evento. Dois PUT iguais em paralelo: 200 nos dois, um com alterado e um evento. Dois diferentes: 200 e 409, um evento — PASSOU.
+14. Vista e Aurora — PASSOU: o síndico do Aurora recebe 404 no detalhe, no GET e no PUT; a lista do Vista não traz a Aline, e delegar a ela dá 400 sem evento.
+15. Detalhe com complementos, alternando em 390 e 1280 — PASSOU: rolagem estável e nada encaminhado.
+
+Observações
+- Numa primeira rodada, um caso falhou porque o roteiro clicava por script, que não leva o foco ao botão: a tela não puxa o foco de quem está em outro ponto.
+  Com clique de mouse, a rodada inteira passou.
+- A fila continua oferecendo "Salvar categoria" numa ocorrência já assumida que está a classificar. O detalhe, com responsável, mostra a categoria só como texto.
+
+Não executado
+- Leitor de tela, outros navegadores, aparelho móvel real e produção.
+- Sugestão de categoria pela IA (IA desligada), papéis de moradora e prestador, ocorrência do seed em atendimento sem responsável e a segunda página da lista.
