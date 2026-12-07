@@ -9,14 +9,14 @@ function ResponsavelForm({ vista, onArea, onPessoa, onPedirPessoas, onSalvar, on
     const mensagem = aviso && aviso.tipo !== 'erro' ? aviso.texto : ''
     const erro = aviso?.tipo === 'erro' ? aviso.texto : ''
     const pessoa = useRef(null)
-    const contato = useRef(null)
+    const area = useRef(null)
 
-    // Quando o botão com o foco sai, o foco vai para a lista; vazia, a caixa fica desabilitada, e ele vai
-    // para a linha abaixo dela. Se a pessoa já foi para outro ponto, fica onde está.
+    // Quando o botão com o foco sai, o foco vai para o destino que o estado indica. Se a pessoa já foi
+    // para outro ponto, fica onde está.
     useEffect(() => {
         if (!vista.focarLista || document.activeElement !== document.body) return
-        const destino = pessoa.current.disabled ? contato.current : pessoa.current
-        destino.focus()
+        const destino = vista.focarLista.destino === 'area' ? area : pessoa
+        destino.current.focus()
     }, [vista.focarLista])
 
     function enviar(event) {
@@ -30,6 +30,7 @@ function ResponsavelForm({ vista, onArea, onPessoa, onPedirPessoas, onSalvar, on
 
             <label htmlFor="responsavel-area">Área de atendimento</label>
             <select
+                ref={area}
                 id="responsavel-area"
                 value={vista.areaId ?? ''}
                 disabled={vista.areaDesabilitada}
@@ -59,13 +60,7 @@ function ResponsavelForm({ vista, onArea, onPessoa, onPedirPessoas, onSalvar, on
                 ))}
             </select>
 
-            <p
-                ref={contato}
-                tabIndex={-1}
-                id="responsavel-contato"
-                className="responsavel-form__contato"
-                aria-live="polite"
-            >
+            <p id="responsavel-contato" className="responsavel-form__contato" aria-live="polite">
                 {vista.contato}
             </p>
 

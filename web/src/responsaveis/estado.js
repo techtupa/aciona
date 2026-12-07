@@ -38,7 +38,7 @@ export function estadoInicial(condominioId) {
     falhaNaLista: false,
     pedidoDaLista: null,
     ultimaLista: 0,
-    focarLista: null, // saiu da tela o botão que pediu a lista: o id do pedido atendido
+    focarLista: null, // saiu da tela o botão que pediu a lista: { id do pedido, destino do foco }
     areaId: null,
     pessoaId: '',
     salvando: false,
@@ -171,12 +171,15 @@ function aoPedirPessoas(estado) {
   return pedirPessoas(estado, estado.pagina + 1, true)
 }
 
-// O botão sai quando a primeira página chega ou quando não há mais o que mostrar; aí o foco vai para a lista.
+// O botão sai quando a primeira página chega ou quando não há mais o que mostrar; aí o foco vai para a caixa
+// de pessoas ou, se ela ficar vazia e desabilitada, para a da área.
 function aoReceberEFocar(estado, acao) {
   const novo = aoReceberPessoas(estado, acao)
   if (novo === estado) return estado
   const { id, pagina, peloBotao } = estado.pedidoDaLista
-  return { ...novo, focarLista: peloBotao && (pagina === 1 || !novo.temMais) ? id : null }
+  const saiu = peloBotao && (pagina === 1 || !novo.temMais)
+  const destino = novo.pessoas.length ? 'pessoa' : 'area'
+  return { ...novo, focarLista: saiu ? { id, destino } : null }
 }
 
 function aoSelecionarPessoa(estado, { pessoaId }) {
@@ -276,7 +279,8 @@ export function derivar(estado) {
   let contato = TEXTOS.escolhaUmaPessoa
   let opcaoVazia = TEXTOS.selecionePessoa
   if (esperando) {
-    contato = TEXTOS.carregando
+    // A linha de contato é região viva: o carregando fica só na caixa.
+    contato = ''
     opcaoVazia = TEXTOS.carregando
   } else if (!opcoes.length && estado.falhaNaLista) {
     contato = ''
