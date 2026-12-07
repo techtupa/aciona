@@ -24,13 +24,15 @@ npx supabase test db     # roda os testes de supabase/tests/
 
 O workflow [`verify-db.yml`](../.github/workflows/verify-db.yml) ("Validar banco") roda os testes pgTAP de `tests/` em todo PR para a `develop` que mexe em `supabase/**` ou no próprio workflow. PR que não mexe nesses caminhos não dispara o check.
 
+O workflow também roda quando o `publicar-stage.yml` muda e falha se a CLI dele for diferente da do CI.
+
 - **Onde roda:** num banco descartável do runner (`supabase db start` e depois `supabase test db`), que aplica as migrações e o seed num banco limpo. Sem segredo, sem `environment` e sem acesso ao Supabase hospedado.
 - **O que a guarda confere:** `Files=` do relatório igual ao número de arquivos de `tests/*.test.sql` (um arquivo ignorado não passa em silêncio) e `Result: PASS`. O resumo da execução mostra a versão da CLI, quantas migrações foram aplicadas no banco limpo, os arquivos, os testes e o resultado.
 - **Só informa:** o check mostra o resultado no PR, mas não é obrigatório. Torná-lo obrigatório é decisão do PO e da administração do repositório (e, com o filtro de caminhos, PRs fora de `supabase/**` ficariam sem o check).
 
 ### Por que a CLI do CI é a 2.122.0
 
-É a CLI que aplica as migrações em produção, no job `api` de [`publicar-stage.yml`](../.github/workflows/publicar-stage.yml): o CI testa as migrações com a CLI que vai aplicá-las. O time usa a 3.4.0 no dia a dia. Cada versão traz as próprias imagens (medido no ORB-78: Postgres 17.11.0.006 na 2.122.0 e 17.12.0.002 na 3.4.0), então passar numa não prova a outra. Se a CLI do deploy mudar de versão, o `SUPABASE_CLI_VERSION` do `verify-db.yml` muda junto; nada confere isso sozinho.
+É a CLI que aplica as migrações em produção, no job `api` de [`publicar-stage.yml`](../.github/workflows/publicar-stage.yml): o CI testa as migrações com a CLI que vai aplicá-las. O time usa a 3.4.0 no dia a dia. Cada versão traz as próprias imagens (medido no ORB-78: Postgres 17.11.0.006 na 2.122.0 e 17.12.0.002 na 3.4.0), então passar numa não prova a outra. Se a CLI do deploy mudar de versão, o `SUPABASE_CLI_VERSION` do `verify-db.yml` muda junto; o passo "Conferir a CLI com a do deploy" falha se isso não for feito.
 
 ### Rodar o mesmo comando localmente
 
