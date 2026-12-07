@@ -33,6 +33,8 @@ export function estadoInicial(condominioId) {
     areas: [],
     temElegivel: false, // há alguma pessoa elegível no condomínio, em qualquer área
     pessoas: [], // as que atendem a área selecionada
+    pagina: 0, // última página carregada delas
+    temMais: false,
     falhaNaLista: false,
     pedidoDaLista: null,
     ultimaLista: 0,
@@ -59,12 +61,22 @@ function pessoaEscolhida(estado) {
 
 function pedirPessoas(estado) {
   const id = estado.ultimaLista + 1
-  return { ...estado, ultimaLista: id, pedidoDaLista: { id, areaId: estado.areaId }, falhaNaLista: false }
+  const pedidoDaLista = { id, areaId: estado.areaId, pagina: estado.pagina + 1 }
+  return { ...estado, ultimaLista: id, pedidoDaLista, falhaNaLista: false }
 }
 
 // Seleciona a área, esvazia a lista anterior e pede a dela.
 function abrirArea(estado, areaId) {
-  const vazia = { ...estado, areaId, pessoaId: '', pessoas: [], falhaNaLista: false, pedidoDaLista: null }
+  const vazia = {
+    ...estado,
+    areaId,
+    pessoaId: '',
+    pessoas: [],
+    pagina: 0,
+    temMais: false,
+    falhaNaLista: false,
+    pedidoDaLista: null,
+  }
   return areaId === null ? vazia : pedirPessoas(vazia)
 }
 
@@ -87,16 +99,29 @@ function aoCarregar(estado, { cargaId, areas, temElegivel }) {
   )
 }
 
-// Se nada foi escolhido e a lista trouxe quem já responde pela área, essa pessoa fica selecionada.
-function aoReceberPessoas(estado, { listaId, pessoas }) {
+// Há mais a buscar enquanto faltarem pessoas e houver página adiante. Só a primeira conta não basta: se alguém
+// sai da lista entre duas páginas, o total nunca é alcançado. Sem total, vale a página cheia.
+function haMais({ total, porPagina, pagina, carregadas, recebidas }) {
+  if (!Number.isInteger(total)) return recebidas === porPagina
+  return carregadas < total && pagina * porPagina < total
+}
+
+// Se nada foi escolhido e a página trouxe quem já responde pela área, essa pessoa fica selecionada.
+function aoReceberPessoas(estado, { listaId, pessoas, total, porPagina }) {
   if (estado.pedidoDaLista?.id !== listaId) return estado
+  const { pagina } = estado.pedidoDaLista
+  // A paginação é por posição: quem entra na lista empurra outros para a página seguinte, e eles voltam.
+  const carregados = new Set(estado.pessoas.map((pessoa) => pessoa.usuario_id))
+  const juntas = [...estado.pessoas, ...pessoas.filter((pessoa) => !carregados.has(pessoa.usuario_id))]
   const vigente = areaDe(estado)?.responsavel?.usuario_id
   const veioVigente = pessoas.some((pessoa) => pessoa.usuario_id === vigente)
   return {
     ...estado,
     recarregando: false,
     pedidoDaLista: null,
-    pessoas,
+    pessoas: juntas,
+    pagina,
+    temMais: haMais({ total, porPagina, pagina, carregadas: juntas.length, recebidas: pessoas.length }),
     pessoaId: estado.pessoaId || (veioVigente ? vigente : ''),
   }
 }
@@ -132,8 +157,10 @@ function aoSelecionarArea(estado, { areaId }) {
   return abrirArea({ ...estado, aviso: null }, id)
 }
 
+// Pede a página que falta: a seguinte, ou a que falhou.
 function aoPedirPessoas(estado) {
-  if (!podeMexer(estado) || !estado.falhaNaLista) return estado
+  if (!podeMexer(estado) || estado.pedidoDaLista) return estado
+  if (!estado.falhaNaLista && !estado.temMais) return estado
   return pedirPessoas(estado)
 }
 
@@ -254,6 +281,10 @@ export function derivar(estado) {
     opcoes,
     opcaoVazia,
     falhaDaLista: estado.falhaNaLista,
+    tentarDaLista: estado.falhaNaLista && estado.pagina === 0,
+    temMais: estado.temMais,
+    buscandoMais: estado.temMais && estado.pedidoDaLista !== null,
+    maisDesabilitado: ocupado || estado.pedidoDaLista !== null,
     pessoaId: estado.pessoaId,
     contato,
     aviso: estado.aviso,

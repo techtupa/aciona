@@ -52,14 +52,19 @@ function ResponsavelForm({ vista, onArea, onPessoa, onPedirPessoas, onSalvar, on
             </p>
 
             {vista.falhaDaLista && (
-                <>
-                    <p className="responsavel-form__erro" role="alert">
-                        {TEXTOS.falhaConsulta}
-                    </p>
-                    <Button variant="secondary" onClick={onPedirPessoas}>
-                        {TEXTOS.tentarDeNovo}
-                    </Button>
-                </>
+                <p className="responsavel-form__erro" role="alert">
+                    {TEXTOS.falhaConsulta}
+                </p>
+            )}
+            {vista.tentarDaLista && (
+                <Button variant="secondary" onClick={onPedirPessoas}>
+                    {TEXTOS.tentarDeNovo}
+                </Button>
+            )}
+            {vista.temMais && (
+                <Button variant="secondary" onClick={onPedirPessoas} disabled={vista.maisDesabilitado}>
+                    {vista.buscandoMais ? TEXTOS.carregando : TEXTOS.mostrarMaisPessoas}
+                </Button>
             )}
 
             <div className="responsavel-form__aviso" role="status" aria-live="polite">

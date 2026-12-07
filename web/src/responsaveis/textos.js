@@ -9,6 +9,7 @@ export const TEXTOS = {
   selecionePessoa: 'Selecione uma pessoa',
   nenhumaPessoa: 'Nenhuma pessoa elegível',
   tentarDeNovo: 'Tentar de novo',
+  mostrarMaisPessoas: 'Mostrar mais pessoas',
   escolhaUmaPessoa: 'Selecione uma pessoa elegível.',
   semTelefone: 'Telefone de contato não informado.',
   salvando: 'Salvando…',

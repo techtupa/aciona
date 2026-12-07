@@ -32,12 +32,13 @@ async function carregar(condominioId, cargaId) {
     }
 }
 
-// Lê as pessoas que atendem a área do pedido e devolve a ação para o reducer.
+// Lê a página pedida das pessoas que atendem a área e devolve a ação para o reducer.
 async function carregarPessoas(condominioId, pedido) {
     try {
         const token = await lerToken()
         const resposta = await buscarPessoasElegiveis(token, condominioId, {
             areaId: pedido.areaId,
+            pagina: pedido.pagina,
             porPagina: 100,
         })
         return acaoDasPessoas(pedido, resposta)

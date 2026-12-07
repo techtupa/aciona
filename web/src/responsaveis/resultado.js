@@ -30,10 +30,11 @@ export function acaoDaCarga(cargaId, responsaveis, elegiveis) {
   return { tipo: ACAO.CARREGAR_FALHA, cargaId, status }
 }
 
-// A lista das pessoas que atendem a área, para o `pedido` que a buscou.
+// Uma página das pessoas que atendem a área, para o `pedido` que a buscou.
 export function acaoDasPessoas(pedido, { ok, status, dados }) {
-  if (ok && Array.isArray(dados?.pessoas)) {
-    return { tipo: ACAO.PESSOAS_OK, listaId: pedido.id, pessoas: dados.pessoas }
+  if (ok && Array.isArray(dados?.pessoas) && Number.isInteger(dados.por_pagina)) {
+    const { pessoas, total, por_pagina: porPagina } = dados
+    return { tipo: ACAO.PESSOAS_OK, listaId: pedido.id, pessoas, total, porPagina }
   }
   return { tipo: ACAO.PESSOAS_FALHA, listaId: pedido.id, status }
 }

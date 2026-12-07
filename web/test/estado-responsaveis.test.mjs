@@ -36,7 +36,13 @@ function chegar(estado, pessoas = PESSOAS) {
   const pedido = estado.pedidoDaLista
   if (!pedido) return estado
   const daArea = pessoas.filter((p) => p.areas.some((area) => area.id === pedido.areaId))
-  return reducer(estado, { tipo: ACAO.PESSOAS_OK, listaId: pedido.id, pessoas: daArea })
+  return reducer(estado, {
+    tipo: ACAO.PESSOAS_OK,
+    listaId: pedido.id,
+    pessoas: daArea,
+    total: daArea.length,
+    porPagina: 100,
+  })
 }
 
 // Condomínio 1 com as áreas e o total de elegíveis lidos; a lista da área ainda não chegou.
@@ -498,6 +504,7 @@ describe('lista de pessoas da área', () => {
     const e = semLista()
     assert.equal(e.carga, 'pronta')
     assert.equal(e.pedidoDaLista.areaId, 1)
+    assert.equal(e.pedidoDaLista.pagina, 1)
   })
 
   test('condomínio sem área ativa não pede lista', () => {
@@ -599,5 +606,140 @@ describe('lista de pessoas da área', () => {
     const listaId = antes.pedidoDaLista.id
     assert.equal(reducer(conflito, { tipo: ACAO.PESSOAS_OK, listaId, pessoas: PESSOAS }), conflito)
     assert.equal(derivar(conflito).contato, 'Carregando…')
+  })
+})
+
+describe('mostrar mais pessoas', () => {
+  const pessoa = (id) => ({ usuario_id: id, nome_completo: id, areas: [{ id: 1, nome: 'Elétrica' }] })
+  const ANA = pessoa('u-ana')
+  const BIA = pessoa('u-bia')
+  const CAIO = pessoa('u-caio')
+  const DAVI = pessoa('u-davi')
+  const JOAO_NA_LISTA = pessoa('u-joao') // responsável atual da Elétrica
+
+  // Responde o pedido em andamento com uma página, de 2 em 2 para não precisar de 100 pessoas.
+  const pagina = (estado, pessoas, total, porPagina = 2) =>
+    reducer(estado, {
+      tipo: ACAO.PESSOAS_OK,
+      listaId: estado.pedidoDaLista.id,
+      pessoas,
+      total,
+      porPagina,
+    })
+  const pedirMais = (estado) => reducer(estado, { tipo: ACAO.PEDIR_PESSOAS })
+  const falhar = (estado) =>
+    reducer(estado, { tipo: ACAO.PESSOAS_FALHA, listaId: estado.pedidoDaLista.id, status: 503 })
+  const ids = (estado) => derivar(estado).opcoes.map((opcao) => opcao.id)
+
+  test('aparece quando há mais pessoas do que as carregadas e ainda há página', () => {
+    assert.equal(derivar(pagina(semLista(), [ANA, BIA], 3)).temMais, true)
+    assert.equal(derivar(pagina(semLista(), [ANA, BIA], 2)).temMais, false)
+  })
+
+  test('não fica preso: sem página adiante, some mesmo com menos pessoas que o total', () => {
+    const e = pagina(pedirMais(pagina(semLista(), [ANA, BIA], 4)), [BIA, CAIO], 4)
+    assert.deepEqual(ids(e), ['u-ana', 'u-bia', 'u-caio'])
+    assert.equal(derivar(e).temMais, false)
+  })
+
+  test('com todas as pessoas carregadas, some mesmo que a conta de páginas sobre', () => {
+    assert.equal(derivar(pagina(semLista(), [ANA, BIA, CAIO], 3)).temMais, false)
+  })
+
+  test('vale o por_pagina que a API devolveu', () => {
+    assert.equal(derivar(pagina(semLista(), [ANA], 3, 1)).temMais, true)
+    assert.equal(derivar(pagina(semLista(), [ANA], 3, 100)).temMais, false)
+  })
+
+  test('com total null, aparece enquanto a página vier cheia', () => {
+    const cheia = pagina(semLista(), [ANA, BIA], null)
+    assert.equal(derivar(cheia).temMais, true)
+    assert.equal(derivar(pagina(pedirMais(cheia), [CAIO], null)).temMais, false)
+    assert.equal(derivar(pagina(semLista(), [ANA], null)).temMais, false)
+  })
+
+  test('pede a página seguinte sem tirar a lista nem a escolha da tela', () => {
+    const primeira = reducer(pagina(semLista(), [ANA, BIA], 3), {
+      tipo: ACAO.SELECIONAR_PESSOA,
+      pessoaId: 'u-ana',
+    })
+    const buscando = pedirMais(primeira)
+    assert.equal(buscando.pedidoDaLista.pagina, 2)
+    assert.equal(buscando.pedidoDaLista.areaId, 1)
+    assert.deepEqual(ids(buscando), ['u-ana', 'u-bia'])
+    const d = derivar(buscando)
+    assert.equal(d.temMais, true)
+    assert.equal(d.buscandoMais, true)
+    assert.equal(d.maisDesabilitado, true)
+    assert.equal(d.pessoaDesabilitada, false)
+    assert.equal(d.salvarDesabilitado, false)
+    assert.equal(pedirMais(buscando), buscando)
+  })
+
+  test('junta a página nova descartando quem já tinha vindo', () => {
+    const e = pagina(pedirMais(pagina(semLista(), [ANA, BIA], 4)), [BIA, CAIO], 4)
+    assert.deepEqual(ids(e), ['u-ana', 'u-bia', 'u-caio'])
+    assert.equal(derivar(e).buscandoMais, false)
+  })
+
+  test('o responsável atual que só chega numa página adiante é selecionado', () => {
+    const primeira = pagina(semLista(), [ANA, BIA], 3)
+    assert.equal(primeira.pessoaId, '')
+    assert.equal(derivar(primeira).removerDesabilitado, false)
+    assert.equal(pagina(pedirMais(primeira), [JOAO_NA_LISTA], 3).pessoaId, 'u-joao')
+  })
+
+  test('a página adiante não troca a pessoa que já foi escolhida', () => {
+    const escolheu = reducer(pagina(semLista(), [ANA, BIA], 3), {
+      tipo: ACAO.SELECIONAR_PESSOA,
+      pessoaId: 'u-bia',
+    })
+    assert.equal(pagina(pedirMais(escolheu), [JOAO_NA_LISTA], 3).pessoaId, 'u-bia')
+  })
+
+  test('falha mantém a lista, avisa e deixa tentar a mesma página de novo', () => {
+    const falhou = falhar(pedirMais(pagina(semLista(), [ANA, BIA], 3)))
+    const d = derivar(falhou)
+    assert.deepEqual(ids(falhou), ['u-ana', 'u-bia'])
+    assert.equal(d.falhaDaLista, true)
+    assert.equal(d.tentarDaLista, false)
+    assert.equal(d.temMais, true)
+    assert.equal(d.maisDesabilitado, false)
+    assert.equal(d.contato, 'Selecione uma pessoa elegível.')
+    const outra = pedirMais(falhou)
+    assert.equal(outra.pedidoDaLista.pagina, 2)
+    assert.equal(derivar(outra).falhaDaLista, false)
+    assert.deepEqual(ids(pagina(outra, [CAIO], 3)), ['u-ana', 'u-bia', 'u-caio'])
+  })
+
+  test('falha na primeira página oferece "Tentar de novo", não "mostrar mais"', () => {
+    const d = derivar(falhar(semLista()))
+    assert.equal(d.tentarDaLista, true)
+    assert.equal(d.temMais, false)
+  })
+
+  test('trocar de área recomeça da primeira página e descarta a que estava a caminho', () => {
+    const buscando = pedirMais(pagina(semLista(), [ANA, BIA], 5))
+    const outraArea = reducer(buscando, { tipo: ACAO.SELECIONAR_AREA, areaId: 2 })
+    assert.equal(outraArea.pedidoDaLista.pagina, 1)
+    assert.equal(derivar(outraArea).temMais, false)
+    const atrasada = {
+      tipo: ACAO.PESSOAS_OK,
+      listaId: buscando.pedidoDaLista.id,
+      pessoas: [CAIO, DAVI],
+      total: 5,
+      porPagina: 2,
+    }
+    assert.equal(reducer(outraArea, atrasada), outraArea)
+  })
+
+  test('enquanto salva, não pede mais', () => {
+    const escolheu = reducer(pagina(semLista(), [ANA, BIA], 3), {
+      tipo: ACAO.SELECIONAR_PESSOA,
+      pessoaId: 'u-ana',
+    })
+    const { depois } = enviando(escolheu, 'salvar')
+    assert.equal(derivar(depois).maisDesabilitado, true)
+    assert.equal(pedirMais(depois), depois)
   })
 })

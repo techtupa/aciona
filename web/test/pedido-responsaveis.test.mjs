@@ -102,17 +102,25 @@ describe('acaoDaCarga', () => {
 })
 
 describe('acaoDasPessoas', () => {
-  const pedido = { id: 6, areaId: 1 }
+  const pedido = { id: 6, areaId: 1, pagina: 2 }
 
-  test('lista certa vira PESSOAS_OK do pedido que a buscou', () => {
+  test('lista certa vira PESSOAS_OK com o total e o por_pagina da resposta', () => {
     const pessoas = [{ usuario_id: 'u-1' }]
-    const acao = acaoDasPessoas(pedido, { ok: true, status: 200, dados: { pessoas } })
-    assert.deepEqual(acao, { tipo: ACAO.PESSOAS_OK, listaId: 6, pessoas })
+    const dados = { pagina: 2, por_pagina: 100, total: 101, pessoas }
+    const acao = acaoDasPessoas(pedido, { ok: true, status: 200, dados })
+    assert.deepEqual(acao, { tipo: ACAO.PESSOAS_OK, listaId: 6, pessoas, total: 101, porPagina: 100 })
   })
 
-  test('erro da API, falha de rede e 200 sem a lista viram PESSOAS_FALHA', () => {
-    for (const [ok, status] of [[false, 503], [false, 0], [true, 200]]) {
-      const acao = acaoDasPessoas(pedido, { ok, status, dados: null })
+  test('erro da API, falha de rede e 200 incompleto viram PESSOAS_FALHA', () => {
+    const casos = [
+      [false, 503, null],
+      [false, 0, null],
+      [true, 200, null],
+      [true, 200, { por_pagina: 100 }],
+      [true, 200, { pessoas: [] }],
+    ]
+    for (const [ok, status, dados] of casos) {
+      const acao = acaoDasPessoas(pedido, { ok, status, dados })
       assert.deepEqual(acao, { tipo: ACAO.PESSOAS_FALHA, listaId: 6, status })
     }
   })
