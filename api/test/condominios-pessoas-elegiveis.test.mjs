@@ -7,6 +7,7 @@ import {
 } from './apoio/conferir.mjs';
 
 const FUNCAO = 'rpc/pessoas_elegiveis?p_condominio_id=1';
+const ORDEM = 'order=atende_area.desc,nome_completo.asc,usuario_id.asc';
 
 describe('GET /condominios/:condominio_id/pessoas-elegiveis', () => {
   let cenario;
@@ -27,7 +28,7 @@ describe('GET /condominios/:condominio_id/pessoas-elegiveis', () => {
       condominio_id: 1, pagina: 1, por_pagina: 20, total: 2, pessoas: linhas,
     });
     assert.equal(cenario.supabase.pedidos.length, 1);
-    conferirPedido(cenario.supabase.pedidos[0], `${FUNCAO}&limit=20&offset=0`, { contagem: true });
+    conferirPedido(cenario.supabase.pedidos[0], `${FUNCAO}&${ORDEM}&limit=20&offset=0`, { contagem: true });
   });
 
   test('sem ninguém elegível devolve lista vazia', async () => {
@@ -40,8 +41,46 @@ describe('GET /condominios/:condominio_id/pessoas-elegiveis', () => {
     await conferirJson(await pedir('busca=%20An%C3%A1%20%26%20x%20&pagina=2&por_pagina=5'), 200, {
       condominio_id: 1, pagina: 2, por_pagina: 5, total: 6, pessoas: [linhas[0]],
     });
-    conferirPedido(cenario.supabase.pedidos[0], `${FUNCAO}&p_busca=An%C3%A1%20%26%20x&limit=5&offset=5`, { contagem: true });
+    conferirPedido(cenario.supabase.pedidos[0], `${FUNCAO}&p_busca=An%C3%A1%20%26%20x&${ORDEM}&limit=5&offset=5`, { contagem: true });
   });
+
+  for (const [consulta, parametro] of [['area_id=3', 'p_area_id=3'], ['area_primeiro=3', 'p_area_primeiro=3']]) {
+    test(`repassa ${consulta} ao banco, com a ordem explícita, sem expor atende_area`, async () => {
+      cenario.supabase.responder({
+        cabecalhos: { 'Content-Range': '0-1/2' },
+        corpo: linhas.map((pessoa, i) => ({ ...pessoa, atende_area: i === 0 })),
+      });
+      await conferirJson(await pedir(consulta), 200, {
+        condominio_id: 1, pagina: 1, por_pagina: 20, total: 2, pessoas: linhas,
+      });
+      conferirPedido(cenario.supabase.pedidos[0], `${FUNCAO}&${parametro}&${ORDEM}&limit=20&offset=0`, { contagem: true });
+    });
+  }
+
+  test('a área se soma à busca e à paginação', async () => {
+    cenario.supabase.responder({ cabecalhos: { 'Content-Range': '*/0' }, corpo: [] });
+    await pedir('busca=ana&area_id=3&pagina=2&por_pagina=5');
+    conferirPedido(cenario.supabase.pedidos[0], `${FUNCAO}&p_busca=ana&p_area_id=3&${ORDEM}&limit=5&offset=5`, { contagem: true });
+  });
+
+  const AREA_ID = { area_id: 'Informe a área.' };
+  const AREA_PRIMEIRO = { area_primeiro: 'Informe a área.' };
+  const AS_DUAS = { area_primeiro: 'Use area_id ou area_primeiro.' };
+  for (const [consulta, campos] of [
+    ['area_id=', AREA_ID],
+    ['area_id=abc', AREA_ID],
+    ['area_id=0', AREA_ID],
+    ['area_primeiro=', AREA_PRIMEIRO],
+    ['area_primeiro=1.5', AREA_PRIMEIRO],
+    ['area_id=1&area_primeiro=2', AS_DUAS],
+    ['area_id=x&area_primeiro=y', { ...AREA_ID, ...AS_DUAS }],
+    ['busca=&area_id=x&pagina=0', { busca: 'Use de 1 a 80 caracteres.', ...AREA_ID, pagina: 'Use um número inteiro a partir de 1.' }],
+  ]) {
+    test(`área inválida (${consulta}) responde 400`, async () => {
+      await conferirJson(await pedir(consulta), 400, { error: 'dados_invalidos', campos });
+      assert.equal(cenario.supabase.pedidos.length, 0);
+    });
+  }
 
   test('página além da última (PGRST103) devolve lista vazia', async () => {
     cenario.supabase.responder({ status: 416, cabecalhos: { 'Content-Range': '*/2' }, corpo: { code: 'PGRST103' } });
