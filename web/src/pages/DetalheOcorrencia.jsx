@@ -26,8 +26,9 @@ async function carregar(numero, cargaId) {
 // resposta da anterior é descartada.
 function Ocorrencia({ numero }) {
     const [estado, dispatch] = useReducer(reducer, undefined, estadoInicial)
-    const { carga, cargaId, ocorrencia, tentando } = estado
+    const { carga, cargaId, ocorrencia, tentando, falhaId } = estado
     const titulo = useRef(null)
+    const tentar = useRef(null)
 
     useEffect(() => {
         carregar(numero, cargaId).then(dispatch)
@@ -37,6 +38,11 @@ function Ocorrencia({ numero }) {
     useEffect(() => {
         titulo.current?.focus()
     }, [carga])
+
+    // A caixa de uma nova falha é outra: o foco volta ao botão dela, se a pessoa não saiu dali.
+    useEffect(() => {
+        if (falhaId && document.activeElement === document.body) tentar.current?.focus()
+    }, [falhaId])
 
     if (carga === 'sem_sessao') {
         return <Navigate to="/login" replace />
@@ -52,11 +58,13 @@ function Ocorrencia({ numero }) {
         }
 
         if (carga === 'falha') {
-            // O texto do botão não muda: ele está no alerta, que seria lido inteiro de novo.
+            // O texto do botão não muda: ele está no alerta, que seria lido inteiro de novo. A `key` recria
+            // o alerta a cada nova falha, para ela ser anunciada.
             return (
-                <FeedbackMessage variant="error" title="Não foi possível carregar a ocorrência.">
+                <FeedbackMessage key={falhaId} variant="error" title="Não foi possível carregar a ocorrência.">
                     <div className="detalhe-ocorrencia__acao">
                         <Button
+                            ref={tentar}
                             variant="secondary"
                             onClick={() => dispatch({ tipo: ACAO.TENTAR_DE_NOVO })}
                             aria-disabled={tentando || undefined}
