@@ -126,7 +126,7 @@ Os nomes vêm do [glossário](../docs/glossario.md). O texto da tela é este:
 | número da ocorrência | `AC-0000` |
 | data | `dd/mm/aaaa`, com `Intl.DateTimeFormat('pt-BR')`; no detalhe, "Hoje, hh:mm", "Ontem, hh:mm" ou `dd/mm/aaaa, hh:mm`, no horário de Brasília (`src/ocorrencias/data.js`) |
 
-Os textos acima são os do código hoje (`OccurrenceItem`). Os prints mostram outros formatos de data ("Hoje, 18:42"), e nenhum print do repositório mostra a classificação. Mudança nesses textos só entra com card que peça.
+Os textos acima são os do código hoje (`OccurrenceItem` e, no formato da data do detalhe, `src/ocorrencias/data.js`). Os prints mostram outros formatos de data ("Hoje, 18:42"), e nenhum print do repositório mostra a classificação. Mudança nesses textos só entra com card que peça.
 
 Toda tela com dados cobre estes estados, como nos prints:
 
