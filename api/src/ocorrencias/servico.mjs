@@ -247,8 +247,8 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
 
   // ORB-116: a ocorrência que o síndico vai ver ou encaminhar. Lida com o token da pessoa antes de tudo:
   // quem não enxerga recebe 404, sem saber que o número existe; quem enxerga e não é síndico, 403.
-  async function lerComoSindico(token, id) {
-    const atual = await repositorio.buscarOcorrencia(token, id);
+  async function lerComoSindico(token, id, ler = repositorio.buscarOcorrencia) {
+    const atual = await ler(token, id);
     if (atual.falha) return atual;
     const linha = atual.dados[0];
     if (!linha) return { falha: 'nao_encontrada' };
@@ -493,13 +493,8 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       const id = lerNumero(numero);
       if (!id) return { falha: 'nao_encontrada' };
 
-      const cabecalho = await repositorio.buscarCabecalho(token, id);
-      if (cabecalho.falha) return cabecalho;
-      const linha = cabecalho.dados[0];
-      if (!linha) return { falha: 'nao_encontrada' };
-      const vinculo = await repositorio.buscarVinculo(token, linha.condominio_id);
-      if (vinculo.falha) return vinculo;
-      if (vinculo.dados[0]?.papel !== 'sindico') return { falha: 'sem_acesso' };
+      const { linha, falha } = await lerComoSindico(token, id, repositorio.buscarCabecalho);
+      if (falha) return { falha };
 
       const relato = await repositorio.buscarRelatoCompleto(token, id);
       if (relato.falha) return relato;
