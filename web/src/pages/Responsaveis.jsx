@@ -26,7 +26,7 @@ async function carregar(condominioId, cargaId) {
         const [responsaveis, elegiveis] = await Promise.all([
             buscarResponsaveis(token, condominioId),
             buscarTodasElegiveis((pagina) =>
-                buscarPessoasElegiveis(token, condominioId, pagina),
+                buscarPessoasElegiveis(token, condominioId, { pagina, porPagina: 100 }),
             ),
         ])
         return acaoDaCarga(cargaId, responsaveis, elegiveis)

@@ -20,9 +20,17 @@ export async function chamarApi(caminho, token, opcoes = {}) {
   return { ok: resposta.ok, status: resposta.status, dados }
 }
 
+// Junta ao caminho só os parâmetros que vieram: os ausentes ficam com o padrão da API.
+function comParametros(caminho, parametros) {
+  const informados = Object.entries(parametros).filter(([, valor]) => valor !== undefined)
+  const consulta = new URLSearchParams(informados).toString()
+  return consulta ? `${caminho}?${consulta}` : caminho
+}
+
 // GET /meus-condominios: os condomínios da pessoa e o papel dela em cada um.
-export function buscarMeusCondominios(token) {
-  return chamarApi('/meus-condominios', token)
+// `papel` aceita mais de um, separados por vírgula.
+export function buscarMeusCondominios(token, { papel, porPagina } = {}) {
+  return chamarApi(comParametros('/meus-condominios', { papel, por_pagina: porPagina }), token)
 }
 
 // POST /ocorrencias/sugestao-perguntas: avalia local e descrição antes do registro
@@ -99,12 +107,11 @@ export function buscarResponsaveis(token, condominioId) {
   return chamarApi(`/condominios/${condominioId}/responsaveis`, token)
 }
 
-// GET /condominios/{id}/pessoas-elegiveis: uma página (até 100) das pessoas elegíveis, com as áreas de cada uma.
-export function buscarPessoasElegiveis(token, condominioId, pagina = 1) {
-  return chamarApi(
-    `/condominios/${condominioId}/pessoas-elegiveis?pagina=${pagina}&por_pagina=100`,
-    token,
-  )
+// GET /condominios/{id}/pessoas-elegiveis: uma página das pessoas elegíveis, com as áreas de cada uma.
+// Com `areaId`, só quem atende a área.
+export function buscarPessoasElegiveis(token, condominioId, { pagina, porPagina, areaId } = {}) {
+  const parametros = { pagina, por_pagina: porPagina, area_id: areaId }
+  return chamarApi(comParametros(`/condominios/${condominioId}/pessoas-elegiveis`, parametros), token)
 }
 
 // PUT /condominios/{id}/areas/{area}/responsavel: associa ou substitui o responsável da área.
