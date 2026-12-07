@@ -20,7 +20,8 @@ const erro = (status) => ({ ok: false, status, dados: null })
 
 describe('detalhe da ocorrência', () => {
   test('começa carregando', () => {
-    assert.deepEqual(estadoInicial(), { carga: 'carregando', cargaId: 0, ocorrencia: null })
+    const inicial = { carga: 'carregando', cargaId: 0, ocorrencia: null, tentando: false }
+    assert.deepEqual(estadoInicial(), inicial)
   })
 
   test('com a resposta da API fica pronta', () => {
@@ -53,13 +54,25 @@ describe('detalhe da ocorrência', () => {
     })
   }
 
-  test('tentar de novo volta a carregar com outra leitura', () => {
-    const estado = reducer(responder(estadoInicial(), erro(503)), { tipo: ACAO.TENTAR_DE_NOVO })
-    assert.deepEqual(estado, { carga: 'carregando', cargaId: 1, ocorrencia: null })
+  const tentar = (estado) => reducer(estado, { tipo: ACAO.TENTAR_DE_NOVO })
+  const falhou = () => responder(estadoInicial(), erro(503))
+
+  test('tentar de novo faz outra leitura, com a falha e o botão ainda na tela', () => {
+    const estado = tentar(falhou())
+    assert.deepEqual(estado, { carga: 'falha', cargaId: 1, ocorrencia: null, tentando: true })
+    assert.equal(tentar(estado), estado)
+  })
+
+  test('a nova tentativa termina na resposta, com sucesso ou falha', () => {
+    for (const [resposta, carga] of [[erro(503), 'falha'], [sucesso(), 'pronta'], [erro(404), 'nao_encontrada']]) {
+      const estado = responder(tentar(falhou()), resposta)
+      assert.equal(estado.carga, carga)
+      assert.equal(estado.tentando, false)
+    }
   })
 
   test('a resposta de uma leitura antiga é descartada', () => {
-    const novo = reducer(estadoInicial(), { tipo: ACAO.TENTAR_DE_NOVO })
+    const novo = tentar(falhou())
     assert.equal(reducer(novo, acaoDaCarga(0, sucesso())), novo)
     assert.equal(reducer(novo, acaoDaCarga(0, erro(401))), novo)
   })

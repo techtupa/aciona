@@ -10,7 +10,8 @@ export const ACAO = {
 const CARGA_POR_STATUS = { 401: 'sem_sessao', 403: 'nao_encontrada', 404: 'nao_encontrada' }
 
 export function estadoInicial() {
-  return { carga: 'carregando', cargaId: 0, ocorrencia: null }
+  // `tentando`: outra leitura depois da falha, com o botão ainda na tela.
+  return { carga: 'carregando', cargaId: 0, ocorrencia: null, tentando: false }
 }
 
 // Traduz o que a API respondeu na ação que o reducer entende.
@@ -23,11 +24,12 @@ export function acaoDaCarga(cargaId, { ok, status, dados }) {
 
 export function reducer(estado, acao) {
   if (acao.tipo === ACAO.TENTAR_DE_NOVO) {
-    return { ...estadoInicial(), cargaId: estado.cargaId + 1 }
+    if (estado.tentando) return estado
+    return { ...estado, cargaId: estado.cargaId + 1, tentando: true }
   }
   if (acao.cargaId !== estado.cargaId) return estado
   if (acao.tipo === ACAO.CARREGAR_OK) {
-    return { ...estado, carga: 'pronta', ocorrencia: acao.ocorrencia }
+    return { ...estado, carga: 'pronta', ocorrencia: acao.ocorrencia, tentando: false }
   }
-  return { ...estado, carga: CARGA_POR_STATUS[acao.status] ?? 'falha' }
+  return { ...estado, carga: CARGA_POR_STATUS[acao.status] ?? 'falha', tentando: false }
 }

@@ -26,7 +26,7 @@ async function carregar(numero, cargaId) {
 // resposta da anterior é descartada.
 function Ocorrencia({ numero }) {
     const [estado, dispatch] = useReducer(reducer, undefined, estadoInicial)
-    const { carga, cargaId, ocorrencia } = estado
+    const { carga, cargaId, ocorrencia, tentando } = estado
     const titulo = useRef(null)
 
     useEffect(() => {
@@ -52,12 +52,14 @@ function Ocorrencia({ numero }) {
         }
 
         if (carga === 'falha') {
+            // O texto do botão não muda: ele está no alerta, que seria lido inteiro de novo.
             return (
                 <FeedbackMessage variant="error" title="Não foi possível carregar a ocorrência.">
                     <div className="detalhe-ocorrencia__acao">
                         <Button
                             variant="secondary"
                             onClick={() => dispatch({ tipo: ACAO.TENTAR_DE_NOVO })}
+                            aria-disabled={tentando || undefined}
                         >
                             Tentar novamente
                         </Button>
