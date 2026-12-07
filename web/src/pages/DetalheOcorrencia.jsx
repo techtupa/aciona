@@ -45,7 +45,7 @@ function Ocorrencia({ numero }) {
     function renderConteudo() {
         if (carga === 'carregando') {
             return (
-                <p className="detalhe-ocorrencia__carregando" role="status">
+                <p className="detalhe-ocorrencia__carregando">
                     Carregando a ocorrência…
                 </p>
             )
