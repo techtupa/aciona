@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict'
+import { describe, test } from 'node:test'
+import { ACAO, acaoDaCarga, estadoInicial, reducer } from '../src/ocorrencias/detalhe.js'
+
+const OCORRENCIA = {
+  numero: 'AC-0017',
+  condominio_id: 1,
+  condominio: 'Vista',
+  local: 'Rampa da garagem',
+  resumo: 'Água na rampa da garagem',
+  status: 'registrada',
+  criado_em: '2026-12-05T00:55:40.349123+00:00',
+  descricao: 'Tem água na rampa da garagem.',
+  complementos: [],
+}
+
+const responder = (estado, resposta) => reducer(estado, acaoDaCarga(estado.cargaId, resposta))
+const sucesso = (dados = OCORRENCIA) => ({ ok: true, status: 200, dados })
+const erro = (status) => ({ ok: false, status, dados: null })
+
+describe('detalhe da ocorrência', () => {
+  test('começa carregando', () => {
+    assert.deepEqual(estadoInicial(), { carga: 'carregando', cargaId: 0, ocorrencia: null })
+  })
+
+  test('com a resposta da API fica pronta', () => {
+    const estado = responder(estadoInicial(), sucesso())
+    assert.equal(estado.carga, 'pronta')
+    assert.deepEqual(estado.ocorrencia, OCORRENCIA)
+  })
+
+  for (const [nome, dados] of [
+    ['sem corpo', null],
+    ['sem a descrição', { ...OCORRENCIA, descricao: undefined }],
+    ['sem a lista de complementos', { ...OCORRENCIA, complementos: undefined }],
+  ]) {
+    test(`200 ${nome} é falha`, () => {
+      assert.equal(responder(estadoInicial(), sucesso(dados)).carga, 'falha')
+    })
+  }
+
+  for (const [status, carga] of [
+    [401, 'sem_sessao'],
+    [403, 'nao_encontrada'],
+    [404, 'nao_encontrada'],
+    [503, 'falha'],
+    [0, 'falha'],
+  ]) {
+    test(`status ${status} leva a ${carga}`, () => {
+      const estado = responder(estadoInicial(), erro(status))
+      assert.equal(estado.carga, carga)
+      assert.equal(estado.ocorrencia, null)
+    })
+  }
+
+  test('tentar de novo volta a carregar com outra leitura', () => {
+    const estado = reducer(responder(estadoInicial(), erro(503)), { tipo: ACAO.TENTAR_DE_NOVO })
+    assert.deepEqual(estado, { carga: 'carregando', cargaId: 1, ocorrencia: null })
+  })
+
+  test('a resposta de uma leitura antiga é descartada', () => {
+    const novo = reducer(estadoInicial(), { tipo: ACAO.TENTAR_DE_NOVO })
+    assert.equal(reducer(novo, acaoDaCarga(0, sucesso())), novo)
+    assert.equal(reducer(novo, acaoDaCarga(0, erro(401))), novo)
+  })
+})

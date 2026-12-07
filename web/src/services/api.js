@@ -74,6 +74,11 @@ export function buscarOcorrencias(token, condominioId, pagina = 1) {
   return chamarApi(`/ocorrencias?condominio_id=${condominioId}&pagina=${pagina}`, token)
 }
 
+// GET /ocorrencias/{numero}: o relato completo e os complementos de uma ocorrência, só para o síndico.
+export function buscarDetalheDaOcorrencia(token, numero) {
+  return chamarApi(`/ocorrencias/${encodeURIComponent(numero)}`, token)
+}
+
 // GET /areas: consulta o catálogo oficial de áreas e categorias.
 export function buscarAreas(token) {
   return chamarApi('/areas', token)

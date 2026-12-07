@@ -1,0 +1,33 @@
+// Estado da consulta de uma ocorrência. Tudo aqui é puro: a página chama a API e conta o que aconteceu
+// por ações. `cargaId` identifica a leitura, e a resposta de uma leitura antiga é descartada.
+export const ACAO = {
+  CARREGAR_OK: 'carregar_ok',
+  CARREGAR_FALHA: 'carregar_falha',
+  TENTAR_DE_NOVO: 'tentar_de_novo',
+}
+
+// Sem acesso aparece igual a não encontrada (DESIGN.md). O que não está aqui é falha.
+const CARGA_POR_STATUS = { 401: 'sem_sessao', 403: 'nao_encontrada', 404: 'nao_encontrada' }
+
+export function estadoInicial() {
+  return { carga: 'carregando', cargaId: 0, ocorrencia: null }
+}
+
+// Traduz o que a API respondeu na ação que o reducer entende.
+export function acaoDaCarga(cargaId, { ok, status, dados }) {
+  if (ok && typeof dados?.descricao === 'string' && Array.isArray(dados.complementos)) {
+    return { tipo: ACAO.CARREGAR_OK, cargaId, ocorrencia: dados }
+  }
+  return { tipo: ACAO.CARREGAR_FALHA, cargaId, status }
+}
+
+export function reducer(estado, acao) {
+  if (acao.tipo === ACAO.TENTAR_DE_NOVO) {
+    return { ...estadoInicial(), cargaId: estado.cargaId + 1 }
+  }
+  if (acao.cargaId !== estado.cargaId) return estado
+  if (acao.tipo === ACAO.CARREGAR_OK) {
+    return { ...estado, carga: 'pronta', ocorrencia: acao.ocorrencia }
+  }
+  return { ...estado, carga: CARGA_POR_STATUS[acao.status] ?? 'falha' }
+}
