@@ -10,6 +10,7 @@ export const repositorioCondominios = {
 
   // ORB-60: a função do banco confere se a pessoa é síndico do condomínio e devolve a recusa (42501) ao serviço.
   // ORB-116: a ordem vai explícita, para a página não depender da ordem interna da função.
+  // Sem select de propósito: a ordem depende de atende_area, que o PostgREST só ordena se devolver; o serviço o retira.
   listarPessoasElegiveis: (token, condominioId, { busca, areaId, areaPrimeiro }, paginacao) => consultar(
     `rpc/pessoas_elegiveis?p_condominio_id=${condominioId}`
       + `${busca === null ? '' : `&p_busca=${encodeURIComponent(busca)}`}`
