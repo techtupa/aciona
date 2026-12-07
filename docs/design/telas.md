@@ -1,82 +1,50 @@
-# Telas do Aciona
+# Catálogo de telas do Aciona
 
-Prints do Figma **Aciona · Fluxo do MVP**, exportados em 05/12/2026, com dados fictícios. As regras de design estão no [web/DESIGN.md](../../web/DESIGN.md).
+Rodada de 07/12/2026. As telas usam dados fictícios. O aceite no Linear define o recorte de cada entrega. Os links do Figma permitem navegar pelos fluxos, e os PNGs servem para consulta local. [Arquivo do Figma](https://www.figma.com/design/j1SnhfVm0esKAkFIf5eHeu/Aciona-Fluxo-do-MVP) · [Guia de design do ORB-114](https://linear.app/hugo-moraes-neto/issue/ORB-114)
 
-- [Mobile](#mobile), em `mobile/`, com 390 px de largura. É a referência principal.
-- [Desktop](#desktop), em `desktop/`, com 1280 px de largura. Mostra como a mesma tela usa mais espaço.
+## Acesso e registro do morador
 
-Se o Figma mudar, exporte de novo a página em PDF e troque os prints. Um card novo segue o padrão de nome `ORB-nn-descricao.png`.
+| Card | Desktop | Mobile | Protótipo |
+| --- | --- | --- | --- |
+| [ORB-18 · Login](https://linear.app/hugo-moraes-neto/issue/ORB-18) | [Entrada](historico/2026-12-05/desktop/ORB-18-login.png) | [Entrada](historico/2026-12-05/mobile/ORB-38-login.png) | [Arquivo do Figma](https://www.figma.com/design/j1SnhfVm0esKAkFIf5eHeu/Aciona-Fluxo-do-MVP) |
+| [ORB-111 · Estados de acesso](https://linear.app/hugo-moraes-neto/issue/ORB-111) | A entrada usa os mesmos estados do login | [Cinco estados do login](mobile/ORB-111-estados-do-login.png) | [Figma](<https://www.figma.com/design/j1SnhfVm0esKAkFIf5eHeu/Aciona-Fluxo-do-MVP?node-id=165-315>) |
+| [ORB-112 · Condomínio indisponível](https://linear.app/hugo-moraes-neto/issue/ORB-112) | — | [Aviso na fila](historico/2026-12-05/mobile/ORB-112-01-fila-link-sem-acesso.png) · [Aviso no formulário](historico/2026-12-05/mobile/ORB-112-03-formulario-link-sem-acesso.png) · demais estados no [acervo](historico/2026-12-05/telas.md) | [Card no Linear](https://linear.app/hugo-moraes-neto/issue/ORB-112) |
+| [ORB-11 · Registrar ocorrência](https://linear.app/hugo-moraes-neto/issue/ORB-11) | [Formulário](historico/2026-12-05/desktop/ORB-11-registrar-ocorrencia.png) · [Confirmação](historico/2026-12-05/desktop/ORB-11-registro-confirmado.png) | [Formulário](historico/2026-12-05/mobile/ORB-39-registrar-ocorrencia.png) · [Confirmação](historico/2026-12-05/mobile/ORB-39-ocorrencia-registrada.png) | [Card no Linear](https://linear.app/hugo-moraes-neto/issue/ORB-11) |
+| [ORB-113 · Foco nas perguntas e no protocolo](https://linear.app/hugo-moraes-neto/issue/ORB-113) | — | [Fluxo com anotações de foco](mobile/ORB-113-fluxo-com-anotacoes-de-foco.png) | [Figma](<https://www.figma.com/design/j1SnhfVm0esKAkFIf5eHeu/Aciona-Fluxo-do-MVP?node-id=165-823>) |
+| [ORB-123 · Envio com um único botão](https://linear.app/hugo-moraes-neto/issue/ORB-123) | [Perguntas e envio](desktop/ORB-123-perguntas-e-envio-unico.png) | [Perguntas e envio](mobile/ORB-123-perguntas-e-envio-unico.png) | [Desktop](<https://www.figma.com/proto/j1SnhfVm0esKAkFIf5eHeu/Aciona-Fluxo-do-MVP?page-id=0%3A1&node-id=250-156&starting-point-node-id=250%3A156&scaling=scale-down&content-scaling=fixed>) · [Mobile](<https://www.figma.com/proto/j1SnhfVm0esKAkFIf5eHeu/Aciona-Fluxo-do-MVP?page-id=35%3A119&node-id=249-29&starting-point-node-id=249%3A29&scaling=scale-down&content-scaling=fixed>) |
 
-# Mobile
+Nos quadros do ORB-113, observe o foco ao abrir as perguntas e ao receber o protocolo, inclusive depois de **Tentar novamente**. Para o texto e a quantidade de botões, vale o ORB-123, com **Enviar ocorrência** como única ação de envio.
 
-## Referência principal
+## Fila do síndico
 
-Cards atuais. Na dúvida, estas telas valem sobre as outras.
+| Card | Desktop | Mobile | Protótipo |
+| --- | --- | --- | --- |
+| [ORB-17 · Fila por condomínio](https://linear.app/hugo-moraes-neto/issue/ORB-17) | [Fila do Vista](desktop/ORB-20-01-fila.png) · [Fila do Aurora vazia](historico/2026-12-05/desktop/ORB-17-fila-do-aurora.png) | [Fila do Vista](mobile/ORB-20-01-fila.png) | [Fila desktop](<https://www.figma.com/proto/j1SnhfVm0esKAkFIf5eHeu/Aciona-Fluxo-do-MVP?page-id=0%3A1&node-id=5-175&starting-point-node-id=5%3A175&scaling=scale-down&content-scaling=fixed>) · [Fila mobile](<https://www.figma.com/proto/j1SnhfVm0esKAkFIf5eHeu/Aciona-Fluxo-do-MVP?node-id=269-4&starting-point-node-id=269%3A4&scaling=min-zoom&content-scaling=fixed>) |
+| [ORB-110 · Ler relato e complementos](https://linear.app/hugo-moraes-neto/issue/ORB-110) | [Detalhe da AC-0017](desktop/ORB-20-02-detalhe-ac-0017.png) | [Consulta com complementos](mobile/ORB-110-01-detalhe-consulta.png) · [Exemplo sem complementos](historico/2026-12-05/mobile/ORB-110-03-detalhe-sem-complementos.png) | [Desktop](<https://www.figma.com/proto/j1SnhfVm0esKAkFIf5eHeu/Aciona-Fluxo-do-MVP?page-id=0%3A1&node-id=240-156&starting-point-node-id=5%3A175&scaling=scale-down&content-scaling=fixed>) · [Mobile](<https://www.figma.com/proto/j1SnhfVm0esKAkFIf5eHeu/Aciona-Fluxo-do-MVP?node-id=163-49&starting-point-node-id=269%3A4&scaling=min-zoom&content-scaling=fixed>) |
+| [ORB-14 · Prioridade sugerida](https://linear.app/hugo-moraes-neto/issue/ORB-14) | [Prioridade na fila](desktop/ORB-14-prioridade-na-fila.png) | [Prioridade na fila](mobile/ORB-14-01-prioridade-na-fila.png) · [Estados possíveis](mobile/ORB-14-02-estados-da-prioridade.png) | [Desktop](<https://www.figma.com/proto/j1SnhfVm0esKAkFIf5eHeu/Aciona-Fluxo-do-MVP?page-id=0%3A1&node-id=207-156&starting-point-node-id=207%3A156&scaling=scale-down&content-scaling=fixed>) · [Mobile](<https://www.figma.com/proto/j1SnhfVm0esKAkFIf5eHeu/Aciona-Fluxo-do-MVP?page-id=136%3A158&node-id=206-156&starting-point-node-id=206%3A156&scaling=scale-down&content-scaling=fixed>) · [Estados mobile](<https://www.figma.com/proto/j1SnhfVm0esKAkFIf5eHeu/Aciona-Fluxo-do-MVP?page-id=136%3A158&node-id=206-186&starting-point-node-id=206%3A186&scaling=scale-down&content-scaling=fixed>) |
+| [ORB-90 · Agrupar relatos em incidente](https://linear.app/hugo-moraes-neto/issue/ORB-90) | [Revisar agrupamento](desktop/ORB-90-01-revisar-agrupamento.png) · [Confirmado](desktop/ORB-90-02-incidente-confirmado.png) | [Revisão](mobile/ORB-90-01-revisar-agrupamento.png) · [Incidente recolhido](mobile/ORB-90-02-incidente-recolhido.png) · [Lista aberta](mobile/ORB-90-03-lista-aberta.png) · [Relato vinculado](mobile/ORB-90-04-relato-ac-0104.png) | [Desktop](<https://www.figma.com/proto/j1SnhfVm0esKAkFIf5eHeu/Aciona-Fluxo-do-MVP?page-id=0%3A1&node-id=216-156&starting-point-node-id=216%3A156&scaling=scale-down&content-scaling=fixed>) · [Mobile](<https://www.figma.com/proto/j1SnhfVm0esKAkFIf5eHeu/Aciona-Fluxo-do-MVP?page-id=136%3A158&node-id=217-2&starting-point-node-id=217%3A2&scaling=scale-down&content-scaling=fixed>) · [Voltar ao incidente](<https://www.figma.com/proto/j1SnhfVm0esKAkFIf5eHeu/Aciona-Fluxo-do-MVP?page-id=136%3A158&node-id=217-61&starting-point-node-id=217%3A61&scaling=scale-down&content-scaling=fixed>) |
 
-### ORB-110 · Detalhe da ocorrência para o síndico
+- **Consulta:** as ações de encaminhamento que aparecem no detalhe compartilhado do ORB-110 pertencem ao ORB-20.
+- **Prioridade:** o ORB-14 cobre relatos avulsos. A prioridade do incidente fica para uma próxima etapa.
+- **Incidente no celular:** fica recolhido por padrão. Toque para abrir os relatos. Ao voltar do detalhe, a lista segue aberta.
 
-| Tela | O que mostra |
-| --- | --- |
-| [01 Fila compacta](mobile/ORB-110-01-fila-compacta.png) | Fila em cards com número, status, título, local e hora. Barra de abas embaixo. |
-| [02 Detalhe com complementos](mobile/ORB-110-02-detalhe-com-complementos.png) | "Voltar para a fila", relato original e "Informações complementares" (perguntas da IA e respostas do morador). |
-| [03 Detalhe sem complementos](mobile/ORB-110-03-detalhe-sem-complementos.png) | Só o relato original, sem a seção de complementos. |
-| [04 Alternativa com card expandido](mobile/ORB-110-04-alternativa-card-expandido.png) | Opção estudada: o detalhe abre dentro da própria fila. |
+## Responsáveis e encaminhamento
 
-### ORB-111 · Estados do login
+| Card | Desktop | Mobile | Protótipo |
+| --- | --- | --- | --- |
+| [ORB-19 · Responsáveis por condomínio](https://linear.app/hugo-moraes-neto/issue/ORB-19) | [Configurar responsáveis](historico/2026-12-05/desktop/ORB-19-responsaveis-do-vista.png) | [Referência de cadastro](historico/2026-12-05/mobile/ORB-41-responsaveis-do-condominio.png) | [Card no Linear](https://linear.app/hugo-moraes-neto/issue/ORB-19) |
+| [ORB-20 · Assumir ou delegar](https://linear.app/hugo-moraes-neto/issue/ORB-20) | [Fila](desktop/ORB-20-01-fila.png) · [Delegar AC-0017](desktop/ORB-20-02-detalhe-ac-0017.png) · [Assumir AC-0017](desktop/ORB-20-03-assumir-ac-0017.png) · [Delegar AC-0104](desktop/ORB-20-04-delegar-ac-0104.png) | [Fila](mobile/ORB-20-01-fila.png) · [Detalhe completo da AC-0017](mobile/ORB-20-02-detalhe-ac-0017.png) · [Topo da AC-0017 ao assumir](mobile/ORB-20-03-assumir-ac-0017.png) · [Delegar AC-0104](mobile/ORB-20-04-delegar-ac-0104.png) · [Assumir AC-0104](mobile/ORB-20-05-assumir-ac-0104.png) | [Desktop pela fila](<https://www.figma.com/proto/j1SnhfVm0esKAkFIf5eHeu/Aciona-Fluxo-do-MVP?page-id=0%3A1&node-id=5-175&starting-point-node-id=5%3A175&scaling=scale-down&content-scaling=fixed>) · [Mobile pela fila](<https://www.figma.com/proto/j1SnhfVm0esKAkFIf5eHeu/Aciona-Fluxo-do-MVP?node-id=269-4&starting-point-node-id=269%3A4&scaling=min-zoom&content-scaling=fixed>) |
 
-| Tela | O que mostra |
-| --- | --- |
-| [Estados do login](mobile/ORB-111-estados-do-login.png) | Cinco estados lado a lado: prestador já vinculado, conta bloqueada, acesso indisponível, e-mail ou senha incorretos e falha temporária. |
+- Abra a AC-0017 e escolha **Assumir** ou **Delegar** no mesmo detalhe em que aparecem relato, complementos e categoria. No celular, a seção **Próxima ação** aparece ao rolar.
+- Para ver a confirmação do primeiro encaminhamento, abra a AC-0104 pela fila e salve. O estado vigente após sucesso é **Em atendimento**. Alguns exemplos de fila ainda exibem “Em andamento”.
+- **Etapa futura:** agendar e trocar o responsável após a primeira atribuição.
 
-### ORB-112 · Links para condomínio sem acesso
+## Conclusão e evoluções
 
-| Tela | O que mostra |
-| --- | --- |
-| [01 Fila: link sem acesso](mobile/ORB-112-01-fila-link-sem-acesso.png) | "Condomínio indisponível", com o botão para ir ao condomínio da pessoa. |
-| [02 Fila do Aurora](mobile/ORB-112-02-fila-aurora.png) | Destino depois do botão. |
-| [03 Formulário: link sem acesso](mobile/ORB-112-03-formulario-link-sem-acesso.png) | Mesmo aviso no registro de ocorrência. |
-| [04 Formulário do Aurora](mobile/ORB-112-04-formulario-aurora.png) | Destino depois do botão. |
-| [05 Responsáveis: link sem acesso](mobile/ORB-112-05-responsaveis-link-sem-acesso.png) | Aviso com "Escolher condomínio", para quem tem mais de um. |
-| [06 Escolher condomínio](mobile/ORB-112-06-escolher-condominio.png) | Lista dos condomínios da pessoa (Aurora e Ipê). |
-| [07 Responsáveis do Aurora](mobile/ORB-112-07-responsaveis-aurora.png) | Consulta da configuração atual. |
-| [08 Responsáveis do Ipê](mobile/ORB-112-08-responsaveis-ipe.png) | Consulta da configuração atual. |
+- [ORB-21 · Concluir e guardar o histórico](https://linear.app/hugo-moraes-neto/issue/ORB-21) está em refinamento. [Protótipo](<https://www.figma.com/proto/j1SnhfVm0esKAkFIf5eHeu/Aciona-Fluxo-do-MVP?page-id=0%3A1&node-id=22-985&starting-point-node-id=22%3A985&scaling=scale-down&content-scaling=fixed>) · [Telas históricas de conclusão e solução](historico/2026-12-05/telas.md).
+- As telas de agendamento, pendências e consulta de solução do morador ficaram no [acervo de 05/12](historico/2026-12-05/telas.md). A consulta pelo protocolo está em refinamento no [ORB-124](https://linear.app/hugo-moraes-neto/issue/ORB-124). O acesso do prestador aos próprios atendimentos é acompanhado no [ORB-99](https://linear.app/hugo-moraes-neto/issue/ORB-99).
 
-### ORB-113 · Foco no formulário com perguntas
+## Acervo e origem dos prints
 
-| Tela | O que mostra |
-| --- | --- |
-| [01 Relato com perguntas](mobile/ORB-113-01-relato-com-perguntas.png) | Formulário preenchido, antes das perguntas. |
-| [02 Foco nas perguntas](mobile/ORB-113-02-foco-nas-perguntas.png) | "Perguntas complementares" com foco no título, respostas opcionais, "Enviar ocorrência" e "Enviar como está". |
-| [03 Foco na confirmação](mobile/ORB-113-03-foco-na-confirmacao.png) | Ocorrência registrada com o número (AC-0017). |
-| [04 Relato completo, envio direto](mobile/ORB-113-04-relato-completo-envio-direto.png) | Relato que já basta: vai direto, sem perguntas. |
-| [05 Falha com relato preservado](mobile/ORB-113-05-falha-com-relato-preservado.png) | Erro no envio, com o relato mantido e "Tentar novamente". |
-
-## Consulta
-
-Os cards mobile ORB-37 a ORB-44 foram cancelados no Linear. As telas servem de referência visual para o mesmo assunto, mas não são escopo de card.
-
-| Assunto | Telas |
-| --- | --- |
-| Login (ORB-38) | [Login](mobile/ORB-38-login.png) |
-| Registro do morador (ORB-39) | [Vazio](mobile/ORB-39-registrar-ocorrencia.png), [preenchido](mobile/ORB-39-registrar-ocorrencia-preenchida.png), [registrada](mobile/ORB-39-ocorrencia-registrada.png) |
-| Fila do síndico (ORB-40) | [Fila](mobile/ORB-40-fila-do-sindico.png), [trocar condomínio](mobile/ORB-40-trocar-condominio.png), [fila vazia](mobile/ORB-40-fila-vazia-aurora.png), [fila após a resolução](mobile/ORB-40-fila-apos-resolucao.png) |
-| Responsáveis (ORB-41 e ORB-58) | [Configurar](mobile/ORB-41-responsaveis-do-condominio.png), [salvo](mobile/ORB-41-responsavel-salvo.png), [perfil sem telefone](mobile/ORB-58-perfil-sem-telefone.png), [Marina salva](mobile/ORB-58-marina-salva.png), [seletor de responsáveis](mobile/ORB-58-seletor-de-responsaveis.png) |
-| Encaminhar (ORB-42 e ORB-58) | [Delegar](mobile/ORB-42-delegar-ocorrencia.png), [agendar](mobile/ORB-42-agendar-ocorrencia.png), [assumir](mobile/ORB-42-assumir-ocorrencia.png), [encaminhamento salvo](mobile/ORB-42-encaminhamento-salvo.png), [agendado](mobile/ORB-42-atendimento-agendado.png), [você assumiu](mobile/ORB-42-voce-assumiu.png), [sugestão de Marina](mobile/ORB-58-sugestao-de-marina.png), [Marina encaminhada](mobile/ORB-58-marina-encaminhada.png) |
-| Concluir (ORB-43) | [Concluir](mobile/ORB-43-concluir-ocorrencia.png), [preenchida](mobile/ORB-43-concluir-preenchida.png), [solução e histórico](mobile/ORB-43-solucao-e-historico.png), [pelo síndico](mobile/ORB-43-conclusao-pelo-sindico.png), [pelo síndico, preenchida](mobile/ORB-43-conclusao-pelo-sindico-preenchida.png), [histórico pelo síndico](mobile/ORB-43-historico-pelo-sindico.png) |
-| Pendências e andamento (ORB-44) | [Pendências](mobile/ORB-44-pendencias-por-condominio.png), [nada pendente](mobile/ORB-44-nenhuma-pendencia-no-vista.png), [pendências após a resolução](mobile/ORB-44-pendencias-apos-resolucao.png), [morador: recém-registrada](mobile/ORB-44-relato-recem-registrado.png), [morador: resolvida](mobile/ORB-44-andamento-do-morador.png) |
-| Roteiro do time (ORB-45) | [Roteiro da Órbita](mobile/ORB-45-roteiro-da-orbita.png). Guia de teste, não é tela do produto. |
-
-# Desktop
-
-Telas da primeira versão, anteriores ao mobile. Servem para ver o layout em tela larga: seletor de condomínio no cabeçalho, conteúdo em até duas colunas de cards e largura máxima de 1080 px. Quando o texto ou o status divergir do mobile, vale o mobile (ex.: a fila desktop ainda mostra "Em andamento").
-
-| Assunto | Telas |
-| --- | --- |
-| Login (ORB-18) | [Login](desktop/ORB-18-login.png), [morador selecionado](desktop/ORB-18-login-morador-selecionado.png), [síndico selecionado](desktop/ORB-18-login-sindico-selecionado.png) |
-| Registro do morador (ORB-11) | [Registrar](desktop/ORB-11-registrar-ocorrencia.png), [exemplo preenchido](desktop/ORB-11-exemplo-preenchido.png), [registro confirmado](desktop/ORB-11-registro-confirmado.png) |
-| Fila do síndico (ORB-17) | [Fila do Vista](desktop/ORB-17-fila-do-vista.png), [fila do Aurora, vazia](desktop/ORB-17-fila-do-aurora.png), [seletor aberto no Vista](desktop/ORB-17-seletor-aberto-vista.png), [seletor aberto no Aurora](desktop/ORB-17-seletor-aberto-aurora.png), [detalhes de AC-0104](desktop/ORB-17-detalhes-ac-0104.png) |
-| Responsáveis (ORB-19 e ORB-58) | [Responsáveis do Vista](desktop/ORB-19-responsaveis-do-vista.png), [configuração salva](desktop/ORB-19-configuracao-salva.png), [perfil sem telefone](desktop/ORB-58-perfil-sem-telefone.png), [Marina salva](desktop/ORB-58-marina-salva.png), [seletor de responsáveis](desktop/ORB-58-seletor-de-responsaveis.png) |
-| Encaminhar (ORB-20 e ORB-58) | [Delegar](desktop/ORB-20-delegar-ocorrencia.png), [agendar](desktop/ORB-20-agendar-atendimento.png), [assumir](desktop/ORB-20-assumir-ocorrencia.png), [encaminhamento salvo](desktop/ORB-20-encaminhamento-salvo.png), [agendamento salvo](desktop/ORB-20-agendamento-salvo.png), [assumida pelo síndico](desktop/ORB-20-assumida-pelo-sindico.png), [sugestão de Marina](desktop/ORB-58-sugestao-de-marina.png), [Marina encaminhada](desktop/ORB-58-marina-encaminhada.png) |
-| Concluir (ORB-21) | [Registrar a solução](desktop/ORB-21-registrar-a-solucao.png), [solução preenchida](desktop/ORB-21-solucao-preenchida.png), [resolvida e histórico](desktop/ORB-21-resolvida-e-historico.png) |
-| Pendências e andamento (ORB-22) | [Pendências por condomínio](desktop/ORB-22-pendencias-por-condominio.png), [sem pendências no Vista](desktop/ORB-22-sem-pendencias-no-vista.png), [andamento para o morador](desktop/ORB-22-andamento-para-o-morador.png) |
-| Roteiro do time (ORB-23) | [Roteiro de validação](desktop/ORB-23-roteiro-de-validacao.png). Guia de teste, não é tela do produto. |
+- [Catálogo de 05/12/2026](historico/2026-12-05/telas.md), com as 82 imagens da base do ORB-114. Inclui variações de login, formulário, fila por condomínio, cadastro, encaminhamento, conclusão, pendências e roteiros.
+- A rodada reaproveitou os exports vigentes, acrescentou os estados de **Assumir**, **foco** e **login** exportados nesta execução e aproveitou dois prints do [PR #64](https://github.com/techtupa/aciona/pull/64) para **estados de prioridade** e **detalhe de relato no incidente**. O [PR #73](https://github.com/techtupa/aciona/pull/73) foi usado para localizar divergências entre a base e os cards.
