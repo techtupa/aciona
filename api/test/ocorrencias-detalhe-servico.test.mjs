@@ -5,6 +5,7 @@ import { criarServicoOcorrencias } from '../src/ocorrencias/servico.mjs';
 
 const LINHA = { numero: 'AC-0042', condominio_id: 7, status: 'registrada' };
 const RELATO = { descricao: 'O ralo transbordou.', complementos: [] };
+const AUTORA = { usuario_id: 'u-marina', nome_completo: 'Marina Moradora' };
 
 // Repositório falso: anota cada chamada e devolve o que o teste definiu.
 function repositorioFalso(retornos) {
@@ -18,6 +19,7 @@ function repositorioFalso(retornos) {
     buscarCabecalho: metodo('buscarCabecalho'),
     buscarVinculo: metodo('buscarVinculo'),
     buscarRelatoCompleto: metodo('buscarRelatoCompleto'),
+    buscarRegistro: metodo('buscarRegistro'),
   };
 }
 
@@ -26,6 +28,7 @@ const consultar = async (retornos, numero = 'AC-0042') => {
     buscarCabecalho: { dados: [LINHA] },
     buscarVinculo: { dados: [{ papel: 'sindico' }] },
     buscarRelatoCompleto: { dados: [RELATO] },
+    buscarRegistro: { dados: [{ registrado_por: AUTORA }] },
     ...retornos,
   });
   const resultado = await criarServicoOcorrencias(repositorio).consultarDetalhe('token', numero);
@@ -33,15 +36,23 @@ const consultar = async (retornos, numero = 'AC-0042') => {
 };
 
 describe('consultarDetalhe', () => {
-  test('o síndico recebe o cabeçalho com o relato, e o papel é conferido no condomínio da ocorrência', async () => {
+  test('o síndico recebe o cabeçalho, o relato e quem registrou, com o papel conferido no condomínio da ocorrência', async () => {
     const { resultado, chamadas } = await consultar({});
-    assert.deepEqual(resultado, { resposta: { ...LINHA, ...RELATO } });
+    assert.deepEqual(resultado, { resposta: { ...LINHA, ...RELATO, registrado_por: AUTORA } });
     assert.deepEqual(chamadas, [
       ['buscarCabecalho', 'token', 42],
       ['buscarVinculo', 'token', 7],
       ['buscarRelatoCompleto', 'token', 42],
+      ['buscarRegistro', 'token', 42],
     ]);
   });
+
+  for (const [nome, linhas] of [['sem quem registrou', [{ registrado_por: null }]], ['sem linha do banco', []]]) {
+    test(`${nome}, registrado_por é null`, async () => {
+      const { resultado } = await consultar({ buscarRegistro: { dados: linhas } });
+      assert.deepEqual(resultado, { resposta: { ...LINHA, ...RELATO, registrado_por: null } });
+    });
+  }
 
   for (const [nome, vinculos] of [
     ['morador', [{ papel: 'morador' }]], ['prestador', [{ papel: 'prestador' }]], ['sem vínculo', []],
@@ -65,12 +76,13 @@ describe('consultarDetalhe', () => {
     assert.equal(chamadas.length, 0);
   });
 
-  test('relato vazio na última leitura é nao_encontrada', async () => {
-    const { resultado } = await consultar({ buscarRelatoCompleto: { dados: [] } });
+  test('relato que some depois das conferências é nao_encontrada, sem ler quem registrou', async () => {
+    const { resultado, chamadas } = await consultar({ buscarRelatoCompleto: { dados: [] } });
     assert.deepEqual(resultado, { falha: 'nao_encontrada' });
+    assert.equal(chamadas.at(-1)[0], 'buscarRelatoCompleto');
   });
 
-  for (const leitura of ['buscarCabecalho', 'buscarVinculo', 'buscarRelatoCompleto']) {
+  for (const leitura of ['buscarCabecalho', 'buscarVinculo', 'buscarRelatoCompleto', 'buscarRegistro']) {
     test(`a falha de ${leitura} é devolvida como veio`, async () => {
       const { resultado } = await consultar({ [leitura]: { falha: 'sessao_invalida' } });
       assert.deepEqual(resultado, { falha: 'sessao_invalida' });

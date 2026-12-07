@@ -11,6 +11,8 @@ const CABECALHO = 'fila_ocorrencias?select=numero,condominio_id,condominio,local
 const VINCULO = 'vinculos?select=papel&condominio_id=eq.1';
 const RELATO = 'ocorrencias?select=descricao,complementos:complementos_ocorrencia(ordem,pergunta,resposta)'
   + '&complementos.order=ordem&id=eq.42';
+const REGISTRO = 'rpc/registro_da_ocorrencia?p_id=42';
+const AUTORA = { usuario_id: '00000000-0000-0000-0000-0000000000a1', nome_completo: 'Marina Moradora Vista' };
 
 const NAO_ENCONTRADA = { error: 'nao_encontrada', mensagem: 'Ocorrência não encontrada.' };
 
@@ -33,25 +35,38 @@ describe('GET /ocorrencias/{numero}', () => {
   const cabecalho = { corpo: [linha] };
   const sindico = { corpo: [{ papel: 'sindico' }] };
   const relato = (complementos, descricao = 'Tem água na rampa da garagem') => ({ corpo: [{ descricao, complementos }] });
+  const registro = (registradoPor = AUTORA) => ({ corpo: [{ registrado_por: registradoPor }] });
 
   for (const quantos of [0, 1, 2]) {
     test(`devolve o relato com ${quantos} par(es), na ordem do banco`, async () => {
       const complementos = PARES.slice(0, quantos);
-      cenario.supabase.responder(cabecalho, sindico, relato(complementos));
+      cenario.supabase.responder(cabecalho, sindico, relato(complementos), registro());
       await conferirJson(await pedirDetalhe(), 200, {
-        ...linha, descricao: 'Tem água na rampa da garagem', complementos,
+        ...linha, descricao: 'Tem água na rampa da garagem', complementos, registrado_por: AUTORA,
       });
-      assert.equal(cenario.supabase.pedidos.length, 3);
+      assert.equal(cenario.supabase.pedidos.length, 4);
       conferirPedido(cenario.supabase.pedidos[0], CABECALHO);
       conferirPedido(cenario.supabase.pedidos[1], VINCULO);
       conferirPedido(cenario.supabase.pedidos[2], RELATO);
+      conferirPedido(cenario.supabase.pedidos[3], REGISTRO);
+    });
+  }
+
+  for (const [nome, retorno] of [
+    ['ocorrência sem quem registrou', registro(null)], ['banco sem linha para o rpc', { corpo: [] }],
+  ]) {
+    test(`${nome} responde registrado_por null`, async () => {
+      cenario.supabase.responder(cabecalho, sindico, relato([]), retorno);
+      await conferirJson(await pedirDetalhe(), 200, {
+        ...linha, descricao: 'Tem água na rampa da garagem', complementos: [], registrado_por: null,
+      });
     });
   }
 
   test('devolve a descrição de 2000 caracteres inteira', async () => {
     const descricao = 'á'.repeat(2000);
-    cenario.supabase.responder(cabecalho, sindico, relato([], descricao));
-    await conferirJson(await pedirDetalhe(), 200, { ...linha, descricao, complementos: [] });
+    cenario.supabase.responder(cabecalho, sindico, relato([], descricao), registro());
+    await conferirJson(await pedirDetalhe(), 200, { ...linha, descricao, complementos: [], registrado_por: AUTORA });
   });
 
   test('quem enxerga a ocorrência e não é síndico responde 403 sem ler o relato', async () => {
@@ -81,10 +96,13 @@ describe('GET /ocorrencias/{numero}', () => {
   test('relato que some entre as leituras responde 404', async () => {
     cenario.supabase.responder(cabecalho, sindico, { corpo: [] });
     await conferirJson(await pedirDetalhe(), 404, NAO_ENCONTRADA);
+    assert.equal(cenario.supabase.pedidos.length, 3);
+    conferirPedido(cenario.supabase.pedidos[2], RELATO);
   });
 
   for (const [consulta, antes] of [
     ['da fila', []], ['do vínculo', [cabecalho]], ['do relato', [cabecalho, sindico]],
+    ['de quem registrou', [cabecalho, sindico, relato([])]],
   ]) {
     for (const [nome, retorno] of SESSAO_RECUSADA) {
       test(`sessão expirada na consulta ${consulta} (${nome}) responde 401`, async () => {

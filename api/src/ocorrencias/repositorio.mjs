@@ -70,6 +70,9 @@ export const repositorioOcorrencias = {
     'ocorrencias?select=descricao,complementos:complementos_ocorrencia(ordem,pergunta,resposta)'
       + `&complementos.order=ordem&id=eq.${id}`, token),
 
+  // ORB-120: quem registrou. O nome de outra pessoa só sai por função, que confere o síndico.
+  buscarRegistro: (token, id) => consultar(`rpc/registro_da_ocorrencia?p_id=${id}`, token),
+
   // ORB-87: decisão do síndico. O banco confere o papel e decide entre confirmada e corrigida.
   classificar: (token, numero, slug) => gravarPorRpc('classificar_ocorrencia', {
     p_numero: numero, p_slug: slug,

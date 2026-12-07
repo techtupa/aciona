@@ -443,7 +443,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       return { resposta: { numero: linha.numero, classificacao: montarClassificacao(linha) } };
     },
 
-    // ORB-120: o relato completo, só para o síndico. Quem não enxerga a ocorrência (RLS) recebe 404;
+    // ORB-120: o relato completo e quem registrou, só para o síndico. Quem não enxerga a ocorrência (RLS) recebe 404;
     // quem enxerga e não é síndico recebe 403, antes de a descrição ser lida.
     async consultarDetalhe(token, numero) {
       const id = lerNumero(numero);
@@ -460,7 +460,10 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       const relato = await repositorio.buscarRelatoCompleto(token, id);
       if (relato.falha) return relato;
       if (relato.dados.length === 0) return { falha: 'nao_encontrada' };
-      return { resposta: { ...linha, ...relato.dados[0] } };
+      const registro = await repositorio.buscarRegistro(token, id);
+      if (registro.falha) return registro;
+      const { registrado_por = null } = registro.dados[0] ?? {};
+      return { resposta: { ...linha, ...relato.dados[0], registrado_por } };
     },
 
     // ORB-98: recupera a sugestão das ocorrências que nunca tiveram tentativa (o morador saiu da página
