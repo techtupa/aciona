@@ -159,7 +159,7 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
   | 405 | `method_not_allowed` | `PUT`, `PATCH`, `DELETE` ou `HEAD`. Traz `Allow: GET, POST, OPTIONS` | `{"error":"method_not_allowed"}` |
   | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
 
-- **Testes:** `test/ocorrencias-consulta.test.mjs` (contrato) e `test/ocorrencias-servico.test.mjs` (`validarCondominio` e a regra do vínculo). A `classificacao` e a `prioridade` de cada item estão em `test/ocorrencias-consulta.test.mjs` e `test/ocorrencias-prioridade-servico.test.mjs`; o `responsavel`, em `test/ocorrencias-consulta.test.mjs`, e no banco em `supabase/tests/37_responsavel_da_ocorrencia.test.sql`.
+- **Testes:** `test/ocorrencias-consulta.test.mjs` (contrato) e `test/ocorrencias-servico.test.mjs` (`validarCondominio` e a regra do vínculo). A `classificacao` e a `prioridade` de cada item estão em `test/ocorrencias-consulta.test.mjs` e `test/ocorrencias-prioridade-servico.test.mjs`; o `responsavel`, em `test/ocorrencias-consulta.test.mjs`, e no banco em `supabase/tests/38_responsavel_da_ocorrencia.test.sql`.
 
 ## GET /meus-condominios
 
@@ -268,7 +268,7 @@ As pessoas elegíveis a responsável num condomínio, para o síndico escolher q
   | 405 | `method_not_allowed` | `POST`, `PUT`, `DELETE` ou `HEAD`. Traz `Allow: GET, OPTIONS` | `{"error":"method_not_allowed"}` |
   | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco que não é a recusa acima, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
 
-- **Banco:** `supabase/tests/24_pessoas_elegiveis.test.sql` confere a regra (síndico do condomínio e conta ativa, 42501 nos outros casos, áreas ativas, busca, ordem, telefone do perfil ou nulo), e `38_pessoas_elegiveis_area.test.sql`, o filtro e a ordem por área. A API chama `GET /rest/v1/rpc/pessoas_elegiveis` com `p_condominio_id`, `p_busca`, `p_area_id`, `p_area_primeiro`, `order=atende_area.desc,nome_completo.asc,usuario_id.asc`, `limit` e `offset`; o 42501 do banco vira o 403. A coluna `atende_area` serve só à ordem e não sai na resposta.
+- **Banco:** `supabase/tests/24_pessoas_elegiveis.test.sql` confere a regra (síndico do condomínio e conta ativa, 42501 nos outros casos, áreas ativas, busca, ordem, telefone do perfil ou nulo), e `39_pessoas_elegiveis_area.test.sql`, o filtro e a ordem por área. A API chama `GET /rest/v1/rpc/pessoas_elegiveis` com `p_condominio_id`, `p_busca`, `p_area_id`, `p_area_primeiro`, `order=atende_area.desc,nome_completo.asc,usuario_id.asc`, `limit` e `offset`; o 42501 do banco vira o 403. A coluna `atende_area` serve só à ordem e não sai na resposta.
 - **Testes:** `test/condominios-pessoas-elegiveis.test.mjs` (contrato), `test/condominios-servico.test.mjs` (montagem da lista, `validarBusca` e a tradução do 42501) e `test/rotas.test.mjs` (405 e CORS).
 
 ## Responsáveis por área e condomínio (ORB-57)
@@ -490,7 +490,7 @@ Do erro do banco na gravação ao HTTP:
 | `P0002` | ocorrência inexistente | 404 | `nao_encontrada` |
 | outro | erro desconhecido do banco | 503 | `falha_gravacao` |
 
-- **Banco:** `supabase/tests/35` a `37` conferem o histórico imutável, quem encaminha, o reenvio, o conflito, a elegibilidade e quem enxerga o responsável. A API lê `fila_ocorrencias` e `vinculos`, chama `GET /rest/v1/rpc/encaminhamento_da_ocorrencia?p_id=` e grava por `POST /rest/v1/rpc/encaminhar_ocorrencia` (`p_usuario_id` nulo em `assumir`).
+- **Banco:** `supabase/tests/36` a `38` conferem o histórico imutável, quem encaminha, o reenvio, o conflito, a elegibilidade e quem enxerga o responsável. A API lê `fila_ocorrencias` e `vinculos`, chama `GET /rest/v1/rpc/encaminhamento_da_ocorrencia?p_id=` e grava por `POST /rest/v1/rpc/encaminhar_ocorrencia` (`p_usuario_id` nulo em `assumir`).
 - **Testes:** `test/ocorrencias-encaminhamento.test.mjs` (contrato), `test/ocorrencias-encaminhamento-servico.test.mjs` (regras do serviço) e `test/rotas.test.mjs` (401, 405 e CORS).
 
 ## GET /areas

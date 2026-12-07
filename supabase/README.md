@@ -343,9 +343,9 @@ Definido em `migrations/20261207061215_encaminhamento_de_ocorrencias.sql`: o his
 
 | Arquivo em `tests/` | Cobertura |
 | --- | --- |
-| `35_eventos_ocorrencia` | Estrutura, índice, RLS e sem acesso direto; histórico imutável (`DELETE` e `UPDATE` barrados, só o autor pode virar nulo); `RESTRICT` na ocorrência e no responsável |
-| `36_encaminhar_ocorrencia` | Assumir (inclusive com o usuário nulo) e delegar; repetição sem segundo evento; outro responsável e resolvida (`23505`); não elegíveis com a mesma recusa; morador, prestador, outro condomínio, conta bloqueada e `anon` recusados |
-| `37_responsavel_da_ocorrencia` | O síndico vê o responsável e o autor na fila e na função, com o desempate pela maior `id`; morador, prestador, outro condomínio e conta bloqueada não veem, sem erro; ocorrência sem encaminhamento continua na fila |
-| `38_pessoas_elegiveis_area` | `area_id` filtra; `area_primeiro` ordena sem tirar ninguém; sem os dois, a lista de antes; área inativa ou inexistente |
+| `36_eventos_ocorrencia` | Estrutura, índice, RLS e sem acesso direto; histórico imutável (`DELETE` e `UPDATE` barrados, só o autor pode virar nulo); `RESTRICT` na ocorrência e no responsável |
+| `37_encaminhar_ocorrencia` | Assumir (inclusive com o usuário nulo) e delegar; repetição sem segundo evento; outro responsável e resolvida (`23505`); não elegíveis com a mesma recusa; morador, prestador, outro condomínio, conta bloqueada e `anon` recusados |
+| `38_responsavel_da_ocorrencia` | O síndico vê o responsável e o autor na fila e na função, com o desempate pela maior `id`; morador, prestador, outro condomínio e conta bloqueada não veem, sem erro; ocorrência sem encaminhamento continua na fila |
+| `39_pessoas_elegiveis_area` | `area_id` filtra; `area_primeiro` ordena sem tirar ninguém; sem os dois, a lista de antes; área inativa ou inexistente |
 
 A corrida entre duas sessões está em `docs/evidencias/2026-12-07-orb-116-corrida-encaminhamento.txt`.
