@@ -214,6 +214,7 @@ O relato completo de uma ocorrência, com as perguntas e respostas complementare
   | 401 | `sessao_invalida` | token inválido ou expirado | `{"error":"sessao_invalida","mensagem":"Sua sessão expirou. Entre de novo."}` |
   | 403 | `sem_acesso` | a pessoa enxerga a ocorrência, mas não é síndico do condomínio | `{"error":"sem_acesso","mensagem":"Sua conta não tem acesso a este condomínio."}` |
   | 404 | `nao_encontrada` | número fora do formato, que não existe ou que a pessoa não enxerga (outro condomínio, prestador, conta bloqueada), sempre com a mesma resposta | `{"error":"nao_encontrada","mensagem":"Ocorrência não encontrada."}` |
+  | 405 | `method_not_allowed` | `POST`, `PUT`, `DELETE` ou `HEAD`. Traz `Allow: GET, OPTIONS` | `{"error":"method_not_allowed"}` |
   | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
 
 - **Testes:** `test/ocorrencias-detalhe.test.mjs` (contrato), `test/ocorrencias-detalhe-servico.test.mjs` (regras do serviço) e `test/rotas.test.mjs` (401, 405 e CORS). Quem enxerga o quê está no banco: `supabase/tests/17_conta_ativa.test.sql`, `20_papel_prestador.test.sql` e `32_complementos_ocorrencia.test.sql`.
