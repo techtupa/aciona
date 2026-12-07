@@ -1,19 +1,6 @@
-# React + Vite
+# Front do Aciona
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
-
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+A interface do Aciona, em React e Vite: login, registro de ocorrência, fila do síndico e responsáveis do condomínio. Como rodar, as rotas e a estrutura estão no [README da raiz](../README.md); as regras para mudanças, no [AGENTS.md](AGENTS.md).
 
 ## Design
 
@@ -25,6 +12,15 @@ Tela nova ou mudança visual segue o [DESIGN.md](DESIGN.md). Os prints das telas
 
 - **Tela de responsáveis (ORB-58):** a lógica fica em módulos puros de `src/responsaveis/` e o cliente em `src/services/api.js`. Os testes (`test/*-responsaveis.test.mjs` e `test/elegiveis.test.mjs`) usam um `fetch` falso e não precisam de servidor. A renderização (JSX e CSS) não tem teste automatizado: é conferida por `npm run lint`, `npm run build` e no navegador ([evidência](../docs/evidencias/2026-12-03-orb-58-conferencia-no-navegador.txt)).
 - **Publicação (`ops/publicar-front`):** as conferências que não precisam de servidor rodam sempre. O espelhamento por FTPS roda contra um servidor FTPS descartável, num contêiner com certificado autoassinado, e precisa do `lftp` e do Docker com a imagem que o teste indica (`docker pull ...`). Sem eles, essa parte é pulada e o aviso diz o que falta. Precisa também do Node.js 24 e do `git`.
+
+## Testes no CI
+
+O workflow `verify-web` (`.github/workflows/verify-web.yml`) roda em todo PR para a `develop` que altere `web/**` ou o próprio workflow: `npm ci`, `npm run lint`, `npm test` e `npm run build`, os mesmos comandos de "Antes do PR". O Node vem do `web/.nvmrc`, o mesmo arquivo que o `publicar-stage.yml` usa; para trocar a versão, troque só o `web/.nvmrc`.
+
+- O CI testa a junção do PR com a `develop`. O resultado vale para a `develop` do momento do último push. Se a `develop` andar, atualize a branch para o CI rodar de novo.
+- Não usa segredo nem as variáveis do ambiente `aciona-front`: o build sai sem as `VITE_*`. Quem confere que a publicação tem as variáveis é o job da `stage`.
+- O espelhamento por FTPS (`ops/publicar-front`) é pulado no CI, porque o runner não tem o `lftp` nem a imagem do servidor FTPS; as conferências que não precisam de servidor rodam. O resumo do job lista os blocos pulados, com o motivo.
+- Por enquanto o check só informa: ele não bloqueia o merge. Torná-lo obrigatório muda a proteção da `develop` e é decisão do time com a revisora.
 
 ## Responsáveis do condomínio (ORB-58)
 

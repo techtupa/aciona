@@ -9,6 +9,7 @@ import Textarea from '../components/Textarea'
 import PerguntasComplementares from '../components/PerguntasComplementares'
 import { lerToken, supabase } from '../lib/supabase'
 import { LIMITE_DESCRICAO, LIMITE_LOCAL } from '../ocorrencias/perguntas'
+import { condominiosDeOcorrencia } from '../ocorrencias/papeis'
 import { ACAO, derivar, estadoInicial, reducer } from '../ocorrencias/fluxo'
 import {
     buscarMeusCondominios,
@@ -124,8 +125,8 @@ function NovaOcorrencia() {
                 return
             }
 
-            const condominios = resposta.dados?.condominios
-            if (!resposta.ok || !Array.isArray(condominios)) {
+            const lista = resposta.dados?.condominios
+            if (!resposta.ok || !Array.isArray(lista)) {
                 setEstadoCondominio({
                     param: condominioParam,
                     carregando: false,
@@ -136,14 +137,11 @@ function NovaOcorrencia() {
                 return
             }
 
+            const condominios = condominiosDeOcorrencia(lista)
             if (condominios.length === 0) {
-                setEstadoCondominio({
-                    param: condominioParam,
-                    carregando: false,
-                    condominio: null,
-                    erro: 'Sua conta ainda não está ligada a nenhum condomínio. Fale com o síndico.',
-                    podeTentarNovamente: false,
-                })
+                await supabase.auth.signOut({ scope: 'local' })
+                if (!ativo) return
+                navigate('/login', { replace: true, state: { aviso: 'sem_acesso' } })
                 return
             }
 

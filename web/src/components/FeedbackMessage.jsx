@@ -1,10 +1,11 @@
 ﻿import './FeedbackMessage.css'
 
-function FeedbackMessage({ variant = 'success', title, children }) {
+function FeedbackMessage({ id, variant = 'success', title, children }) {
     const isError = variant === 'error'
 
     return (
         <section
+            id={id}
             className={`feedback-message feedback-message--${variant}`}
             role={isError ? 'alert' : 'status'}
             aria-atomic="true"
