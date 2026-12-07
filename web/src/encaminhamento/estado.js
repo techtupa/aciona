@@ -59,7 +59,7 @@ export function estadoInicial() {
     pedido: null,
     ultimoPedido: 0,
     aviso: null, // { tipo: 'erro', texto }
-    salvou: false,
+    focarResultado: false, // as ações saíram da tela depois de um envio
   }
 }
 
@@ -99,6 +99,7 @@ function aoCarregar(estado, { cargaId, dados, areas, designacoes, nome }) {
     ...LISTA_VAZIA,
     carga: 'pronta',
     recarregando: false,
+    focarResultado: estado.recarregando,
     dados,
     areas,
     designacoes,
@@ -197,7 +198,7 @@ function aoEnviar(estado) {
 
 function aoConfirmar(estado, { pedidoId, dados }) {
   if (estado.pedido?.id !== pedidoId) return estado
-  return { ...estado, pedido: null, pedidoDaLista: null, dados, salvou: true }
+  return { ...estado, pedido: null, pedidoDaLista: null, dados, focarResultado: true }
 }
 
 const erro = (texto) => ({ tipo: 'erro', texto })
@@ -274,6 +275,9 @@ export function derivar(estado, { condominio, agora }) {
   const sugerida = sugerirResponsavel({ ...estado, classificacao: dados.classificacao })
   const ocupado = Boolean(estado.pedido) || estado.recarregando
   const escolhida = pessoas.some((pessoa) => pessoa.usuario_id === pessoaId)
+  const semEscolha = acao === 'delegar' && !escolhida
+  // Depois de um envio o foco está no botão, e `disabled` o tiraria de lá.
+  const guardaFoco = ocupado || Boolean(estado.aviso)
   let opcaoVazia = TEXTOS.selecionePessoa
   if (pagina === 0 && pedidoDaLista) opcaoVazia = TEXTOS.carregando
   else if (listaSemNinguem(estado)) opcaoVazia = TEXTOS.nenhumaPessoa
@@ -301,8 +305,9 @@ export function derivar(estado, { condominio, agora }) {
     maisDesabilitado: ocupado || pedidoDaLista !== null,
     quemAssume: textoDeQuemAssume(estado.nome, condominio),
     salvando: Boolean(estado.pedido),
-    salvarDesabilitado: ocupado || (acao === 'delegar' && !escolhida),
+    salvarDesabilitado: semEscolha && !guardaFoco,
+    salvarIndisponivel: guardaFoco && (ocupado || semEscolha),
     aviso: estado.aviso,
-    salvou: estado.salvou,
+    focarResultado: estado.focarResultado,
   }
 }

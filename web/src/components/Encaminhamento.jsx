@@ -68,7 +68,6 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
     const { numero, condominio, condominio_id: condominioId } = ocorrencia
     const [estado, dispatch] = useReducer(reducer, undefined, estadoInicial)
     const vista = derivar(estado, { condominio })
-    const aviso = useRef(null)
     const resultado = useRef(null)
     const status = estado.dados?.status
 
@@ -101,14 +100,11 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
         if (vista.naoEncontrada) onNaoEncontrada()
     }, [vista.naoEncontrada, onNaoEncontrada])
 
-    // O botão fica desabilitado durante o envio e perde o foco: ele vai para o aviso ou para o resultado.
+    // Quando as ações saem da tela, o foco vai para o resultado. Nas falhas ele fica no botão de salvar,
+    // e o aviso é anunciado pelo role="alert".
     useEffect(() => {
-        if (estado.aviso) aviso.current?.focus()
-    }, [estado.aviso])
-
-    useEffect(() => {
-        if (estado.salvou) resultado.current?.focus()
-    }, [estado.salvou])
+        if (estado.focarResultado) resultado.current?.focus()
+    }, [estado.focarResultado])
 
     // O pedido sai daqui, e não de um efeito, para não ir duas vezes no StrictMode.
     function salvar() {
@@ -156,6 +152,19 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
         )
     }
 
+    // Durante o envio o botão segue focável; quem impede o segundo envio é o reducer.
+    function renderSalvar(rotulo) {
+        return (
+            <Button
+                onClick={salvar}
+                disabled={vista.salvarDesabilitado}
+                aria-disabled={vista.salvarIndisponivel || undefined}
+            >
+                {vista.salvando ? TEXTOS.salvando : rotulo}
+            </Button>
+        )
+    }
+
     function renderDelegar() {
         return (
             <>
@@ -197,9 +206,7 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
                     </Button>
                 )}
 
-                <Button onClick={salvar} disabled={vista.salvarDesabilitado}>
-                    {vista.salvando ? TEXTOS.salvando : TEXTOS.salvar}
-                </Button>
+                {renderSalvar(TEXTOS.salvar)}
             </>
         )
     }
@@ -211,9 +218,7 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
                 <p className="encaminhamento__dica">{vista.quemAssume}</p>
                 <p className="encaminhamento__dica">{TEXTOS.avisoAoAssumir}</p>
 
-                <Button onClick={salvar} disabled={vista.salvarDesabilitado}>
-                    {vista.salvando ? TEXTOS.salvando : TEXTOS.assumirOcorrencia}
-                </Button>
+                {renderSalvar(TEXTOS.assumirOcorrencia)}
             </>
         )
     }
@@ -278,7 +283,7 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
         return (
             <>
                 {vista.aviso && (
-                    <div ref={aviso} tabIndex={-1} className="encaminhamento__aviso">
+                    <div className="encaminhamento__aviso">
                         <FeedbackMessage variant="error" title={vista.aviso.texto} />
                     </div>
                 )}

@@ -119,6 +119,11 @@ describe('carga do encaminhamento', () => {
     })
   }
 
+  test('ao abrir uma ocorrência já encaminhada, o foco não é movido', () => {
+    const estado = carregar(estadoInicial(), respostas(ENCAMINHADA))
+    assert.equal(ver(estado).focarResultado, false)
+  })
+
   test('tentar de novo faz outra leitura, e a antiga é descartada', () => {
     const falha = carregar(estadoInicial(), { ...respostas(), areas: erro(503) })
     const novo = fazer(falha, ACAO.TENTAR_DE_NOVO)
@@ -238,7 +243,18 @@ describe('salvar', () => {
     const enviando = enviar(pronta())
     assert.equal(enviar(enviando), enviando)
     assert.equal(escolher(enviando, 'u-ana'), enviando)
-    assert.equal(ver(enviando).salvarDesabilitado, true)
+  })
+
+  test('durante o envio o botão continua focável, só marcado como indisponível', () => {
+    const vista = ver(enviar(pronta()))
+    assert.equal(vista.salvarDesabilitado, false)
+    assert.equal(vista.salvarIndisponivel, true)
+  })
+
+  test('antes de enviar, sem pessoa escolhida, o botão fica desabilitado', () => {
+    const vista = ver(pronta([ANA]))
+    assert.equal(vista.salvarDesabilitado, true)
+    assert.equal(vista.salvarIndisponivel, false)
   })
 
   test('sucesso mostra o responsável, o status novo e a linha, sem ações', () => {
@@ -251,7 +267,7 @@ describe('salvar', () => {
       autoria: 'Sérgio · Hoje, 18:42',
     })
     assert.equal(vista.podeEncaminhar, false)
-    assert.equal(vista.salvou, true)
+    assert.equal(vista.focarResultado, true)
   })
 
   test('resposta de pedido antigo é descartada', () => {
@@ -269,6 +285,7 @@ describe('salvar', () => {
       const estado = responder(enviar(escolher(pronta(), 'u-ana')), resposta)
       assert.equal(ver(estado).pessoaId, 'u-ana')
       assert.equal(ver(estado).salvarDesabilitado, false)
+      assert.equal(ver(estado).salvarIndisponivel, false)
       assert.deepEqual(ver(estado).aviso, {
         tipo: 'erro',
         texto: 'Não foi possível salvar. Sua seleção foi mantida. Tente novamente.',
@@ -286,13 +303,21 @@ describe('salvar', () => {
     assert.equal(ver(estado).pessoaId, '')
     assert.equal(estado.pedidoDaLista.pagina, 1)
     assert.equal(ver(estado).aviso.texto, 'Escolha uma pessoa elegível neste condomínio.')
+    // O foco está no botão: ele não pode ser desabilitado enquanto ninguém é escolhido.
+    assert.equal(ver(estado).salvarDesabilitado, false)
+    assert.equal(ver(estado).salvarIndisponivel, true)
+    assert.equal(enviar(estado), estado)
   })
 
   test('conflito: avisa, lê de novo e mostra o responsável que ficou', () => {
     let estado = responder(enviar(pronta()), erro(409, { error: 'responsavel_alterado' }))
     assert.equal(estado.cargaId, 1)
-    assert.equal(ver(estado).salvarDesabilitado, true)
+    assert.equal(ver(estado).salvarDesabilitado, false)
+    assert.equal(ver(estado).salvarIndisponivel, true)
+    assert.equal(enviar(estado), estado)
     estado = carregar(estado, respostas(ENCAMINHADA))
+    // O botão deixa de existir: o foco vai para o resultado.
+    assert.equal(ver(estado).focarResultado, true)
     assert.equal(ver(estado).responsavelAtual, 'Paulo')
     assert.equal(ver(estado).podeEncaminhar, false)
     assert.equal(
