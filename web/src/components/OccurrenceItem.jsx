@@ -1,8 +1,9 @@
 
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import StatusBadge from './StatusBadge'
 import './OccurrenceItem.css'
-import { MapPin } from 'lucide-react'
+import { ChevronRight, MapPin } from 'lucide-react'
 import { STATUS } from '../ocorrencias/status'
 
 function OccurrenceItem({
@@ -187,6 +188,14 @@ function OccurrenceItem({
                     {formattedDate}
                 </time>
             </div>
+
+            <Link
+                className="occurrence-item__open"
+                to={`/ocorrencias/${occurrence.number}`}
+                aria-label={`Abrir ocorrência ${occurrence.number}`}
+            >
+                <ChevronRight size={20} aria-hidden="true" />
+            </Link>
         </article>
     )
 }

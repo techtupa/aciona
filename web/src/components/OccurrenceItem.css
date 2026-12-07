@@ -19,6 +19,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--spacing-8);
+    flex: 1;
     min-width: 0;
 }
 
@@ -49,6 +50,22 @@
     color: var(--color-text-secondary);
 }
 
+.occurrence-item__open {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-sm);
+    color: var(--color-primary);
+}
+
+.occurrence-item__open:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
 .occurrence-item__location {
     display: flex;
     align-items: center;
@@ -59,9 +76,18 @@
 
 @media (max-width: 480px) {
     .occurrence-item {
+        position: relative;
         align-items: flex-start;
         flex-direction: column;
         padding: var(--spacing-16);
+        padding-right: var(--spacing-64);
+    }
+
+    .occurrence-item__open {
+        position: absolute;
+        top: 50%;
+        right: var(--spacing-10);
+        transform: translateY(-50%);
     }
 
     .occurrence-item__details {
