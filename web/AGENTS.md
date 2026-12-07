@@ -22,4 +22,4 @@ Valem para qualquer alteração em `web/`. Como rodar e a organização do códi
 
 ## Antes do PR
 
-- `npm test`, `npm run lint` e `npm run build`, sem erro.
+- `npm test`, `npm run lint` e `npm run build`, sem erro. O CI do PR (`verify-web`) roda os mesmos comandos no Node do `web/.nvmrc`; o resultado aparece no PR, e o revisor confere nele.

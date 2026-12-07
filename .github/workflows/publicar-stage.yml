@@ -91,7 +91,7 @@ jobs:
           fi
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: '24.16.0'
+          node-version-file: 'web/.nvmrc'
       - name: Instalar o lftp
         run: |
           sudo apt-get update -qq
@@ -169,7 +169,7 @@ jobs:
           fi
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: '24.16.0'
+          node-version-file: 'web/.nvmrc'
       - name: Instalar o lftp
         run: |
           sudo apt-get update -qq
