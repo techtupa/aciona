@@ -161,12 +161,12 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
 
 ## GET /ocorrencias/{numero}
 
-O relato completo de uma ocorrência, com as perguntas e respostas complementares (ORB-120). A fila só traz o `resumo`.
+O relato completo de uma ocorrência, com as perguntas e respostas complementares e quem a registrou (ORB-120). A fila só traz o `resumo`.
 
 - **Autenticação:** Bearer. Sem ele, 401 `nao_autenticado`. Só o síndico do condomínio da ocorrência consulta; quem a enxerga mas não é síndico (o morador que registrou) recebe 403.
 - **Entrada:** só o `{numero}` no caminho, no formato que o banco gera: `AC-` e pelo menos 4 dígitos, sem zeros a mais à esquerda (`AC-0042`, nunca `AC-42`, `AC-00042` nem `ac-0042`).
 - **Sem paginação:** é uma ocorrência só, com no máximo 2 complementos. Parâmetros na URL são ignorados.
-- **Ordem das conferências:** token, número, a ocorrência no banco, o papel da pessoa no condomínio dela e, só para o síndico, a descrição e os complementos. Número fora do formato responde 404 sem consultar o banco.
+- **Ordem das conferências:** token, número, a ocorrência no banco, o papel da pessoa no condomínio dela e, só para o síndico, a descrição e os complementos e, por último, quem registrou. Número fora do formato responde 404 sem consultar o banco.
 - **Sucesso:** 200
 
   ```json
@@ -182,11 +182,12 @@ O relato completo de uma ocorrência, com as perguntas e respostas complementare
     "complementos": [
       { "ordem": 1, "pergunta": "A água continua correndo agora?", "resposta": "Sim, sem parar." },
       { "ordem": 2, "pergunta": "A água chegou a algum equipamento elétrico?", "resposta": "Ainda não." }
-    ]
+    ],
+    "registrado_por": { "usuario_id": "00000000-0000-0000-0000-0000000000a1", "nome_completo": "Marina Moradora Vista" }
   }
   ```
 
-  Ocorrência registrada sem complementos:
+  Ocorrência sem complementos e sem quem registrou:
 
   ```json
   {
@@ -198,13 +199,15 @@ O relato completo de uma ocorrência, com as perguntas e respostas complementare
     "status": "registrada",
     "criado_em": "2026-12-05T01:10:02.518734+00:00",
     "descricao": "Lâmpada apagada",
-    "complementos": []
+    "complementos": [],
+    "registrado_por": null
   }
   ```
 
   - `resumo`, `status` e `criado_em`: como na [fila](#get-ocorrencias).
   - `descricao`: inteira, como foi gravada. O registro pela API aceita até 2000 caracteres.
   - `complementos`: os pares respondidos no registro, em ordem de `ordem` (1 e 2); `[]` quando não há nenhum.
+  - `registrado_por`: `{ "usuario_id", "nome_completo" }` da conta que registrou a ocorrência, ou `null` quando o banco não tem essa informação (ocorrência sem `criado_por`, como as antigas ou as de uma conta apagada). `nome_completo` é `null` quando a conta não tem perfil. Telefone e e-mail não vêm. A data do registro é o `criado_em`.
   - Responsável e classificação não vêm aqui: são do encaminhamento (ORB-116).
 - **Erros:**
 
@@ -217,7 +220,7 @@ O relato completo de uma ocorrência, com as perguntas e respostas complementare
   | 405 | `method_not_allowed` | `POST`, `PUT`, `DELETE` ou `HEAD`. Traz `Allow: GET, OPTIONS` | `{"error":"method_not_allowed"}` |
   | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
 
-- **Testes:** `test/ocorrencias-detalhe.test.mjs` (contrato), `test/ocorrencias-detalhe-servico.test.mjs` (regras do serviço) e `test/rotas.test.mjs` (401, 405 e CORS). Quem enxerga o quê está no banco: `supabase/tests/17_conta_ativa.test.sql`, `20_papel_prestador.test.sql` e `32_complementos_ocorrencia.test.sql`.
+- **Testes:** `test/ocorrencias-detalhe.test.mjs` (contrato), `test/ocorrencias-detalhe-servico.test.mjs` (regras do serviço) e `test/rotas.test.mjs` (401, 405 e CORS). Quem enxerga o quê está no banco: `supabase/tests/17_conta_ativa.test.sql`, `20_papel_prestador.test.sql`, `32_complementos_ocorrencia.test.sql` e `40_registro_da_ocorrencia.test.sql`, este da função `registro_da_ocorrencia`, que a API chama em `GET /rest/v1/rpc/registro_da_ocorrencia?p_id=`.
 
 ## GET /meus-condominios
 
