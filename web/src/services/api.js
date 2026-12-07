@@ -81,16 +81,6 @@ export function sugerirCategoria(token, numero) {
   })
 }
 
-// POST /ocorrencias/{numero}/sugestao-prioridade: pede à API a prioridade sugerida (ORB-95).
-// Igual à categoria: sem corpo, segue mesmo se a pessoa sair da página, e a rota é idempotente
-// (se já houver sugestão, devolve o estado atual sem chamar a IA).
-export function sugerirPrioridade(token, numero) {
-  return chamarApi(`/ocorrencias/${encodeURIComponent(numero)}/sugestao-prioridade`, token, {
-    method: 'POST',
-    keepalive: true,
-  })
-}
-
 // PATCH /ocorrencias/:numero/categoria:
 // confirma ou corrige a categoria escolhida pelo síndico.
 export function classificarOcorrencia(token, numero, categoria) {
