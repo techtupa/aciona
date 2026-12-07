@@ -3,17 +3,14 @@ import { useState } from 'react'
 import StatusBadge from './StatusBadge'
 import './OccurrenceItem.css'
 import { MapPin } from 'lucide-react'
+import { STATUS } from '../ocorrencias/status'
 
 function OccurrenceItem({
     occurrence,
     categories = [],
     onClassify,
 }) {
-    const statusLabels = {
-        registered: 'Registrada',
-        progress: 'Em atendimento',
-        resolved: 'Resolvida',
-    }
+    const status = STATUS[occurrence.status]
 
     const classification = occurrence.classification
 
@@ -182,8 +179,8 @@ function OccurrenceItem({
             </div>
 
             <div className="occurrence-item__details">
-                <StatusBadge status={occurrence.status}>
-                    {statusLabels[occurrence.status]}
+                <StatusBadge status={status?.variante}>
+                    {status?.rotulo}
                 </StatusBadge>
 
                 <time dateTime={occurrence.createdAt}>

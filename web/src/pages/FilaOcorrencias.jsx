@@ -13,20 +13,13 @@ import {
 } from '../services/api'
 import './FilaOcorrencias.css'
 
-// Situação como a API devolve → situação como o OccurrenceItem espera.
-const STATUS_BY_API = {
-    registrada: 'registered',
-    em_andamento: 'progress',
-    resolvida: 'resolved',
-}
-
 function toOccurrence(item) {
     return {
         id: item.numero,
         number: item.numero,
         summary: item.resumo,
         location: item.local,
-        status: STATUS_BY_API[item.status],
+        status: item.status,
         createdAt: item.criado_em,
         classification: item.classificacao,
     }
