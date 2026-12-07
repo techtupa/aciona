@@ -23,7 +23,7 @@ O síndico precisa assumir uma ocorrência ou delegá-la a alguém do condomíni
 
 - Uma ocorrência já encaminhada não se apaga, e quem já recebeu uma ocorrência não se apaga do Auth sem decisão da equipe sobre o histórico. `TRUNCATE` não é coberto pelo gatilho.
 - Errou o responsável, não há como trocar por esta rota. A troca fica para um card próprio.
-- Quem perde a área ou o vínculo depois de receber a ocorrência continua como responsável dela: o histórico diz o que foi decidido.
+- **Aceito: quem perde a área ou o vínculo depois de receber a ocorrência continua como responsável dela.** A troca não faz parte desta entrega (ORB-20, Escopo: "A primeira entrega cobre a atribuição inicial. A troca de responsável fica para uma próxima etapa."), e a ocorrência não fica presa, porque o síndico pode concluí-la (ORB-21: "o responsável atribuído ou o síndico autorizado conclui").
 - A fila ganha `responsavel` só nos itens do síndico, calculado por linha pela função do item 8.
 - O front não muda neste card.
 
