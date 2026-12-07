@@ -31,6 +31,19 @@ const SEM_SUGESTAO = {
   numero: 'AC-0042', classificacao: { estado: 'a_classificar', sugestao: null, categoria: null },
 };
 
+// ORB-119: depois de um 200, a rota pede a prioridade. Nestes testes ela já existe, então só o estado é lido
+// e a IA não é chamada; o teste espera essa leitura para ela não cair no teste seguinte.
+const PRIORIDADE_JA_SUGERIDA = {
+  corpo: [{ numero: 'AC-0042', sugestao_prioridade: 'alta', prioridade_motivo: 'Ralo transbordando.', prioridade_desatualizada: false }],
+};
+async function aguardar(condicao, mensagem, prazo = 3000) {
+  const fim = Date.now() + prazo;
+  while (!condicao()) {
+    if (Date.now() > fim) assert.fail(mensagem);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 const respostaDaIa = (conteudo) => ({
   corpo: {
     choices: [{ message: { content: JSON.stringify(conteudo) } }],
@@ -60,7 +73,8 @@ describe('POST /ocorrencias/{numero}/sugestao-categoria', () => {
   const sugerir = (numero = 'AC-0042') => cenario.api.pedir(`/ocorrencias/${numero}/sugestao-categoria`, { method: 'POST' });
 
   test('grava a sugestão da IA e responde 200 sugerida', async () => {
-    cenario.supabase.responder({ corpo: [A_CLASSIFICAR] }, { corpo: [RELATO] }, { corpo: CATALOGO }, { corpo: [SUGERIDA] });
+    cenario.supabase.responder({ corpo: [A_CLASSIFICAR] }, { corpo: [RELATO] }, { corpo: CATALOGO }, { corpo: [SUGERIDA] },
+      PRIORIDADE_JA_SUGERIDA);
     ia.responder(respostaDaIa({ categoria: 'hidraulica', motivo: 'Ralo transbordando na rampa.' }));
 
     await conferirJson(await sugerir(), 200, {
@@ -94,12 +108,13 @@ describe('POST /ocorrencias/{numero}/sugestao-categoria', () => {
     assert.equal(corpo.messages[1].content, 'Local: <<<Rampa da garagem>>>\nDescrição: <<<O ralo transbordou com a chuva.>>>');
     assert.deepEqual(corpo.response_format.json_schema.schema.properties.categoria.enum, ['hidraulica', 'outros', 'a_classificar']);
     assert.ok(!pedidoIa.corpo.includes(TOKEN));
+    await aguardar(() => cenario.supabase.pedidos.length === 5, 'a rota deveria pedir a prioridade');
   });
 
   test('já decidida: devolve o estado atual sem chamar a IA', async () => {
     cenario.supabase.responder({
       corpo: [{ ...A_CLASSIFICAR, classificacao: 'corrigida', categoria: 'Outros', categoria_slug: 'outros', sugestao_slug: 'hidraulica', sugestao_nome: 'Vazamentos e hidráulica', sugestao_motivo: 'Ralo.' }],
-    });
+    }, PRIORIDADE_JA_SUGERIDA);
     await conferirJson(await sugerir(), 200, {
       numero: 'AC-0042',
       classificacao: {
@@ -108,7 +123,7 @@ describe('POST /ocorrencias/{numero}/sugestao-categoria', () => {
         categoria: { slug: 'outros', nome: 'Outros' },
       },
     });
-    assert.equal(cenario.supabase.pedidos.length, 1);
+    await aguardar(() => cenario.supabase.pedidos.length === 2, 'a rota deveria pedir a prioridade');
     assert.equal(ia.pedidos.length, 0);
   });
 
@@ -121,12 +136,13 @@ describe('POST /ocorrencias/{numero}/sugestao-categoria', () => {
     test(`${nome}: responde 200 a_classificar e registra só a tentativa`, async () => {
       cenario.supabase.responder({ corpo: [A_CLASSIFICAR] }, { corpo: [RELATO] }, { corpo: CATALOGO }, {
         corpo: [{ ...SUGERIDA, classificacao: 'a_classificar', sugestao_slug: null, sugestao_nome: null, sugestao_motivo: null }],
-      });
+      }, PRIORIDADE_JA_SUGERIDA);
       ia.responder(retornoIa);
       await conferirJson(await sugerir(), 200, SEM_SUGESTAO);
       assert.deepEqual(JSON.parse(cenario.supabase.pedidos[3].corpo), {
         p_numero: 'AC-0042', p_slug: null, p_motivo: null, p_modelo: 'modelo-teste',
       });
+      await aguardar(() => cenario.supabase.pedidos.length === 5, 'a rota deveria pedir a prioridade');
     });
   }
 
@@ -160,9 +176,9 @@ describe('POST /ocorrencias/{numero}/sugestao-categoria sem IA configurada', () 
   after(() => cenario.encerrar());
 
   test('responde 200 a_classificar e não registra tentativa', async () => {
-    cenario.supabase.responder({ corpo: [A_CLASSIFICAR] });
+    cenario.supabase.responder({ corpo: [A_CLASSIFICAR] }, PRIORIDADE_JA_SUGERIDA);
     await conferirJson(await cenario.api.pedir('/ocorrencias/AC-0042/sugestao-categoria', { method: 'POST' }), 200, SEM_SUGESTAO);
-    assert.equal(cenario.supabase.pedidos.length, 1);
+    await aguardar(() => cenario.supabase.pedidos.length === 2, 'a rota deveria pedir a prioridade');
   });
 });
 

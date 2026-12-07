@@ -106,10 +106,20 @@ async function sugerirCategoria(request, response, parametros, { numero }) {
     return;
   }
   sendJson(response, 200, resultado.resposta);
+
+  // ORB-119: com a categoria já respondida (sugerida, decidida ou a_classificar), pede a prioridade, que lê a
+  // categoria que vale. Fica aqui, e não no serviço, para o lote da fila (ORB-98) não encadear. O resultado
+  // não muda a resposta: falha vai só para o log.
+  servico.sugerirPrioridade(token, numero, { origem: 'rota_categoria' })
+    .then((prioridade) => {
+      if (prioridade.falha) console.error('Prioridade encadeada: falha em', numero, prioridade.falha);
+    })
+    .catch((erro) => console.error('Prioridade encadeada: erro inesperado.', erro?.message));
 }
 
-// ORB-95: POST /ocorrencias/{numero}/sugestao-prioridade — o front chama depois do registro, sem corpo e sem
-// esperar a resposta. A API lê relato e complementos do banco, pede a prioridade à IA e grava.
+// ORB-95: POST /ocorrencias/{numero}/sugestao-prioridade — a rota de categoria já encadeia a prioridade
+// (ORB-119); esta continua para pedir de novo (ORB-102) e para os testes. Sem corpo: a API lê relato,
+// complementos e a categoria que vale do banco, pede a prioridade à IA e grava.
 async function sugerirPrioridade(request, response, parametros, { numero }) {
   const token = lerToken(request);
   if (!token) {

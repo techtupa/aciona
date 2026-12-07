@@ -119,7 +119,8 @@ function interpretarErroDoEncaminhamento({ status, corpo }) {
 const comoConsulta = (falha) => (falha === 'falha_gravacao' ? 'falha_consulta' : falha);
 
 // Telemetria da IA: uma linha JSON por chamada, nunca com o texto do relato nem a chave.
-// "origem" só aparece nas chamadas do lote da fila (ORB-98); as da rota seguem como no ORB-87.
+// "origem" só aparece nas chamadas do lote da fila (ORB-98) e na prioridade pedida pela rota de categoria
+// (ORB-119); as das rotas seguem como no ORB-87 e no ORB-95.
 function registrarTelemetriaIa(evento, { modelo, chamada, motivoInvalido, resultado, origem, ...extras }) {
   console.log(JSON.stringify({
     evento,
@@ -402,7 +403,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
 
     // ORB-95: prioridade sugerida pela IA. Falha da IA não é erro: a resposta fica indisponível.
     // Relato, complementos e base vêm de uma leitura só; o banco descarta a resposta se a base mudou.
-    async sugerirPrioridade(token, numero) {
+    async sugerirPrioridade(token, numero, { origem } = {}) {
       const id = lerNumero(numero);
       if (!id) return { falha: 'nao_encontrada' };
 
@@ -422,14 +423,19 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
         return responder(linha);
       }
 
-      // 4. Só local, descrição e complementos vão para a IA; a base fica na API para a gravação.
+      // 4. Vão para a IA só local, descrição, complementos e o nome da categoria que vale com o sinal do peso
+      // (ORB-119, como dica). A base e o slug da categoria ficam na API para a gravação.
       const lido = await repositorio.buscarRelatoPrioridade(token, id);
       if (lido.falha) return lido;
       if (lido.dados.length === 0) return { falha: 'nao_encontrada' };
-      const { local, descricao, complementos, base } = lido.dados[0];
+      const {
+        local, descricao, complementos, base, categoria, categoria_nome: categoriaNome, peso_prioridade: peso,
+      } = lido.dados[0];
 
       const chamada = await ia.completar({
-        mensagens: montarMensagensPrioridade({ local, descricao, complementos }),
+        mensagens: montarMensagensPrioridade({
+          local, descricao, complementos, categoria: categoria ? { nome: categoriaNome, peso } : null,
+        }),
         formato: formatoRespostaPrioridade(),
       });
       const validada = chamada.status === 'ok' ? validarRespostaPrioridade(chamada.conteudo) : null;
@@ -439,7 +445,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       // 5. Grava pelo banco, que não sobrescreve uma sugestão e descarta a resposta sobre um relato que mudou.
       // Sem sugestão válida, a chamada só registra a tentativa.
       const gravacao = await repositorio.registrarPrioridade(token, {
-        numero: linha.numero, nivel, motivo: nivel ? validada.motivo : null, modelo: ia.modelo, base,
+        numero: linha.numero, nivel, motivo: nivel ? validada.motivo : null, modelo: ia.modelo, base, categoria,
       });
       const gravada = gravacao.dados?.[0];
       let resultado;
@@ -456,8 +462,10 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       registrarTelemetriaIa('sugestao_prioridade', {
         numero: linha.numero,
         qtd_complementos: Array.isArray(complementos) ? complementos.length : 0,
+        peso_prioridade: categoria ? peso : null,
         modelo: ia.modelo, chamada, motivoInvalido,
         resultado: resultado.resposta?.prioridade.estado ?? resultado.falha,
+        origem,
       });
       return resultado;
     },

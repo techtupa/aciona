@@ -8,11 +8,14 @@
 //
 // Modelo e reasoning_effort vêm de OPENAI_MODEL e OPENAI_REASONING_EFFORT. As chamadas são em
 // sequência; o total previsto aparece antes da primeira. Erro de autenticação para a rodada.
+// ORB-119: o caso com 'categoria' manda o nome dela e o sinal do peso, como a API (ia/catalogo.mjs).
+// Na avaliação a categoria é a certa; em produção ela pode vir de uma sugestão errada da IA.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { criarIntegracaoIa } from '../api/src/integracoes/ia.mjs';
 import {
   NIVEIS, REVISAO_HUMANA, formatoResposta, montarMensagens, validarResposta,
 } from '../api/src/ocorrencias/sugestao-prioridade.mjs';
+import { CATEGORIAS, PESOS_PRIORIDADE } from './catalogo.mjs';
 
 // Preços Standard em US$ por 1M de tokens, os mesmos de ia/avaliar-modelos.mjs (conferidos em 2026-12-01).
 const PRECOS = { 'gpt-6-luna': { entrada: 0.10, saida: 0.50 } };
@@ -45,7 +48,10 @@ const { casos } = JSON.parse(readFileSync(CASOS, 'utf8'));
 for (const caso of casos) {
   if (!ROTULOS.includes(caso.esperado)) sair(`Caso ${caso.id}: esperado "${caso.esperado}" fora da escala.`);
   if (caso.complementos !== undefined && !Array.isArray(caso.complementos)) sair(`Caso ${caso.id}: complementos precisa ser uma lista.`);
+  if (caso.categoria != null && !(caso.categoria in PESOS_PRIORIDADE)) sair(`Caso ${caso.id}: categoria "${caso.categoria}" fora do catálogo.`);
 }
+const NOMES = Object.fromEntries(CATEGORIAS.map((c) => [c.slug, c.nome]));
+const categoriaDoCaso = (caso) => (caso.categoria == null ? null : { nome: NOMES[caso.categoria], peso: PESOS_PRIORIDADE[caso.categoria] });
 
 const ia = criarIntegracaoIa({ baseUrl, chave, modelo, reasoningEffort: esforco, timeoutMs });
 const formato = formatoResposta();
@@ -56,7 +62,7 @@ const chamadas = [];
 rodada:
 for (let rep = 1; rep <= repeticoes; rep++) {
   for (const caso of casos) {
-    const r = await ia.completar({ mensagens: montarMensagens(caso), formato });
+    const r = await ia.completar({ mensagens: montarMensagens({ ...caso, categoria: categoriaDoCaso(caso) }), formato });
     if (r.status === 'erro_http' && [401, 403, 404].includes(r.erro?.http)) {
       console.error(`\nHTTP ${r.erro.http}: a rodada parou.`);
       break rodada;
@@ -64,6 +70,7 @@ for (let rep = 1; rep <= repeticoes; rep++) {
     const v = r.status === 'ok' ? validarResposta(r.conteudo) : null;
     chamadas.push({
       caso: caso.id, esperado: caso.esperado, rep, complementos: caso.complementos?.length ?? 0,
+      peso: caso.categoria == null ? null : PESOS_PRIORIDADE[caso.categoria],
       recebido: v?.ok ? v.prioridade : (r.status === 'ok' ? 'resposta_invalida' : r.status),
       motivo: v?.ok ? v.motivo : (v?.motivo_invalido ?? r.erro?.mensagem ?? null),
       duracaoMs: r.duracaoMs, usage: r.usage,
@@ -108,8 +115,8 @@ function montarRelatorio(data) {
 
   const l = [];
   l.push(`# Avaliação do prompt — prioridade sugerida (${data})`, '');
-  l.push('ORB-95. Gerado por `ia/avaliar-prioridade.mjs` com os relatos fictícios de `docs/ia/casos-prioridade.json`.');
-  l.push('Escala do card: ' + NIVEIS.map((n) => `\`${n.slug}\``).join(', ') + `, mais \`${REVISAO_HUMANA}\`. Os casos com complementos mandam as perguntas e respostas complementares junto do relato, como a API.`, '');
+  l.push('ORB-95 e ORB-119. Gerado por `ia/avaliar-prioridade.mjs` com os relatos fictícios de `docs/ia/casos-prioridade.json`.');
+  l.push('Escala do card: ' + NIVEIS.map((n) => `\`${n.slug}\``).join(', ') + `, mais \`${REVISAO_HUMANA}\`. Os casos com complementos mandam as perguntas e respostas complementares junto do relato, como a API. Os casos com categoria mandam o nome dela e o sinal do peso, como dica (ORB-119).`, '');
   l.push(`- Modelo: ${modelo}, reasoning_effort: ${esforco ?? 'não enviado'}, temperature: não enviada`);
   l.push(`- Casos: ${casos.length}; repetições: ${repeticoes}; chamadas: ${chamadas.length}; timeout: ${timeoutMs} ms`);
   l.push('- Formato: `json_schema` strict, com enum dos níveis + `revisao_humana`', '');
@@ -135,6 +142,14 @@ function montarRelatorio(data) {
     const linha = chamadas.filter((x) => x.esperado === esperado);
     const conta = (rotulo) => linha.filter((x) => (rotulo === 'sem resposta' ? !ROTULOS.includes(x.recebido) : x.recebido === rotulo)).length;
     l.push(`| ${esperado} | ${colunas.map(conta).join(' | ')} |`);
+  }
+
+  l.push('', '## Acertos por peso da categoria (ORB-119)', '');
+  l.push('| Peso | Acertos | Nível acima do esperado |', '| -- | -- | -- |');
+  for (const peso of [null, 0, 1, 2]) {
+    const grupo = chamadas.filter((x) => x.peso === peso);
+    const acima = grupo.filter((x) => posicao(x.recebido) >= 0 && posicao(x.esperado) >= 0 && posicao(x.recebido) < posicao(x.esperado));
+    l.push(`| ${peso === null ? 'sem categoria' : peso} | ${pct(grupo.filter((x) => x.recebido === x.esperado).length, grupo.length)} | ${acima.length} |`);
   }
 
   l.push('', '## Respostas por caso', '');

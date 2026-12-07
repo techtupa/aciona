@@ -633,7 +633,7 @@ As áreas de atendimento ativas, cada uma com as suas categorias. As decisões d
 
 | Rota | Quem chama | O que faz |
 | --- | --- | --- |
-| `POST /ocorrencias/{numero}/sugestao-categoria` | O front, logo depois do registro, com o token de quem registrou. Sem corpo. | Lê local e descrição do banco, pede a sugestão à IA, valida e grava. Se já houver sugestão ou decisão, devolve o estado atual sem chamar a IA. |
+| `POST /ocorrencias/{numero}/sugestao-categoria` | O front, logo depois do registro, com o token de quem registrou. Sem corpo. | Lê local e descrição do banco, pede a sugestão à IA, valida e grava. Se já houver sugestão ou decisão, devolve o estado atual sem chamar a IA. Depois de responder 200, pede a prioridade ([ORB-119](#post-ocorrenciasnumerosugestao-categoria)). |
 | `PATCH /ocorrencias/{numero}/categoria` | O síndico do condomínio. Corpo `{ "categoria": "<slug>" }`. | O mesmo slug da sugestão confirma; outro slug corrige. A sugestão original fica guardada. |
 | `GET /ocorrencias?condominio_id=` | Já existia. | Cada item ganha o objeto `classificacao`. |
 
@@ -697,7 +697,14 @@ Pede à IA a categoria de uma ocorrência e grava a sugestão. O front chama log
   | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, falha ao gravar uma sugestão válida, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
 
   Esta rota não responde 403: quem não enxerga a ocorrência recebe 404.
-- **Testes:** `test/ocorrencias-classificacao.test.mjs` (contrato, com o Supabase e a IA falsos), `test/ocorrencias-classificacao-servico.test.mjs` (regras do serviço), `test/sugestao-categoria.test.mjs` (prompt e validação da resposta da IA) e `test/integracao-ia.test.mjs` (a chamada ao provedor).
+- **Prioridade encadeada (ORB-119):** depois de responder 200, em qualquer `estado` (inclusive `a_classificar` por falha da IA), a rota pede a prioridade da mesma ocorrência, com o mesmo token, como o [`POST /ocorrencias/{numero}/sugestao-prioridade`](#post-ocorrenciasnumerosugestao-prioridade).
+  - A resposta da categoria não muda e não espera a prioridade. O resultado da prioridade, inclusive falha, vai só para o log.
+  - A prioridade lê a categoria que vale. Se a IA não sugeriu categoria, a prioridade sai sem categoria, com peso neutro.
+  - Com 401, 404 ou 503, a rota não pede a prioridade.
+  - Só esta rota encadeia: o lote da fila (ORB-98) sugere a categoria sem pedir a prioridade.
+  - Sem nova chamada à IA no reenvio: se a prioridade já existir, ela só é lida. Cada relato faz até 2 chamadas à IA, uma para a categoria e uma para a prioridade.
+  - A telemetria dessa prioridade leva `"origem": "rota_categoria"`.
+- **Testes:** `test/ocorrencias-classificacao.test.mjs` (contrato, com o Supabase e a IA falsos), `test/ocorrencias-categoria-prioridade.test.mjs` (a prioridade encadeada), `test/ocorrencias-classificacao-servico.test.mjs` (regras do serviço), `test/sugestao-categoria.test.mjs` (prompt e validação da resposta da IA) e `test/integracao-ia.test.mjs` (a chamada ao provedor).
 
 ## PATCH /ocorrencias/{numero}/categoria
 
@@ -737,7 +744,7 @@ O síndico confirma ou corrige a categoria de uma ocorrência. O mesmo slug da s
 
 | Rota | Quem chama | O que faz |
 | --- | --- | --- |
-| `POST /ocorrencias/{numero}/sugestao-prioridade` | O front, logo depois do registro (ORB-96), com o token de quem registrou. Sem corpo. | Lê do banco o local, a descrição e as respostas complementares, pede a prioridade à IA, valida e grava. Se já houver sugestão, devolve o estado atual sem chamar a IA. |
+| `POST /ocorrencias/{numero}/sugestao-prioridade` | No fluxo normal, a rota de categoria, depois de responder (ORB-119). A rota continua para chamar direto, com o token de quem registrou ou do síndico (nova tentativa no ORB-102 e roteiros de teste). Sem corpo. | Lê do banco o local, a descrição e as respostas complementares, pede a prioridade à IA, valida e grava. Se já houver sugestão, devolve o estado atual sem chamar a IA. |
 | `GET /ocorrencias?condominio_id=` | Já existia. | Cada item ganha o objeto `prioridade`, depois de `classificacao`. A ordem da fila não muda. |
 
 As duas respondem com o mesmo objeto:
@@ -766,15 +773,16 @@ As duas respondem com o mesmo objeto:
 - **`revisao_humana` fica no lugar do nível**, nunca junto com ele. Quando o relato já descreve risco imediato, a falta de outros detalhes mantém `urgente`.
 - **A IA nunca é erro para quem chama.** Sem configuração, timeout (10 s), erro ou resposta fora da escala: 200 com `indisponivel`.
 - **Tentativa:** com a IA ligada, toda chamada fica registrada no banco, mesmo sem sugestão. Com a IA desligada, não, para a ocorrência ainda poder receber sugestão depois. A nova tentativa depois de uma falha é o ORB-102.
-- **O que vai para a IA:** só local, descrição e as perguntas e respostas complementares (`complementos_ocorrencia`), cada uma entre `<<<` e `>>>`, tratadas como dado. Nada de token, nome, número ou dado de outro condomínio.
+- **O que vai para a IA:** só local, descrição, as perguntas e respostas complementares (`complementos_ocorrencia`) e, se houver, o nome da categoria que vale, cada um entre `<<<` e `>>>`, tratados como dado, mais o sinal do peso dessa categoria. Nada de token, nome de pessoa, número, slug ou dado de outro condomínio.
 - **Desatualizada:** o banco guarda, com a sugestão, um resumo (md5) do que foi analisado: local, descrição e complementos em ordem. Se o resumo atual ficar diferente, o estado passa a `desatualizada`, e a sugestão antiga deixa de ser mostrada. Uma resposta da IA que chega depois de o relato mudar é descartada, e conta só a tentativa. Hoje ninguém edita o relato pela API; a regra protege a edição que vier depois ([README do banco](../supabase/README.md#prioridade-sugerida-orb-95)).
+- **Categoria usada na análise (ORB-119):** a API lê a categoria que vale (a decidida pelo síndico, senão a sugerida pela IA) e o peso dela no catálogo, e grava a categoria junto com a sugestão. A categoria vai para a IA como dica: o nome e o sinal do peso (neutro; verificar dano ativo ou interrupção sem alternativa; conferir sinais de risco físico). O prompt diz que ela pode estar errada, que só aponta o que procurar no relato e que não muda o nível em nenhuma direção: nunca sobe sem um fato do relato, nunca baixa um nível que os fatos sustentam e nunca tira um `urgente`. Sem categoria, a dica não vai, o que equivale ao peso neutro. A resposta HTTP não muda. A categoria não entra no resumo da análise: corrigir a categoria depois não deixa a prioridade `desatualizada`. Os pesos estão no [README do banco](../supabase/README.md#peso-de-prioridade-por-categoria-orb-119).
 - **Só relatos avulsos.** Os incidentes do ORB-90 ficam fora.
 - **Quem não enxerga a ocorrência recebe 404**, igual a um número que não existe. O prestador não enxerga ocorrências e também recebe 404.
 - **Não há decisão do síndico aqui.** Confirmar ou trocar a prioridade é o ORB-15.
 
 ## POST /ocorrencias/{numero}/sugestao-prioridade
 
-Pede à IA a prioridade de uma ocorrência e grava a sugestão. O front chama logo depois do registro, sem corpo e sem esperar a resposta. As regras gerais e o objeto da resposta estão em [Prioridade sugerida](#prioridade-sugerida-orb-95).
+Pede à IA a prioridade de uma ocorrência e grava a sugestão. No fluxo normal, quem pede é a [rota de categoria](#post-ocorrenciasnumerosugestao-categoria), depois de responder (ORB-119); esta rota continua para chamar direto, sem corpo. As regras gerais e o objeto da resposta estão em [Prioridade sugerida](#prioridade-sugerida-orb-95).
 
 - **Autenticação:** Bearer, de quem registrou a ocorrência (morador ou síndico com conta ativa) ou do síndico do condomínio. Sem ele, 401 `nao_autenticado`.
 - **Entrada:** só o `{numero}` no caminho, no formato que o banco gera (`AC-0042`; nunca `AC-42`, `AC-00042` nem `ac-0042`). A API não lê o corpo.

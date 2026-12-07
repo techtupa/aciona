@@ -350,6 +350,31 @@ Definido em `migrations/20261207061215_encaminhamento_de_ocorrencias.sql`: o his
 
 A corrida entre duas sessões está em `docs/evidencias/2026-12-07-orb-116-corrida-encaminhamento.txt`.
 
+## Peso de prioridade por categoria (ORB-119)
+
+Definido em `migrations/20261207204357_peso_prioridade.sql`. Cada categoria do catálogo (ORB-55) ganha um peso de referência para a prioridade sugerida (ORB-95):
+
+| Peso | Sinal | Categorias |
+| --- | --- | --- |
+| 0 | Neutro | `limpeza`, `barulho`, `lazer`, `jardim`, `outros` |
+| 1 | Verificar dano ativo ou interrupção sem alternativa | `hidraulica`, `elevador`, `portaria`, `garagem` |
+| 2 | Conferir sinais de risco físico | `eletrica`, `estrutura`, `gas`, `seguranca` |
+
+### Decisões de modelagem
+
+- **Coluna em `categorias`:** `peso_prioridade SMALLINT NOT NULL DEFAULT 0`, de 0 a 2. A migração só acrescenta a coluna e preenche os pesos 1 e 2 pelo `slug`; slugs, nomes, ordem e áreas não mudam. Categoria nova entra com peso 0.
+- **Qual categoria vale:** `relato_para_prioridade` devolve também `categoria`, `categoria_nome` e `peso_prioridade`, pela regra `COALESCE(categoria, sugestao_categoria)`: a decidida pelo síndico (confirmada ou corrigida), senão a sugerida pela IA. Sem nenhuma, categoria nula e peso 0.
+- **Categoria usada na análise:** `registrar_sugestao_prioridade` ganhou `p_categoria` (opcional) e grava em `ocorrencias.prioridade_categoria` só junto com uma sugestão válida. Na tentativa sem nível, com a base diferente ou com sugestão já gravada, não grava. Categoria fora do catálogo é recusada com `22023`. A função não confere se a categoria ainda é a vigente: guarda o que a análise viu, e gravar uma categoria qualquer pela RPC é o mesmo risco aceito para o nível (ORB-87).
+- **A categoria não entra na base** (`base_do_relato`). Se o síndico corrigir a categoria depois da análise, a prioridade não fica desatualizada; a ocorrência guarda em `prioridade_categoria` a categoria que valeu. Recalcular quando a categoria mudar é o ORB-102.
+- **O peso entra no prompt só como dica.** A API manda o nome da categoria e o sinal do peso; o nível continua decidido pelos fatos do relato ([contrato](../api/CONTRATOS.md#prioridade-sugerida-orb-95)). O banco não usa o peso para calcular nada.
+- **Assinaturas novas:** as duas funções foram recriadas (`DROP` e `CREATE`), com `EXECUTE` só para `authenticated`. A chamada de 5 argumentos continua valendo, porque `p_categoria` tem padrão nulo.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `35_peso_prioridade` | Tipo, não nulo, padrão 0 e limites do peso; os 13 pesos por `slug`; as 13 categorias nas mesmas áreas; FK e privilégios de `prioridade_categoria` e a regra de só existir com sugestão; assinatura antiga removida e `EXECUTE` só para `authenticated`; a categoria decidida, a só sugerida e nenhuma (peso 0) na leitura; a categoria gravada com a sugestão, nula sem categoria, sem gravar na tentativa sem nível, com base diferente ou na repetição; categoria fora do catálogo recusada; corrigir a categoria depois não muda a base nem deixa a prioridade desatualizada; síndico do Aurora, prestador, conta bloqueada e `anon` não gravam nem leem |
+
 ## Quem registrou a ocorrência (ORB-120)
 
 Definido em `migrations/20261207161653_registro_da_ocorrencia.sql`: a função `registro_da_ocorrencia(p_id)`, `SECURITY DEFINER`, só para `authenticated`. Devolve `registrado_por` (`usuario_id` e `nome_completo`, sem telefone) ao síndico do condomínio com a conta ativa; para os outros, nenhuma linha. Sem `criado_por`, vem nulo. O contrato está em [CONTRATOS.md](../api/CONTRATOS.md#get-ocorrenciasnumero).
