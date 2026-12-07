@@ -171,7 +171,7 @@ Migrações `20261202164935_criar_perfis.sql`, `20261202170500_conta_ativa.sql`,
 
 ### Decisões de modelagem
 
-- **Perfil (`perfis`)**: uma linha por conta do Supabase Auth (`id` é a chave de `auth.users`, apagada junto com ela), com `nome_completo` e `telefone` opcional. Cada pessoa lê só o próprio perfil; ninguém grava pela API (a equipe grava por SQL). Não há `atualizado_em`, de propósito. O nome de outra pessoa chega ao síndico só por função (`pessoas_elegiveis`, `listar_responsaveis` e `encaminhamento_da_ocorrencia`). O telefone sai só em `pessoas_elegiveis` (ORB-65), e o e-mail não sai em nenhuma.
+- **Perfil (`perfis`)**: uma linha por conta do Supabase Auth (`id` é a chave de `auth.users`, apagada junto com ela), com `nome_completo` e `telefone` opcional. Cada pessoa lê só o próprio perfil; ninguém grava pela API (a equipe grava por SQL). Não há `atualizado_em`, de propósito. O nome de outra pessoa chega ao síndico só por função (`pessoas_elegiveis`, `listar_responsaveis`, `encaminhamento_da_ocorrencia` e `registro_da_ocorrencia`). O telefone sai só em `pessoas_elegiveis` (ORB-65), e o e-mail não sai em nenhuma.
 - **Um papel de acesso por pessoa em cada condomínio**: `morador`, `sindico` ou `prestador` (`vinculos.papel`). Quem mora e presta serviço no mesmo condomínio fica como `morador`; a habilidade de prestar serviço é a área (abaixo), não o papel.
 - **Papel `prestador`**: não lê nem registra ocorrências, no banco (as políticas de `ocorrencias` aceitam só `morador` e `sindico`, e `registrar_sugestao_categoria` recusa o prestador) e na API (`GET /ocorrencias` responde 403 `sem_acesso`). As políticas do síndico não mudaram. O prestador continua lendo o próprio vínculo e o próprio condomínio, porque a API precisa do papel; o front ainda não trata esse papel (a jornada é do ORB-99).
 - **Áreas do vínculo (`vinculos_areas`)**: associam áreas do catálogo (ORB-55) ao vínculo, pela chave `(usuario_id, condominio_id, area_id)`. Chave composta para `vinculos` com `ON DELETE CASCADE` (apagar o vínculo apaga as áreas) e para `areas_atendimento` com `RESTRICT` (área em uso não se apaga). Uma pessoa pode ter várias áreas num vínculo e áreas diferentes em condomínios diferentes. A associação vale para qualquer papel e não muda o papel de acesso. RLS ligada e sem nenhum acesso direto para `authenticated`: a leitura é pela função `pessoas_elegiveis`, e a escrita é da equipe, por SQL.
@@ -182,7 +182,7 @@ Migrações `20261202164935_criar_perfis.sql`, `20261202170500_conta_ativa.sql`,
 ### Conta bloqueada
 
 - **Login**: bloquear uma conta é preencher `auth.users.banned_until`. O Supabase recusa o login (`user_banned`) e a renovação da sessão.
-- **Dados**: o `banned_until` não derruba o token que já foi emitido, que continua valendo no PostgREST até expirar. Por isso o banco confere por conta própria: `conta_ativa()` (`SECURITY DEFINER`, `STABLE`, `search_path` vazio, só `authenticated`) diz se `banned_until` é nulo ou já passou, e uma política `RESTRICTIVE` em `vinculos` (`"vinculos: conta ativa"`) esconde os vínculos de quem está bloqueado. As políticas que consultam `vinculos` herdam o bloqueio. As funções `SECURITY DEFINER` não herdam, então cada uma chama `public.conta_ativa()` depois de conferir o vínculo (`registrar_sugestao_categoria`, `classificar_ocorrencia`, `reservar_sugestoes_pendentes`, `pessoas_elegiveis`, `definir_responsavel`, `desassociar_responsavel`, `listar_responsaveis`, `registrar_sugestao_prioridade`, `encaminhar_ocorrencia` e `encaminhamento_da_ocorrencia`; esta última, chamada pela fila linha a linha, não devolve linha em vez de recusar). A regra está na decisão 0001.
+- **Dados**: o `banned_until` não derruba o token que já foi emitido, que continua valendo no PostgREST até expirar. Por isso o banco confere por conta própria: `conta_ativa()` (`SECURITY DEFINER`, `STABLE`, `search_path` vazio, só `authenticated`) diz se `banned_until` é nulo ou já passou, e uma política `RESTRICTIVE` em `vinculos` (`"vinculos: conta ativa"`) esconde os vínculos de quem está bloqueado. As políticas que consultam `vinculos` herdam o bloqueio. As funções `SECURITY DEFINER` não herdam, então cada uma chama `public.conta_ativa()` depois de conferir o vínculo (`registrar_sugestao_categoria`, `classificar_ocorrencia`, `reservar_sugestoes_pendentes`, `pessoas_elegiveis`, `definir_responsavel`, `desassociar_responsavel`, `listar_responsaveis`, `registrar_sugestao_prioridade`, `encaminhar_ocorrencia`, `encaminhamento_da_ocorrencia` e `registro_da_ocorrencia`; as duas últimas, que complementam uma consulta já autorizada, não devolvem linha em vez de recusar). A regra está na decisão 0001.
 - **Cadastro público desligado** (`enable_signup = false` em `config.toml`): só a equipe cria contas. Isso vale para o banco local; na nuvem o ajuste é do painel (Authentication, Sign In / Providers), e o teste de acesso se repete depois de publicar.
 
 ### Procedimento da equipe
@@ -349,3 +349,13 @@ Definido em `migrations/20261207061215_encaminhamento_de_ocorrencias.sql`: o his
 | `39_pessoas_elegiveis_area` | `area_id` filtra; `area_primeiro` ordena sem tirar ninguém; sem os dois, a lista de antes; área inativa ou inexistente |
 
 A corrida entre duas sessões está em `docs/evidencias/2026-12-07-orb-116-corrida-encaminhamento.txt`.
+
+## Quem registrou a ocorrência (ORB-120)
+
+Definido em `migrations/20261207161653_registro_da_ocorrencia.sql`: a função `registro_da_ocorrencia(p_id)`, `SECURITY DEFINER`, só para `authenticated`. Devolve `registrado_por` (`usuario_id` e `nome_completo`, sem telefone) ao síndico do condomínio com a conta ativa; para os outros, nenhuma linha. Sem `criado_por`, vem nulo. O contrato está em [CONTRATOS.md](../api/CONTRATOS.md#get-ocorrenciasnumero).
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `40_registro_da_ocorrencia` | Assinatura, `SECURITY DEFINER`, `STABLE`, `search_path` vazio e `anon` sem execução; o síndico recebe o nome, sem telefone; sem `criado_por` e quem registrou sem perfil; a moradora que registrou, o síndico de outro condomínio, o prestador e o síndico bloqueado não recebem linha, sem erro |
