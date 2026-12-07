@@ -300,6 +300,19 @@ describe('serviço: prioridade sugerida', () => {
     });
     for (const texto of ['cano', 'Garagem', 'risco', 'vazia', 'Água espalhando', 'hidráulica']) assert.equal(log[0].includes(texto), false, texto);
   });
+
+  test('telemetria: a prioridade pedida pela rota de categoria leva origem "rota_categoria" (ORB-119)', async (t) => {
+    const log = capturarLog(t);
+    await criarServicoOcorrencias(repositorioFalso({
+      buscarPrioridade: { dados: [SEM_SUGESTAO] },
+      buscarRelatoPrioridade: { dados: [VAZAMENTO] },
+      registrarPrioridade: { dados: [gravada('alta', 'Água espalhando pelo piso.')] },
+    }), iaFalsa(respostaIa({ prioridade: 'alta', motivo: 'Água espalhando pelo piso.' })))
+      .sugerirPrioridade('tk', 'AC-0042', { origem: 'rota_categoria' });
+
+    assert.equal(log.length, 1);
+    assert.equal(JSON.parse(log[0]).origem, 'rota_categoria');
+  });
 });
 
 describe('serviço: prioridade na fila', () => {
