@@ -2,7 +2,7 @@ name: Validar banco
 
 # ORB-78: roda os testes pgTAP de supabase/tests num banco descartável do próprio runner.
 # Sem segredo e sem acesso ao Supabase hospedado. O check só informa o resultado no PR; não é obrigatório.
-# A CLI é a mesma que aplica as migrações na publicação (job api de publicar-stage.yml); se uma mudar, mude a outra.
+# A CLI é a mesma que aplica as migrações na publicação (job api de publicar-stage.yml); o passo "Conferir a CLI com a do deploy" falha se elas forem diferentes.
 
 on:
   pull_request:
@@ -10,6 +10,7 @@ on:
     paths:
       - 'supabase/**'
       - '.github/workflows/verify-db.yml'
+      - '.github/workflows/publicar-stage.yml'
 
 permissions:
   contents: read
@@ -29,6 +30,14 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+      - name: Conferir a CLI com a do deploy
+        shell: bash
+        run: |
+          deploy=$(grep -o 'supabase@[0-9.]*' .github/workflows/publicar-stage.yml | sort -u | tr '\n' ' ' | sed 's/ $//')
+          if [ "$deploy" != "supabase@$SUPABASE_CLI_VERSION" ]; then
+            echo "::error::CLI do deploy ($deploy) diferente da CLI do CI (supabase@$SUPABASE_CLI_VERSION)."
+            exit 1
+          fi
       - name: Subir o banco descartável (migrações e seed)
         run: npx --yes "supabase@$SUPABASE_CLI_VERSION" db start
       - name: Rodar os testes do banco e conferir o resultado
