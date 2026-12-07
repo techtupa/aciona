@@ -67,14 +67,16 @@ function montarPrioridade({ sugestao_prioridade: nivel, prioridade_motivo: motiv
   return { estado: 'sugerida', nivel, nome: NOME_DO_NIVEL[nivel], motivo };
 }
 
+// ORB-116: o responsável só existe nos itens do síndico; para o morador a chave não vai.
 function itemDaFila({
   classificacao, categoria_slug, sugestao_slug, sugestao_nome, sugestao_motivo,
-  sugestao_prioridade, prioridade_motivo, prioridade_desatualizada, ...item
-}) {
+  sugestao_prioridade, prioridade_motivo, prioridade_desatualizada, responsavel = null, ...item
+}, papel) {
   return {
     ...item,
     classificacao: montarClassificacao({ classificacao, categoria: item.categoria, categoria_slug, sugestao_slug, sugestao_nome, sugestao_motivo }),
     prioridade: montarPrioridade({ sugestao_prioridade, prioridade_motivo, prioridade_desatualizada }),
+    ...(papel === 'sindico' ? { responsavel } : {}),
   };
 }
 
@@ -264,7 +266,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       // 2. A fila
       const fila = await repositorio.listarFila(token, condominioId, paginacao);
       if (fila.falha) return fila;
-      return { papel, total: fila.total, ocorrencias: fila.dados.map(itemDaFila) };
+      return { papel, total: fila.total, ocorrencias: fila.dados.map((linha) => itemDaFila(linha, papel)) };
     },
 
     async registrar(token, dados) {
