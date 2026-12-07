@@ -3,6 +3,7 @@ import { useState } from 'react'
 import StatusBadge from './StatusBadge'
 import './OccurrenceItem.css'
 import { MapPin } from 'lucide-react'
+import { prioridadeNaFila } from '../ocorrencias/prioridade'
 
 function OccurrenceItem({
     occurrence,
@@ -150,6 +151,21 @@ function OccurrenceItem({
         )
     }
 
+    function renderPriority() {
+        const priority = prioridadeNaFila(occurrence.priority)
+        const className = priority.urgente
+            ? 'occurrence-item__priority occurrence-item__priority--urgent'
+            : 'occurrence-item__priority'
+
+        return (
+            <div className={className}>
+                <span>{priority.rotulo}</span>
+                <strong>{priority.titulo}</strong>
+                {priority.texto && <p>{priority.texto}</p>}
+            </div>
+        )
+    }
+
     function renderClassificationActions() {
         if (
             classification?.estado === 'confirmada' ||
@@ -177,6 +193,7 @@ function OccurrenceItem({
                     <span>{occurrence.location}</span>
                 </div>
 
+                {renderPriority()}
                 {renderClassification()}
                 {renderClassificationActions()}
             </div>
