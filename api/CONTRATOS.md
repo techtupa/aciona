@@ -2,7 +2,7 @@
 
 O contrato muda no mesmo PR que muda a rota; rota nova chega com a sua seção, escrita por quem faz o card.
 
-O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /meus-condominios`, `GET /condominios/{condominio_id}/pessoas-elegiveis`, `GET /condominios/{condominio_id}/responsaveis`, `PUT` e `DELETE /condominios/{condominio_id}/areas/{area_id}/responsavel`, `GET /areas`, `POST /ocorrencias/sugestao-perguntas`, `POST /ocorrencias/{numero}/sugestao-categoria`, `PATCH /ocorrencias/{numero}/categoria` e `POST /ocorrencias/{numero}/sugestao-prioridade`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. O que depende de regra do banco (RLS, funções, restrições) foi conferido contra as migrações e os testes pgTAP de `supabase/tests/`, porque o Supabase falso dos testes da API não prova essas regras. Em cada seção, "Testes" diz qual arquivo confere o contrato.
+O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /ocorrencias/{numero}`, `GET /meus-condominios`, `GET /condominios/{condominio_id}/pessoas-elegiveis`, `GET /condominios/{condominio_id}/responsaveis`, `PUT` e `DELETE /condominios/{condominio_id}/areas/{area_id}/responsavel`, `GET /areas`, `POST /ocorrencias/sugestao-perguntas`, `POST /ocorrencias/{numero}/sugestao-categoria`, `PATCH /ocorrencias/{numero}/categoria` e `POST /ocorrencias/{numero}/sugestao-prioridade`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. O que depende de regra do banco (RLS, funções, restrições) foi conferido contra as migrações e os testes pgTAP de `supabase/tests/`, porque o Supabase falso dos testes da API não prova essas regras. Em cada seção, "Testes" diz qual arquivo confere o contrato.
 
 ## Comum a todas as rotas
 
@@ -158,6 +158,65 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
   | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
 
 - **Testes:** `test/ocorrencias-consulta.test.mjs` (contrato) e `test/ocorrencias-servico.test.mjs` (`validarCondominio` e a regra do vínculo). A `classificacao` e a `prioridade` de cada item estão em `test/ocorrencias-consulta.test.mjs` e `test/ocorrencias-prioridade-servico.test.mjs`.
+
+## GET /ocorrencias/{numero}
+
+O relato completo de uma ocorrência, com as perguntas e respostas complementares (ORB-120). A fila só traz o `resumo`.
+
+- **Autenticação:** Bearer. Sem ele, 401 `nao_autenticado`. Só o síndico do condomínio da ocorrência consulta; quem a enxerga mas não é síndico (o morador que registrou) recebe 403.
+- **Entrada:** só o `{numero}` no caminho, no formato que o banco gera: `AC-` e pelo menos 4 dígitos, sem zeros a mais à esquerda (`AC-0042`, nunca `AC-42`, `AC-00042` nem `ac-0042`).
+- **Sem paginação:** é uma ocorrência só, com no máximo 2 complementos. Parâmetros na URL são ignorados.
+- **Ordem das conferências:** token, número, a ocorrência no banco, o papel da pessoa no condomínio dela e, só para o síndico, a descrição e os complementos. Número fora do formato responde 404 sem consultar o banco.
+- **Sucesso:** 200
+
+  ```json
+  {
+    "numero": "AC-0042",
+    "condominio_id": 1,
+    "condominio": "Vista",
+    "local": "Rampa da garagem",
+    "resumo": "Desde cedo tem água descendo pela rampa da garagem, perto da vaga 12. O ralo do pé da rampa transbordou e a água já cheg",
+    "status": "registrada",
+    "criado_em": "2026-12-05T00:55:40.349123+00:00",
+    "descricao": "Desde cedo tem água descendo pela rampa da garagem, perto da vaga 12. O ralo do pé da rampa transbordou e a água já chega ao portão de pedestres.",
+    "complementos": [
+      { "ordem": 1, "pergunta": "A água continua correndo agora?", "resposta": "Sim, sem parar." },
+      { "ordem": 2, "pergunta": "A água chegou a algum equipamento elétrico?", "resposta": "Ainda não." }
+    ]
+  }
+  ```
+
+  Ocorrência registrada sem complementos:
+
+  ```json
+  {
+    "numero": "AC-0043",
+    "condominio_id": 1,
+    "condominio": "Vista",
+    "local": "Hall da Torre A",
+    "resumo": "Lâmpada apagada",
+    "status": "registrada",
+    "criado_em": "2026-12-05T01:10:02.518734+00:00",
+    "descricao": "Lâmpada apagada",
+    "complementos": []
+  }
+  ```
+
+  - `resumo`, `status` e `criado_em`: como na [fila](#get-ocorrencias).
+  - `descricao`: inteira, como foi gravada. O registro pela API aceita até 2000 caracteres.
+  - `complementos`: os pares respondidos no registro, em ordem de `ordem` (1 e 2); `[]` quando não há nenhum.
+  - Responsável e classificação não vêm aqui: são do encaminhamento (ORB-116).
+- **Erros:**
+
+  | Status | Código | Quando | Corpo |
+  | --- | --- | --- | --- |
+  | 401 | `nao_autenticado` | sem `Authorization: Bearer`, com outro esquema ou com `Bearer` vazio | `{"error":"nao_autenticado","mensagem":"Entre na sua conta."}` |
+  | 401 | `sessao_invalida` | token inválido ou expirado | `{"error":"sessao_invalida","mensagem":"Sua sessão expirou. Entre de novo."}` |
+  | 403 | `sem_acesso` | a pessoa enxerga a ocorrência, mas não é síndico do condomínio | `{"error":"sem_acesso","mensagem":"Sua conta não tem acesso a este condomínio."}` |
+  | 404 | `nao_encontrada` | número fora do formato, que não existe ou que a pessoa não enxerga (outro condomínio, prestador, conta bloqueada), sempre com a mesma resposta | `{"error":"nao_encontrada","mensagem":"Ocorrência não encontrada."}` |
+  | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
+
+- **Testes:** `test/ocorrencias-detalhe.test.mjs` (contrato), `test/ocorrencias-detalhe-servico.test.mjs` (regras do serviço) e `test/rotas.test.mjs` (401, 405 e CORS). Quem enxerga o quê está no banco: `supabase/tests/17_conta_ativa.test.sql`, `20_papel_prestador.test.sql` e `32_complementos_ocorrencia.test.sql`.
 
 ## GET /meus-condominios
 
