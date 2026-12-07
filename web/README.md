@@ -48,7 +48,7 @@ O síndico configura quem atende cada área no condomínio ativo. A tela é `/re
 | Salvando | "Salvando…", com os controles desabilitados; um segundo envio é ignorado |
 | Sucesso | "Responsável salvo." e "Associação removida.", só depois da confirmação da API |
 | Falha ao salvar | "Não foi possível salvar. Sua seleção foi mantida. Tente novamente." |
-| 409 `responsavel_alterado` | "O responsável desta área foi alterado por outra pessoa. A lista foi atualizada; confira antes de salvar." A tela lê os responsáveis e as pessoas da área de novo e não deixa salvar até chegarem |
+| 409 `responsavel_alterado` | "O responsável desta área foi alterado por outra pessoa. A lista foi atualizada; confira antes de salvar." A tela lê os responsáveis e as pessoas da área de novo; as opções anteriores ficam na tela, desabilitadas, e não dá para salvar até chegarem |
 | Responsável sem nome | "Responsável sem nome cadastrado", nunca e-mail nem id |
 | Troca de condomínio | recomeça do zero; a resposta pendente do condomínio anterior é descartada |
 

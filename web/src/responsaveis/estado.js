@@ -59,9 +59,9 @@ function pessoaEscolhida(estado) {
   return opcoesDaArea(estado).some((opcao) => opcao.id === estado.pessoaId)
 }
 
-function pedirPessoas(estado) {
+function pedirPessoas(estado, pagina = estado.pagina + 1) {
   const id = estado.ultimaLista + 1
-  const pedidoDaLista = { id, areaId: estado.areaId, pagina: estado.pagina + 1 }
+  const pedidoDaLista = { id, areaId: estado.areaId, pagina }
   return { ...estado, ultimaLista: id, pedidoDaLista, falhaNaLista: false }
 }
 
@@ -80,23 +80,23 @@ function abrirArea(estado, areaId) {
   return areaId === null ? vazia : pedirPessoas(vazia)
 }
 
-// Depois do 409, `recarregando` só termina quando a lista da área também chega.
+// Depois do 409, `recarregando` só termina quando a lista da área também chega. Até lá a lista anterior
+// continua na tela, desabilitada, e a primeira página é lida de novo.
 function aoCarregar(estado, { cargaId, areas, temElegivel }) {
   if (cargaId !== estado.cargaId) return estado
   const areaId = areas.some((item) => item.area.id === estado.areaId)
     ? estado.areaId
     : (areas[0]?.area.id ?? null)
-  return abrirArea(
-    {
-      ...estado,
-      carga: 'pronta',
-      recarregando: estado.recarregando && areaId !== null,
-      status: null,
-      areas,
-      temElegivel,
-    },
-    areaId,
-  )
+  const lido = {
+    ...estado,
+    carga: 'pronta',
+    recarregando: estado.recarregando && areaId !== null,
+    status: null,
+    areas,
+    temElegivel,
+  }
+  const relendo = lido.recarregando && areaId === estado.areaId
+  return relendo ? pedirPessoas(lido, 1) : abrirArea(lido, areaId)
 }
 
 // Há mais a buscar enquanto faltarem pessoas e houver página adiante. Só a primeira conta não basta: se alguém
@@ -106,13 +106,16 @@ function haMais({ total, porPagina, pagina, carregadas, recebidas }) {
   return carregadas < total && pagina * porPagina < total
 }
 
-// Se nada foi escolhido e a página trouxe quem já responde pela área, essa pessoa fica selecionada.
+// A primeira página substitui a lista e a escolha; as seguintes se juntam a elas. Se nada foi escolhido e a
+// página trouxe quem já responde pela área, essa pessoa fica selecionada.
 function aoReceberPessoas(estado, { listaId, pessoas, total, porPagina }) {
   if (estado.pedidoDaLista?.id !== listaId) return estado
   const { pagina } = estado.pedidoDaLista
   // A paginação é por posição: quem entra na lista empurra outros para a página seguinte, e eles voltam.
-  const carregados = new Set(estado.pessoas.map((pessoa) => pessoa.usuario_id))
-  const juntas = [...estado.pessoas, ...pessoas.filter((pessoa) => !carregados.has(pessoa.usuario_id))]
+  const anteriores = pagina === 1 ? [] : estado.pessoas
+  const escolha = pagina === 1 ? '' : estado.pessoaId
+  const carregados = new Set(anteriores.map((pessoa) => pessoa.usuario_id))
+  const juntas = [...anteriores, ...pessoas.filter((pessoa) => !carregados.has(pessoa.usuario_id))]
   const vigente = areaDe(estado)?.responsavel?.usuario_id
   const veioVigente = pessoas.some((pessoa) => pessoa.usuario_id === vigente)
   return {
@@ -122,13 +125,15 @@ function aoReceberPessoas(estado, { listaId, pessoas, total, porPagina }) {
     pessoas: juntas,
     pagina,
     temMais: haMais({ total, porPagina, pagina, carregadas: juntas.length, recebidas: pessoas.length }),
-    pessoaId: estado.pessoaId || (veioVigente ? vigente : ''),
+    pessoaId: escolha || (veioVigente ? vigente : ''),
   }
 }
 
+// Se falhar a primeira página, não sobra lista: depois do 409, a anterior não pode servir para salvar.
 function aoFalharPessoas(estado, { listaId, status }) {
   if (estado.pedidoDaLista?.id !== listaId) return estado
-  return { ...estado, recarregando: false, pedidoDaLista: null, falhaNaLista: true, status }
+  const semLista = estado.pedidoDaLista.pagina === 1 ? { pessoas: [], pessoaId: '', pagina: 0, temMais: false } : {}
+  return { ...estado, ...semLista, recarregando: false, pedidoDaLista: null, falhaNaLista: true, status }
 }
 
 function aoFalharCarga(estado, { cargaId, status }) {
@@ -252,7 +257,8 @@ export function derivar(estado) {
   const escolhida = pessoaEscolhida(estado)
   const ocupado = estado.salvando || estado.recarregando
 
-  const esperando = !opcoes.length && (estado.pedidoDaLista !== null || estado.recarregando)
+  const nadaLido = estado.pagina === 0
+  const esperando = nadaLido && (estado.pedidoDaLista !== null || estado.recarregando)
 
   let contato = TEXTOS.escolhaUmaPessoa
   let opcaoVazia = TEXTOS.selecionePessoa
@@ -283,7 +289,7 @@ export function derivar(estado) {
     falhaDaLista: estado.falhaNaLista,
     tentarDaLista: estado.falhaNaLista && estado.pagina === 0,
     temMais: estado.temMais,
-    buscandoMais: estado.temMais && estado.pedidoDaLista !== null,
+    buscandoMais: estado.temMais && estado.pedidoDaLista?.pagina > 1,
     maisDesabilitado: ocupado || estado.pedidoDaLista !== null,
     pessoaId: estado.pessoaId,
     contato,

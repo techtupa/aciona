@@ -592,9 +592,73 @@ describe('lista de pessoas da área', () => {
     assert.equal(pronto.aviso.texto, TEXTO_409)
   })
 
+  test('depois do 409 as opções ficam na tela, desabilitadas, até a lista nova chegar', () => {
+    const antes = carregado()
+    const conflito = conflitar(antes)
+    for (const e of [conflito, reler(conflito)]) {
+      const d = derivar(e)
+      assert.deepEqual(d.opcoes, derivar(antes).opcoes)
+      assert.equal(d.pessoaId, 'u-joao')
+      assert.equal(d.contato, derivar(antes).contato)
+      assert.equal(d.opcaoVazia, 'Selecione uma pessoa')
+      assert.equal(d.pessoaDesabilitada, true)
+      assert.equal(d.salvarDesabilitado, true)
+    }
+  })
+
+  test('a lista relida substitui a anterior, sem juntar, e a escolha volta para o responsável vigente', () => {
+    const escolheu = reducer(carregado(), { tipo: ACAO.SELECIONAR_PESSOA, pessoaId: 'u-marina' })
+    const soMarina = PESSOAS.filter((p) => p.usuario_id === 'u-marina')
+    const pronto = chegar(reler(conflitar(escolheu)), soMarina)
+    assert.deepEqual(derivar(pronto).opcoes.map((o) => o.id), ['u-marina'])
+    assert.equal(pronto.pessoaId, '')
+  })
+
+  test('área que já tinha vindo vazia continua com o mesmo aviso enquanto relê', () => {
+    const vazia = naArea(carregado(), 1, [])
+    const d = derivar(reler(conflitar(vazia)))
+    assert.equal(d.contato, 'Nenhuma pessoa elegível para esta área.')
+    assert.equal(d.opcaoVazia, 'Nenhuma pessoa elegível')
+  })
+
+  test('se a área sumir na releitura, a lista dela não passa para a outra', () => {
+    const conflito = conflitar(carregado())
+    const lido = reducer(conflito, {
+      tipo: ACAO.CARREGAR_OK,
+      cargaId: conflito.cargaId,
+      areas: [AREAS[1]],
+      temElegivel: true,
+    })
+    assert.equal(lido.areaId, 2)
+    assert.deepEqual(derivar(lido).opcoes, [])
+    assert.equal(derivar(lido).contato, 'Carregando…')
+  })
+
+  test('com mais páginas, o botão continua parado na releitura, sem dizer que está buscando', () => {
+    const pedido = semLista()
+    const primeira = reducer(pedido, {
+      tipo: ACAO.PESSOAS_OK,
+      listaId: pedido.pedidoDaLista.id,
+      pessoas: [PESSOAS[0]],
+      total: 2,
+      porPagina: 1,
+    })
+    const lido = reler(conflitar(primeira))
+    assert.equal(lido.pedidoDaLista.pagina, 1)
+    const d = derivar(lido)
+    assert.equal(d.temMais, true)
+    assert.equal(d.maisDesabilitado, true)
+    assert.equal(d.buscandoMais, false)
+  })
+
   test('se a lista falhar depois do 409, libera a tela, mantém o aviso e deixa tentar de novo', () => {
     const e = falhar(reler(conflitar(carregado())))
     assert.equal(e.aviso.texto, TEXTO_409)
+    // A lista antiga sai: com a tela liberada, ela não pode servir para salvar.
+    assert.deepEqual(derivar(e).opcoes, [])
+    assert.equal(derivar(e).salvarDesabilitado, true)
+    assert.equal(derivar(e).tentarDaLista, true)
+    assert.equal(derivar(e).temMais, false)
     assert.equal(derivar(e).falhaDaLista, true)
     assert.equal(derivar(e).areaDesabilitada, false)
     assert.notEqual(reducer(e, { tipo: ACAO.PEDIR_PESSOAS }), e)
