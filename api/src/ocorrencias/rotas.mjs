@@ -144,6 +144,21 @@ async function classificarOcorrencia(request, response, parametros, { numero }) 
   sendJson(response, 200, resultado.resposta);
 }
 
+// ORB-120: GET /ocorrencias/{numero} — o relato completo e os complementos, para o síndico.
+async function consultarOcorrencia(request, response, parametros, { numero }) {
+  const token = lerToken(request);
+  if (!token) {
+    sendJson(response, 401, SEM_LOGIN);
+    return;
+  }
+  const resultado = await servico.consultarDetalhe(token, numero);
+  if (resultado.falha) {
+    responderFalha(response, resultado);
+    return;
+  }
+  sendJson(response, 200, resultado.resposta);
+}
+
 export const rotaOcorrencias = {
   caminho: '/ocorrencias',
   metodos: { GET: listarOcorrencias, POST: registrarOcorrencia },
@@ -152,6 +167,11 @@ export const rotaOcorrencias = {
 export const rotaSugestaoPerguntas = {
   caminho: '/ocorrencias/sugestao-perguntas',
   metodos: { POST: sugerirPerguntas },
+};
+
+export const rotaDetalhe = {
+  caminho: '/ocorrencias/:numero',
+  metodos: { GET: consultarOcorrencia },
 };
 
 export const rotaSugestaoCategoria = {

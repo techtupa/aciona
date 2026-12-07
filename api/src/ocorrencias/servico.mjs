@@ -443,6 +443,26 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       return { resposta: { numero: linha.numero, classificacao: montarClassificacao(linha) } };
     },
 
+    // ORB-120: o relato completo, só para o síndico. Quem não enxerga a ocorrência (RLS) recebe 404;
+    // quem enxerga e não é síndico recebe 403, antes de a descrição ser lida.
+    async consultarDetalhe(token, numero) {
+      const id = lerNumero(numero);
+      if (!id) return { falha: 'nao_encontrada' };
+
+      const cabecalho = await repositorio.buscarCabecalho(token, id);
+      if (cabecalho.falha) return cabecalho;
+      const linha = cabecalho.dados[0];
+      if (!linha) return { falha: 'nao_encontrada' };
+      const vinculo = await repositorio.buscarVinculo(token, linha.condominio_id);
+      if (vinculo.falha) return vinculo;
+      if (vinculo.dados[0]?.papel !== 'sindico') return { falha: 'sem_acesso' };
+
+      const relato = await repositorio.buscarRelatoCompleto(token, id);
+      if (relato.falha) return relato;
+      if (relato.dados.length === 0) return { falha: 'nao_encontrada' };
+      return { resposta: { ...linha, ...relato.dados[0] } };
+    },
+
     // ORB-98: recupera a sugestão das ocorrências que nunca tiveram tentativa (o morador saiu da página
     // antes de o front pedir). A rota da fila chama depois de responder, sem esperar: nada daqui muda a fila.
     // Nunca rejeita: qualquer problema vai só para o log, e as ocorrências seguem para o síndico classificar.

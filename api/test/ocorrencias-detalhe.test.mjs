@@ -1,0 +1,105 @@
+// ORB-120: contrato do GET /ocorrencias/{numero}, com o Supabase falso.
+import assert from 'node:assert/strict';
+import { after, before, beforeEach, describe, test } from 'node:test';
+import { iniciarCenario } from './apoio/api.mjs';
+import {
+  CONSULTA_COM_FALHA, FALHA_CONSULTA, SEM_ACESSO, SESSAO_INVALIDA, SESSAO_RECUSADA,
+  conferirJson, conferirPedido,
+} from './apoio/conferir.mjs';
+
+const CABECALHO = 'fila_ocorrencias?select=numero,condominio_id,condominio,local,resumo,status,criado_em&id=eq.42';
+const VINCULO = 'vinculos?select=papel&condominio_id=eq.1';
+const RELATO = 'ocorrencias?select=descricao,complementos:complementos_ocorrencia(ordem,pergunta,resposta)'
+  + '&complementos.order=ordem&id=eq.42';
+
+const NAO_ENCONTRADA = { error: 'nao_encontrada', mensagem: 'Ocorrência não encontrada.' };
+
+const linha = {
+  numero: 'AC-0042', condominio_id: 1, condominio: 'Vista', local: 'Rampa da garagem',
+  resumo: 'Tem água na rampa da garagem', status: 'registrada', criado_em: '2026-12-05T00:55:40.349123+00:00',
+};
+const PARES = [
+  { ordem: 1, pergunta: 'A água continua correndo?', resposta: 'Sim, desde cedo.' },
+  { ordem: 2, pergunta: 'Quando começou?', resposta: 'Há uma hora.' },
+];
+
+describe('GET /ocorrencias/{numero}', () => {
+  let cenario;
+  before(async () => { cenario = await iniciarCenario(); });
+  beforeEach(() => cenario.supabase.limpar());
+  after(() => cenario.encerrar());
+
+  const pedirDetalhe = (numero = 'AC-0042') => cenario.api.pedir(`/ocorrencias/${numero}`);
+  const cabecalho = { corpo: [linha] };
+  const sindico = { corpo: [{ papel: 'sindico' }] };
+  const relato = (complementos, descricao = 'Tem água na rampa da garagem') => ({ corpo: [{ descricao, complementos }] });
+
+  for (const quantos of [0, 1, 2]) {
+    test(`devolve o relato com ${quantos} par(es), na ordem do banco`, async () => {
+      const complementos = PARES.slice(0, quantos);
+      cenario.supabase.responder(cabecalho, sindico, relato(complementos));
+      await conferirJson(await pedirDetalhe(), 200, {
+        ...linha, descricao: 'Tem água na rampa da garagem', complementos,
+      });
+      assert.equal(cenario.supabase.pedidos.length, 3);
+      conferirPedido(cenario.supabase.pedidos[0], CABECALHO);
+      conferirPedido(cenario.supabase.pedidos[1], VINCULO);
+      conferirPedido(cenario.supabase.pedidos[2], RELATO);
+    });
+  }
+
+  test('devolve a descrição de 2000 caracteres inteira', async () => {
+    const descricao = 'á'.repeat(2000);
+    cenario.supabase.responder(cabecalho, sindico, relato([], descricao));
+    await conferirJson(await pedirDetalhe(), 200, { ...linha, descricao, complementos: [] });
+  });
+
+  test('quem enxerga a ocorrência e não é síndico responde 403 sem ler o relato', async () => {
+    cenario.supabase.responder(cabecalho, { corpo: [{ papel: 'morador' }] });
+    await conferirJson(await pedirDetalhe(), 403, SEM_ACESSO);
+    assert.equal(cenario.supabase.pedidos.length, 2);
+    conferirPedido(cenario.supabase.pedidos[1], VINCULO);
+  });
+
+  // A RLS esconde a linha nos três casos; para a API são a mesma resposta vazia.
+  for (const quem of ['número que não existe', 'ocorrência de outro condomínio', 'prestador']) {
+    test(`${quem} responde 404 e não consulta mais nada`, async () => {
+      cenario.supabase.responder({ corpo: [] });
+      await conferirJson(await pedirDetalhe(), 404, NAO_ENCONTRADA);
+      assert.equal(cenario.supabase.pedidos.length, 1);
+      conferirPedido(cenario.supabase.pedidos[0], CABECALHO);
+    });
+  }
+
+  for (const numero of ['1', 'AC-42', 'AC-00042', 'ac-0042', 'AC-0000']) {
+    test(`número malformado (${numero}) responde 404 sem consultar o banco`, async () => {
+      await conferirJson(await pedirDetalhe(numero), 404, NAO_ENCONTRADA);
+      assert.equal(cenario.supabase.pedidos.length, 0);
+    });
+  }
+
+  test('relato que some entre as leituras responde 404', async () => {
+    cenario.supabase.responder(cabecalho, sindico, { corpo: [] });
+    await conferirJson(await pedirDetalhe(), 404, NAO_ENCONTRADA);
+  });
+
+  for (const [consulta, antes] of [
+    ['da fila', []], ['do vínculo', [cabecalho]], ['do relato', [cabecalho, sindico]],
+  ]) {
+    for (const [nome, retorno] of SESSAO_RECUSADA) {
+      test(`sessão expirada na consulta ${consulta} (${nome}) responde 401`, async () => {
+        cenario.supabase.responder(...antes, retorno);
+        await conferirJson(await pedirDetalhe(), 401, SESSAO_INVALIDA);
+        assert.equal(cenario.supabase.pedidos.length, antes.length + 1);
+      });
+    }
+
+    for (const [nome, retorno] of CONSULTA_COM_FALHA) {
+      test(`${nome} na consulta ${consulta} responde 503`, async () => {
+        cenario.supabase.responder(...antes, retorno);
+        await conferirJson(await pedirDetalhe(), 503, FALHA_CONSULTA);
+        assert.equal(cenario.supabase.pedidos.length, antes.length + 1);
+      });
+    }
+  }
+});
