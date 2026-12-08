@@ -1,12 +1,13 @@
 // Prioridade sugerida (ORB-95) como a API devolve → o que a fila mostra. Objeto ausente, estado
 // desconhecido ou sugestão sem nome aparecem como indisponível. O urgente só ganha destaque: a ordem
-// da fila não muda.
+// da fila não muda. `curto` é a forma do cartão do mobile: "IA · Alta", ou o próprio estado sem nível.
 const ROTULO = 'Prioridade sugerida pela IA'
 
 const INDISPONIVEL = { estado: 'indisponivel', titulo: 'Prioridade indisponível', texto: null }
 
 export function prioridadeNaFila(prioridade) {
-  return { rotulo: ROTULO, urgente: false, ...telaDoEstado(prioridade) }
+  const tela = { rotulo: ROTULO, urgente: false, ...telaDoEstado(prioridade) }
+  return { ...tela, curto: tela.estado === 'sugerida' ? `IA · ${tela.titulo}` : tela.titulo }
 }
 
 function telaDoEstado(prioridade) {

@@ -1,0 +1,69 @@
+/* ORB-94: a fila em tabela no desktop (a partir de 1024 px). */
+.occurrence-table {
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-background);
+}
+
+.occurrence-table__table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+}
+
+/* A legenda fica no topo, como a primeira linha do protótipo: condomínio à esquerda, total à direita. */
+.occurrence-table__table caption {
+    caption-side: top;
+    padding: var(--spacing-20) var(--spacing-24) var(--spacing-8);
+    text-align: left;
+}
+
+.occurrence-table__caption {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-16);
+}
+
+.occurrence-table__condominium {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-text-primary);
+}
+
+.occurrence-table__total {
+    font-size: 14px;
+    color: var(--color-text-secondary);
+}
+
+/* O cabeçalho das colunas fica discreto: o protótipo não o mostra, mas a tabela precisa dele. */
+.occurrence-table__table th {
+    padding: var(--spacing-8) var(--spacing-12) var(--spacing-12);
+    border-bottom: 1px solid var(--color-border);
+    color: var(--color-text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+}
+
+.occurrence-table__table th:first-child {
+    padding-left: var(--spacing-24);
+}
+
+/* A Ocorrência fica com o que sobra. O "›" tem largura fixa: o link de 44 px e o anel de foco cabem
+   inteiros na célula, sem o overflow: hidden da tabela cortar o anel. */
+.occurrence-table__col-priority { width: 28%; }
+.occurrence-table__col-number { width: 10%; }
+.occurrence-table__col-date { width: 10%; }
+.occurrence-table__col-status { width: 15%; }
+.occurrence-table__col-open { width: 64px; }
+
+.occurrence-table__hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
