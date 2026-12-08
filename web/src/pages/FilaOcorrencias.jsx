@@ -24,6 +24,7 @@ function toOccurrence(item) {
         createdAt: item.criado_em,
         classification: item.classificacao,
         responsible: item.responsavel,
+        priority: item.prioridade,
     }
 }
 

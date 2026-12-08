@@ -7,6 +7,7 @@ import { ChevronRight, MapPin } from 'lucide-react'
 import { STATUS } from '../ocorrencias/status'
 import { textoDoResponsavelNaFila } from '../encaminhamento/textos'
 import { categoriaVigente, rotuloDaClassificacao } from '../ocorrencias/categorias'
+import { prioridadeNaFila } from '../ocorrencias/prioridade'
 
 function OccurrenceItem({
     occurrence,
@@ -66,6 +67,21 @@ function OccurrenceItem({
         )
     }
 
+    function renderPriority() {
+        const priority = prioridadeNaFila(occurrence.priority)
+        const className = priority.urgente
+            ? 'occurrence-item__priority occurrence-item__priority--urgent'
+            : 'occurrence-item__priority'
+
+        return (
+            <div className={className}>
+                <span>{priority.rotulo}</span>
+                <strong>{priority.titulo}</strong>
+                {priority.texto && <p>{priority.texto}</p>}
+            </div>
+        )
+    }
+
     function renderClassificationActions() {
         if (
             classification?.estado === 'confirmada' ||
@@ -104,6 +120,7 @@ function OccurrenceItem({
                     </span>
                 </div>
 
+                {renderPriority()}
                 {renderClassification()}
                 {renderClassificationActions()}
             </div>
