@@ -36,7 +36,7 @@ function interpretarErroDaLeitura({ status, corpo }) {
   return { falha: 'falha_consulta' };
 }
 
-// A decisão: as falhas seguem o contrato do ORB-92, que usa falha_consulta também para a gravação.
+// A decisão grava: o 503 é falha_gravacao, como no encaminhamento e na conclusão.
 function interpretarErroDaDecisao({ status, corpo }) {
   const codigo = corpo?.code;
   if (codigo === '42501') return { falha: 'sem_acesso' };
@@ -44,7 +44,7 @@ function interpretarErroDaDecisao({ status, corpo }) {
   if (codigo === '23505') return { falha: 'sugestao_alterada' };
   if (codigo === '22023') return { falha: 'dados_invalidos', campos: { base: SEM_BASE } };
   console.error('Erro do banco ao decidir a sugestão:', status, corpo);
-  return { falha: 'falha_consulta' };
+  return { falha: 'falha_gravacao' };
 }
 
 export function criarServicoAgrupamento(repositorio) {
@@ -57,10 +57,10 @@ export function criarServicoAgrupamento(repositorio) {
 
   async function decidir(metodo, token, condominioId, sugestaoId, base) {
     const gravacao = await repositorio[metodo](token, condominioId, sugestaoId, base);
-    if (gravacao.falha) return { falha: gravacao.falha === 'falha_gravacao' ? 'falha_consulta' : gravacao.falha };
+    if (gravacao.falha) return { falha: gravacao.falha };
     if (gravacao.erro) return interpretarErroDaDecisao(gravacao.erro);
     const linha = Array.isArray(gravacao.dados) ? gravacao.dados[0] : null;
-    if (!linha) return { falha: 'falha_consulta' };
+    if (!linha) return { falha: 'falha_gravacao' };
     return { linha };
   }
 
