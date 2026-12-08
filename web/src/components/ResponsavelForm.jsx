@@ -98,10 +98,15 @@ function ResponsavelForm({ vista, onArea, onPessoa, onPedirPessoas, onSalvar, on
             )}
 
             <div className="responsavel-form__acoes">
-                <Button type="submit" disabled={vista.salvarDesabilitado}>
+                {/* Os dois seguem focáveis quando indisponíveis; quem impede o envio é o reducer. */}
+                <Button type="submit" aria-disabled={vista.salvarDesabilitado || undefined}>
                     Salvar responsável
                 </Button>
-                <Button variant="secondary" onClick={onRemover} disabled={vista.removerDesabilitado}>
+                <Button
+                    variant="secondary"
+                    onClick={onRemover}
+                    aria-disabled={vista.removerDesabilitado || undefined}
+                >
                     Remover associação
                 </Button>
             </div>

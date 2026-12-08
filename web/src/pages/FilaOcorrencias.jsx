@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import PageHeader from '../components/PageHeader'
 import CondominiumSelector from '../components/CondominiumSelector'
@@ -12,6 +12,7 @@ import {
     classificarOcorrencia,
 } from '../services/api'
 import { categoriasDasAreas } from '../ocorrencias/categorias'
+import { focoDepoisDeMostrarMais } from '../ocorrencias/fila'
 import './FilaOcorrencias.css'
 
 function toOccurrence(item) {
@@ -71,6 +72,15 @@ function CondominiumQueue({ condominium, categories }) {
     const [queue, setQueue] = useState(null)
     const [failure, setFailure] = useState(null)
     const [loadingMore, setLoadingMore] = useState(false)
+    const [focusId, setFocusId] = useState(null)
+    const list = useRef(null)
+
+    // O botão "Mostrar mais ocorrências" saiu com o foco: ele vai para o link da ocorrência indicada.
+    useEffect(() => {
+        if (focusId && document.activeElement === document.body) {
+            list.current.querySelector(`a[href="/ocorrencias/${focusId}"]`)?.focus()
+        }
+    }, [focusId])
 
     async function handleClassify(numero, categoriaSlug) {
         try {
@@ -138,6 +148,8 @@ function CondominiumQueue({ condominium, categories }) {
         const loadedIds = new Set(queue.items.map((occurrence) => occurrence.id))
         const newItems = result.items.filter((occurrence) => !loadedIds.has(occurrence.id))
         setQueue({ ...result, items: [...queue.items, ...newItems], page })
+        const haMais = page * result.perPage < result.total
+        setFocusId(focoDepoisDeMostrarMais({ anteriores: queue.items, novas: newItems, haMais }))
     }
 
     if (failure?.status === 401) {
@@ -183,14 +195,14 @@ function CondominiumQueue({ condominium, categories }) {
                 </Link>
             </div>
 
-            <div className="occurrence-queue__list">
+            <div className="occurrence-queue__list" ref={list}>
                 {renderOccurrences()}
             </div>
 
             {queue && failure && errorMessage}
 
             {queue && queue.page * queue.perPage < queue.total && (
-                <Button variant="secondary" onClick={loadMore} disabled={loadingMore}>
+                <Button variant="secondary" onClick={loadMore} aria-disabled={loadingMore || undefined}>
                     {loadingMore ? 'Carregando…' : 'Mostrar mais ocorrências'}
                 </Button>
             )}

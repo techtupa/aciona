@@ -30,6 +30,8 @@ export function estadoInicial(condominioId) {
     carga: 'carregando', // 'carregando' | 'pronta' | 'falha'
     cargaId: 0,
     recarregando: false,
+    tentando: false, // outra leitura depois da falha, com o botão ainda na tela
+    falhaId: 0, // a leitura que falhou por último; acima de zero, é nova tentativa ou releitura
     ultimoPedido: 0,
     areas: [],
     temElegivel: false, // há alguma pessoa elegível no condomínio, em qualquer área
@@ -39,7 +41,7 @@ export function estadoInicial(condominioId) {
     falhaNaLista: false,
     pedidoDaLista: null,
     ultimaLista: 0,
-    focarLista: null, // saiu da tela o botão que pediu a lista: { id do pedido, destino do foco }
+    focarLista: null, // saiu da tela o botão que tinha o foco: { id do pedido ou da leitura, destino }
     areaId: null,
     pessoaId: '',
     salvando: false,
@@ -94,6 +96,9 @@ function aoCarregar(estado, { cargaId, areas, temElegivel }) {
     ...estado,
     carga: 'pronta',
     recarregando: estado.recarregando && areaId !== null,
+    tentando: false,
+    // O botão da nova tentativa sai junto com a falha.
+    focarLista: estado.tentando ? { id: cargaId, destino: 'area' } : estado.focarLista,
     status: null,
     areas,
     temElegivel,
@@ -132,13 +137,14 @@ function aoFalharPessoas(estado, { listaId, status }) {
 
 function aoFalharCarga(estado, { cargaId, status }) {
   if (cargaId !== estado.cargaId) return estado
-  return { ...estado, carga: 'falha', recarregando: false, status }
+  return { ...estado, carga: 'falha', recarregando: false, tentando: false, falhaId: cargaId, status }
 }
 
 function aoTentarDeNovo(estado) {
+  if (estado.tentando) return estado
   return {
     ...estado,
-    carga: 'carregando',
+    tentando: true,
     cargaId: estado.cargaId + 1,
     pedidoDaLista: null,
     aviso: null,
@@ -286,6 +292,8 @@ export function derivar(estado) {
   return {
     carregando: estado.carga === 'carregando',
     falha: estado.carga === 'falha',
+    tentando: estado.tentando,
+    falhaId: estado.falhaId,
     semSessao: estado.status === 401,
     linhas: estado.areas.map((item) => ({
       areaId: item.area.id,
