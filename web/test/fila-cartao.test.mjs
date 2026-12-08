@@ -76,3 +76,10 @@ test('o link abre o detalhe', () => {
   assert.match(link, /href="\/ocorrencias\/AC-0105"/)
   assert.match(link, /aria-label="Abrir ocorrência AC-0105"/)
 })
+
+// Pedido do Hugo: no cartão, o motivo também usa o texto recolhível (até 2 linhas, "Ver mais"/"Ver menos").
+test('o motivo da prioridade usa o texto recolhível, inteiro no DOM e sem title', () => {
+  const saida = html()
+  assert.match(saida, /<p id="[^"]+" class="occurrence-item__reason">A água continua se espalhando pela rampa\.<\/p>/)
+  assert.doesNotMatch(saida, /title=/)
+})

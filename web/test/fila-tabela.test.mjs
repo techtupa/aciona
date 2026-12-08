@@ -103,10 +103,11 @@ test('a linha tem protocolo, data, status em texto, categoria revisável, respon
   assert.match(link, /aria-label="Abrir ocorrência AC-0100"/)
 })
 
-// Revisão do #80: o motivo da prioridade aparece inteiro, sem corte e sem o title.
-test('o motivo da prioridade vem inteiro, sem title', () => {
+// Pedido do Hugo: o motivo fica em até 2 linhas, com "Ver mais"/"Ver menos" quando passa disso. O texto
+// inteiro fica sempre no DOM, sem title; o corte é visual e depende da medida na tela.
+test('o motivo da prioridade usa o texto recolhível, inteiro no DOM e sem title', () => {
   const longo = 'a'.repeat(200)
   const saida = html([ocorrencia('AC-0099', { estado: 'sugerida', nivel: 'alta', nome: 'Alta', motivo: longo })])
-  assert.match(saida, new RegExp(`<p>${longo}</p>`))
+  assert.match(saida, new RegExp(`<p id="[^"]+" class="occurrence-row__reason">${longo}</p>`))
   assert.doesNotMatch(saida, /occurrence-row__priority[\s\S]*title=/)
 })
