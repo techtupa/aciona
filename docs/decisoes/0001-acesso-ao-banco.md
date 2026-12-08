@@ -45,4 +45,5 @@ O morador só vê os relatos dele, e o síndico vê a fila do condomínio dele. 
 - ORB-98, `reservar_sugestoes_pendentes` (PR #40).
 - ORB-60, perfis, conta bloqueada, papel prestador e `pessoas_elegiveis`.
 - ORB-116, encaminhamento da ocorrência e fim do `UPDATE` direto do `status`.
+- ORB-102, `reservar_sugestoes_pendentes` devolvendo tarefas e as funções de gravação da categoria e da prioridade com a falha, todas recriadas com a `conta_ativa()`.
 - ORB-120, quem registrou a ocorrência (`registro_da_ocorrencia`).

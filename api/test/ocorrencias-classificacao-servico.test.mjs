@@ -99,7 +99,9 @@ describe('serviço: sugestão de categoria', () => {
       ['buscarClassificacao', 'token', 42],
       ['buscarRelato', 'token', 42],
       ['listarCategorias', 'token'],
-      ['registrarSugestao', 'token', { numero: 'AC-0042', slug: 'hidraulica', motivo: 'Ralo transbordando.', modelo: 'modelo-teste' }],
+      ['registrarSugestao', 'token', {
+        numero: 'AC-0042', slug: 'hidraulica', motivo: 'Ralo transbordando.', modelo: 'modelo-teste', falha: null,
+      }],
     ]);
     // só local e descrição vão para a IA, entre os delimitadores
     assert.equal(ia.chamadas.length, 1);
@@ -110,7 +112,7 @@ describe('serviço: sugestão de categoria', () => {
     assert.equal(log.length, 1);
     assert.deepEqual(JSON.parse(log[0]), {
       evento: 'sugestao_categoria', numero: 'AC-0042', modelo: 'modelo-teste', status: 'ok', motivo_invalido: null,
-      tokens_entrada: 400, tokens_saida: 30, duracao_ms: 900, resultado: 'sugerida',
+      tokens_entrada: 400, tokens_saida: 30, duracao_ms: 900, resultado: 'sugerida', falha: null,
     });
     assert.doesNotMatch(log[0], /ralo transbordou/i);
   });
@@ -153,14 +155,15 @@ describe('serviço: sugestão de categoria', () => {
     assert.doesNotMatch(log[0], /sk-|Bearer/);
   });
 
-  for (const [nome, retornoIa, motivoInvalido] of [
-    ['timeout', { status: 'timeout', conteudo: null, usage: null, duracaoMs: 5000 }, null],
-    ['erro HTTP', { status: 'erro_http', conteudo: null, usage: null, duracaoMs: 300, erro: { http: 500, mensagem: 'x' } }, null],
-    ['resposta sem conteúdo', { status: 'resposta_invalida', conteudo: null, usage: null, duracaoMs: 300 }, null],
-    ['slug fora do catálogo', respostaIa({ categoria: 'piscina', motivo: 'Água verde.' }), 'categoria_fora_do_catalogo'],
-    ['JSON quebrado', { ...respostaIa({}), conteudo: '{"categoria":' }, 'json_invalido'],
-    ['motivo longo', respostaIa({ categoria: 'outros', motivo: 'a'.repeat(201) }), 'motivo_longo'],
-    ['IA em dúvida (a_classificar)', respostaIa({ categoria: 'a_classificar', motivo: 'Pode ser infiltração ou vazamento.' }), null],
+  // ORB-102: o quarto item é a falha gravada com a tentativa
+  for (const [nome, retornoIa, motivoInvalido, falha] of [
+    ['timeout', { status: 'timeout', conteudo: null, usage: null, duracaoMs: 5000 }, null, 'temporaria'],
+    ['erro HTTP', { status: 'erro_http', conteudo: null, usage: null, duracaoMs: 300, erro: { http: 500, mensagem: 'x' } }, null, 'temporaria'],
+    ['resposta sem conteúdo', { status: 'resposta_invalida', conteudo: null, usage: null, duracaoMs: 300 }, null, 'permanente'],
+    ['slug fora do catálogo', respostaIa({ categoria: 'piscina', motivo: 'Água verde.' }), 'categoria_fora_do_catalogo', 'permanente'],
+    ['JSON quebrado', { ...respostaIa({}), conteudo: '{"categoria":' }, 'json_invalido', 'permanente'],
+    ['motivo longo', respostaIa({ categoria: 'outros', motivo: 'a'.repeat(201) }), 'motivo_longo', 'permanente'],
+    ['IA em dúvida (a_classificar)', respostaIa({ categoria: 'a_classificar', motivo: 'Pode ser infiltração ou vazamento.' }), null, null],
   ]) {
     test(`${nome}: registra a tentativa sem sugestão e devolve a_classificar`, async (t) => {
       const log = capturarLog(t);
@@ -175,8 +178,9 @@ describe('serviço: sugestão de categoria', () => {
 
       assert.deepEqual(resultado.resposta.classificacao, { estado: 'a_classificar', sugestao: null, categoria: null });
       assert.deepEqual(repositorio.chamadas.at(-1),
-        ['registrarSugestao', 'token', { numero: 'AC-0042', slug: null, motivo: null, modelo: 'modelo-teste' }]);
+        ['registrarSugestao', 'token', { numero: 'AC-0042', slug: null, motivo: null, modelo: 'modelo-teste', falha }]);
       const telemetria = JSON.parse(log.at(-1));
+      assert.equal(telemetria.falha, falha);
       assert.equal(telemetria.status, retornoIa.status === 'ok' && motivoInvalido ? 'resposta_invalida' : retornoIa.status);
       assert.equal(telemetria.motivo_invalido, motivoInvalido);
       assert.equal(telemetria.resultado, 'a_classificar');
