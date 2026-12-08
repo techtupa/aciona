@@ -63,6 +63,11 @@ WITH nova AS (
   RETURNING id)
 SELECT set_config('teste.aurora_elegivel', formatar_numero(id), TRUE) FROM nova;
 
+-- ORB-102: o lote também reserva a prioridade. Aqui só a categoria importa, então nenhuma prioridade fica pendente.
+UPDATE ocorrencias SET prioridade_tentada_em = now()
+WHERE condominio_id IN (current_setting('teste.vista')::int, current_setting('teste.aurora')::int)
+  AND prioridade_tentada_em IS NULL;
+
 SELECT has_function('reservar_sugestoes_pendentes', ARRAY['integer', 'integer'], 'a função de reserva existe');
 
 -- quem não pode reservar
@@ -174,7 +179,7 @@ SELECT results_eq(
   $$ SELECT sugestao_tentativas, sugestao_tentada_em IS NOT NULL FROM ocorrencias
      WHERE formatar_numero(id) = current_setting('teste.e2') $$,
   $$ VALUES (0, TRUE) $$,
-  'reservada sem gravação: data preenchida e contador 0, fora de qualquer lote'
+  'reservada sem gravação: data preenchida e contador 0, fora do lote por 30 minutos (ORB-102)'
 );
 
 SELECT * FROM finish();

@@ -39,15 +39,16 @@ SELECT columns_are('public', 'ocorrencias', ARRAY[
   'atualizado_em', 'id_solicitacao', 'classificacao', 'sugestao_categoria', 'sugestao_motivo', 'sugestao_modelo',
   'sugerida_em', 'sugestao_tentativas', 'sugestao_tentada_em', 'classificada_por', 'classificada_em',
   'sugestao_prioridade', 'prioridade_motivo', 'prioridade_modelo', 'prioridade_sugerida_em',
-  'prioridade_tentativas', 'prioridade_tentada_em', 'prioridade_base', 'prioridade_categoria'],
-  'ocorrencias ganha as colunas da prioridade (e a categoria usada na análise, do ORB-119)');
+  'prioridade_tentativas', 'prioridade_tentada_em', 'prioridade_base', 'prioridade_categoria',
+  'sugestao_falha', 'prioridade_falha'],
+  'ocorrencias ganha as colunas da prioridade (e a categoria usada na análise, do ORB-119, e as falhas, do ORB-102)');
 SELECT is(has_column_privilege('authenticated', 'public.ocorrencias', 'sugestao_prioridade', 'UPDATE'), FALSE,
   'quem está logado não grava a prioridade direto na tabela');
 SELECT is(has_column_privilege('authenticated', 'public.ocorrencias', 'prioridade_base', 'INSERT'), FALSE,
   'quem está logado não define a base no INSERT direto');
-SELECT is(has_function_privilege('anon', 'public.registrar_sugestao_prioridade(text,text,text,text,text,text)', 'EXECUTE'), FALSE,
+SELECT is(has_function_privilege('anon', 'public.registrar_sugestao_prioridade(text,text,text,text,text,text,text)', 'EXECUTE'), FALSE,
   'anon não executa registrar_sugestao_prioridade');
-SELECT is(has_function_privilege('authenticated', 'public.registrar_sugestao_prioridade(text,text,text,text,text,text)', 'EXECUTE'), TRUE,
+SELECT is(has_function_privilege('authenticated', 'public.registrar_sugestao_prioridade(text,text,text,text,text,text,text)', 'EXECUTE'), TRUE,
   'quem está logado executa registrar_sugestao_prioridade');
 SELECT is(has_function_privilege('anon', 'public.relato_para_prioridade(integer)', 'EXECUTE'), FALSE,
   'anon não executa relato_para_prioridade');

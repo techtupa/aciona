@@ -38,12 +38,13 @@ export const repositorioOcorrencias = {
   listarCategorias: (token) => consultar('categorias?select=slug,nome&order=ordem', token),
 
   // ORB-87: grava a sugestão (ou só a tentativa, com slug nulo). O banco não sobrescreve a decisão do síndico.
-  registrarSugestao: (token, { numero, slug, motivo, modelo }) => gravarPorRpc('registrar_sugestao_categoria', {
-    p_numero: numero, p_slug: slug, p_motivo: motivo, p_modelo: modelo,
+  // ORB-102: a falha (temporaria, permanente ou nula) vai com a tentativa.
+  registrarSugestao: (token, { numero, slug, motivo, modelo, falha = null }) => gravarPorRpc('registrar_sugestao_categoria', {
+    p_numero: numero, p_slug: slug, p_motivo: motivo, p_modelo: modelo, p_falha: falha,
   }, token),
 
-  // ORB-98: reserva, numa operação só, o lote de ocorrências que nunca tiveram tentativa de sugestão.
-  // O banco confere se quem chama é síndico do condomínio e devolve os números reservados, das mais antigas.
+  // ORB-98 e ORB-102: reserva, numa operação só, as tarefas do lote (numero, tipo e tentativa), na ordem em
+  // que devem rodar. O banco confere se quem chama é síndico do condomínio.
   reservarSugestoes: (token, condominioId, limite) => gravarPorRpc('reservar_sugestoes_pendentes', {
     p_condominio_id: condominioId, p_limite: limite,
   }, token),
@@ -57,8 +58,8 @@ export const repositorioOcorrencias = {
 
   // ORB-95: grava a prioridade (ou só a tentativa, com nível nulo). O banco não sobrescreve uma sugestão
   // e descarta a resposta se a base mudou. ORB-119: com a categoria usada na análise (nula se não havia).
-  registrarPrioridade: (token, { numero, nivel, motivo, modelo, base, categoria }) => gravarPorRpc('registrar_sugestao_prioridade', {
-    p_numero: numero, p_nivel: nivel, p_motivo: motivo, p_modelo: modelo, p_base: base, p_categoria: categoria,
+  registrarPrioridade: (token, { numero, nivel, motivo, modelo, base, categoria, falha = null }) => gravarPorRpc('registrar_sugestao_prioridade', {
+    p_numero: numero, p_nivel: nivel, p_motivo: motivo, p_modelo: modelo, p_base: base, p_categoria: categoria, p_falha: falha,
   }, token),
 
   // ORB-87: decisão do síndico. O banco confere o papel e decide entre confirmada e corrigida.

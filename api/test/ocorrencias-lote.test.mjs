@@ -29,7 +29,7 @@ const fila = { cabecalhos: { 'Content-Range': '0-0/1' }, corpo: [LINHA] };
 
 // O lote de uma ocorrência reservada: reserva, estado, relato, catálogo e gravação.
 const LOTE_DE_UMA = [
-  { corpo: [{ numero: 'AC-0042' }] },
+  { corpo: [{ numero: 'AC-0042', tipo: 'categoria', tentativa: 1 }] },
   { corpo: [{ ...LINHA, numero: 'AC-0042' }] },
   { corpo: [{ local: 'Rampa da garagem', descricao: 'O ralo transbordou.' }] },
   { corpo: [{ slug: 'hidraulica', nome: 'Vazamentos e hidráulica' }, { slug: 'outros', nome: 'Outros' }] },
@@ -100,7 +100,7 @@ describe('GET /ocorrencias com a IA ligada: lote de sugestões pendentes', () =>
     assert.deepEqual(await resposta.json(), FILA_ESPERADA);
     await aguardar(() => cenario.supabase.pedidos.length === 7, 'o lote deveria registrar a tentativa');
     assert.deepEqual(JSON.parse(cenario.supabase.pedidos[6].corpo), {
-      p_numero: 'AC-0042', p_slug: null, p_motivo: null, p_modelo: 'modelo-teste',
+      p_numero: 'AC-0042', p_slug: null, p_motivo: null, p_modelo: 'modelo-teste', p_falha: 'temporaria',
     });
   });
 
@@ -139,7 +139,7 @@ describe('GET /ocorrencias com a IA ligada: lote de sugestões pendentes', () =>
   test('sessão recusada no meio do lote: para, sem derrubar a API', async () => {
     cenario.supabase.responder(
       vinculo(), fila,
-      { corpo: [{ numero: 'AC-0042' }, { numero: 'AC-0043' }] },
+      { corpo: [{ numero: 'AC-0042', tipo: 'categoria', tentativa: 1 }, { numero: 'AC-0043', tipo: 'categoria', tentativa: 1 }] },
       { status: 401, corpo: { message: 'JWT expired' } },
     );
     assert.equal((await pedirFila()).status, 200);
