@@ -644,6 +644,7 @@ Conclui a ocorrência com uma nota do que foi feito (ORB-133). Grava o status `r
   | `nota` | texto obrigatório, de 1 a 1000 caracteres depois de tirar os espaços e as quebras de linha das pontas, que não são gravados. Cada caractere conta um, inclusive um emoji. |
 
   Outros campos do corpo são ignorados: o autor vem sempre do token.
+- **Ordem das conferências:** token, tipo e tamanho do corpo, JSON, número, `nota` e, por último, o banco, numa chamada só: o acesso (404 ou 403), a nota de novo (a mesma regra da API), a trava da ocorrência (`FOR UPDATE`) e o conflito com uma conclusão que já existe (409 ou `alterado: false`). Número fora do formato e nota inválida respondem sem chamar o banco. A API não lê a ocorrência antes: o acesso é decidido no banco.
 - **Sucesso:** 200
 
   ```json
