@@ -13,13 +13,15 @@ import {
     definirResponsavel,
     removerResponsavel,
 } from '../services/api'
-import { ACAO, derivar, estadoInicial, reducer } from '../responsaveis/estado'
-import { acaoDaCarga, acaoDasPessoas, acaoDoEnvio } from '../responsaveis/resultado'
 import {
-    ACAO as ACAO_CONDOMINIOS,
-    estadoInicial as estadoDosCondominios,
-    reducer as reducerDosCondominios,
-} from '../responsaveis/condominios'
+    ACAO,
+    condominiosIniciais,
+    derivar,
+    estadoInicial,
+    reducer,
+    reducerDosCondominios,
+} from '../responsaveis/estado'
+import { acaoDaCarga, acaoDasPessoas, acaoDoEnvio } from '../responsaveis/resultado'
 import { TEXTOS } from '../responsaveis/textos'
 import './Responsaveis.css'
 
@@ -167,7 +169,7 @@ function ResponsaveisDoCondominio({ condominium }) {
 
 function Responsaveis() {
     const [searchParams, setSearchParams] = useSearchParams()
-    const [leitura, dispatch] = useReducer(reducerDosCondominios, undefined, estadoDosCondominios)
+    const [leitura, dispatch] = useReducer(reducerDosCondominios, undefined, condominiosIniciais)
     const { resposta: condominiumsResponse, tentativa, tentando, falhaId } = leitura
     const titulo = useRef(null)
     // O botão da nova tentativa sai quando ela dá certo: o foco vai para o título.
@@ -179,7 +181,7 @@ function Responsaveis() {
             .then((token) => buscarMeusCondominios(token, { papel: 'sindico', porPagina: 100 }))
             .catch(() => ({ ok: false, status: 0, dados: null }))
             .then((resposta) => {
-                if (active) dispatch({ tipo: ACAO_CONDOMINIOS.RESPONDEU, resposta })
+                if (active) dispatch({ tipo: ACAO.CONDOMINIOS_RESPONDERAM, resposta })
             })
         return () => {
             active = false
@@ -243,7 +245,7 @@ function Responsaveis() {
                 <p key={falhaId} role="alert">{TEXTOS.falhaConsulta}</p>
                 <Button
                     variant="secondary"
-                    onClick={() => dispatch({ tipo: ACAO_CONDOMINIOS.TENTAR_DE_NOVO })}
+                    onClick={() => dispatch({ tipo: ACAO.TENTAR_DE_NOVO })}
                     aria-disabled={tentando || undefined}
                 >
                     {TEXTOS.tentarDeNovo}

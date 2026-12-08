@@ -22,6 +22,7 @@ export const ACAO = {
   ENVIAR: 'enviar',
   ENVIO_OK: 'envio_ok',
   ENVIO_FALHA: 'envio_falha',
+  CONDOMINIOS_RESPONDERAM: 'condominios_responderam',
 }
 
 export function estadoInicial(condominioId) {
@@ -318,4 +319,18 @@ export function derivar(estado) {
     salvarDesabilitado: ocupado || !escolhida,
     removerDesabilitado: ocupado || !areaDe(estado)?.responsavel,
   }
+}
+
+// A leitura dos condomínios, antes de haver um escolhido. Na nova tentativa a resposta com falha continua,
+// para o botão não sair da tela com o foco. `falhaId` é a tentativa que respondeu por último.
+export function condominiosIniciais() {
+  return { resposta: null, tentativa: 0, tentando: false, falhaId: 0 }
+}
+
+export function reducerDosCondominios(estado, acao) {
+  if (acao.tipo === ACAO.TENTAR_DE_NOVO) {
+    if (estado.tentando) return estado
+    return { ...estado, tentativa: estado.tentativa + 1, tentando: true }
+  }
+  return { ...estado, resposta: acao.resposta, tentando: false, falhaId: estado.tentativa }
 }
