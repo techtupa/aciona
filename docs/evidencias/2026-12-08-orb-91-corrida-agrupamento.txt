@@ -1,0 +1,314 @@
+ORB-91 — corrida entre duas sessões ao decidir e ao registrar sugestões de agrupamento — 2026-12-08
+
+Objetivo: mostrar, com duas sessões psql de verdade, que as travas das funções do agrupamento deixam passar uma
+decisão só por sugestão e uma sugestão só por grupo de relatos. Quem chega depois espera o COMMIT da primeira e:
+  - repete a mesma confirmação: recebe alterado = false e o mesmo incidente, sem um segundo incidente;
+  - decide de outro jeito (confirmar depois de rejeitar, ou o contrário): recebe 23505, que a API traduz em
+    409 sugestao_alterada;
+  - registra o mesmo par de relatos: recebe 23505, porque a sugestão do primeiro nasceu no meio.
+O pgTAP roda numa sessão só e não prova isso.
+
+Como foi feito (só no Supabase local da branch: contêiner supabase_db_aciona-orb25, 127.0.0.1:54322):
+  1. npx supabase db reset    (as migrações da branch feat/ORB-91-agrupamento-de-relatos e o seed.sql, que traz a
+     sugestão pendente com os 3 relatos de alagamento do Vista)
+  2. bash corrida.sh (no fim deste arquivo). Cada sessão é um psql próprio, com a sua transação e o token do síndico
+     do Vista (SET LOCAL ROLE authenticated e request.jwt.claims). A S1 começa, chama a função e segura a transação
+     aberta por 3 s antes do COMMIT; a S2 começa 1 s depois.
+  3. Preparo: o síndico registra duas sugestões novas com relatos abertos do Vista, pela registrar_sugestao_agrupamento,
+     e o roteiro guarda a base atual de cada sugestão (base_da_sugestao), como o front a receberia no GET.
+
+Resultado esperado e observado:
+  - A. Duas confirmações com a mesma base (sugestão 1, a do seed): a S1 confirma (alterado = t, incidente 1). A S2
+    pede às 21:24:07.163, espera o commit da S1 (21:24:09.174) e responde às 21:24:09.178 com alterado = f e o mesmo
+    incidente 1. Fica um incidente, com os 3 relatos.
+  - B. Confirmação e rejeição (sugestão 2): a S1 confirma (incidente 2). A S2, que pede a rejeição às 21:24:10.267
+    com a mesma base, espera o commit da S1 (21:24:12.284) e é recusada com 23505. A sugestão fica confirmada.
+  - C. Rejeição e confirmação (sugestão 3): a S1 rejeita. A S2, que pede a confirmação às 21:24:13.367, espera o
+    commit da S1 (21:24:15.380) e é recusada com 23505. A sugestão fica rejeitada, sem incidente.
+  - D. Dois registros do mesmo par ao mesmo tempo (AC-0350 e AC-0363, fora de qualquer sugestão): a S1 cria a
+    sugestão 4. A S2 pede às 21:24:16.467, espera a trava dos relatos, confere de novo depois do commit da S1
+    (21:24:18.478) e é recusada com 23505 ("As sugestões mudaram. Tente de novo."). Fica uma sugestão com o par.
+  - Nos casos B, C e D, o COMMIT da S2 sai logo depois do da S1: ela ficou esperando a trava. Como houve erro, esse
+    COMMIT é um rollback, e os comandos seguintes recebem 25P02 ("current transaction is aborted"), o esperado numa
+    transação com erro; a API não chega a isso, porque cada chamada da função é uma transação própria.
+
+Limites: não passou pela API (a tradução do 23505 em 409 é dos testes de api/test). A corrida é a de duas sessões no
+mesmo banco, não de duas instâncias da API. O registrar ainda não tem chamador na API: a IA entra no PR 2.
+
+Saída:
+
+    --- preparo: duas sugestões novas, pela registrar_sugestao_agrupamento (cada uma na sua transação)
+     sugestao_id | alterado 
+    -------------+----------
+               2 | t
+    (1 row)
+    
+     sugestao_id | alterado 
+    -------------+----------
+               3 | t
+    (1 row)
+    
+    sugestões: A=1 (seed), B=2, C=3; par livre para D: AC-0350 e AC-0363
+    
+    === A. Duas confirmações com a mesma base (sugestão 1)
+    [S1]  marco |     hora     
+    [S1] -------+--------------
+    [S1]  pede  | 21:24:06.160
+    [S1] (1 row)
+    [S1] 
+    [S1]  alterado | incidente 
+    [S1] ----------+-----------
+    [S1]  t        | 1
+    [S1] (1 row)
+    [S1] 
+    [S1]    marco   |     hora     
+    [S1] -----------+--------------
+    [S1]  respondeu | 21:24:06.169
+    [S1] (1 row)
+    [S1] 
+    [S1]  marco  |     hora     
+    [S1] --------+--------------
+    [S1]  commit | 21:24:09.174
+    [S1] (1 row)
+    [S1] 
+    [S2]  marco |     hora     
+    [S2] -------+--------------
+    [S2]  pede  | 21:24:07.163
+    [S2] (1 row)
+    [S2] 
+    [S2]  alterado | incidente 
+    [S2] ----------+-----------
+    [S2]  f        | 1
+    [S2] (1 row)
+    [S2] 
+    [S2]    marco   |     hora     
+    [S2] -----------+--------------
+    [S2]  respondeu | 21:24:09.178
+    [S2] (1 row)
+    [S2] 
+    [S2]  marco  |     hora     
+    [S2] --------+--------------
+    [S2]  commit | 21:24:09.183
+    [S2] (1 row)
+    [S2] 
+    
+    === B. Confirmação e rejeição (sugestão 2)
+    [S2]  marco |     hora     
+    [S2] -------+--------------
+    [S2]  pede  | 21:24:10.267
+    [S2] (1 row)
+    [S2] 
+    [S2] ERROR:  23505: A sugestão mudou. Atualize e revise de novo.
+    [S2] CONTEXT:  PL/pgSQL function public.rejeitar_sugestao_agrupamento(integer,integer,text) line 25 at RAISE
+    [S2] LOCATION:  exec_stmt_raise, pl_exec.c:3913
+    [S2] ERROR:  25P02: current transaction is aborted, commands ignored until end of transaction block
+    [S2] LOCATION:  exec_simple_query, postgres.c:1141
+    [S2] ERROR:  25P02: current transaction is aborted, commands ignored until end of transaction block
+    [S2] LOCATION:  exec_simple_query, postgres.c:1141
+    [S2]  marco  |     hora     
+    [S2] --------+--------------
+    [S2]  commit | 21:24:12.285
+    [S2] (1 row)
+    [S2] 
+    [S1]  marco |     hora     
+    [S1] -------+--------------
+    [S1]  pede  | 21:24:09.268
+    [S1] (1 row)
+    [S1] 
+    [S1]  alterado | incidente 
+    [S1] ----------+-----------
+    [S1]  t        | 2
+    [S1] (1 row)
+    [S1] 
+    [S1]    marco   |     hora     
+    [S1] -----------+--------------
+    [S1]  respondeu | 21:24:09.277
+    [S1] (1 row)
+    [S1] 
+    [S1]  marco  |     hora     
+    [S1] --------+--------------
+    [S1]  commit | 21:24:12.284
+    [S1] (1 row)
+    [S1] 
+    
+    === C. Rejeição e confirmação (sugestão 3)
+    [S2]  marco |     hora     
+    [S2] -------+--------------
+    [S2]  pede  | 21:24:13.367
+    [S2] (1 row)
+    [S2] 
+    [S2] ERROR:  23505: A sugestão mudou. Atualize e revise de novo.
+    [S2] CONTEXT:  PL/pgSQL function public.confirmar_sugestao_agrupamento(integer,integer,text) line 26 at RAISE
+    [S2] LOCATION:  exec_stmt_raise, pl_exec.c:3913
+    [S2] ERROR:  25P02: current transaction is aborted, commands ignored until end of transaction block
+    [S2] LOCATION:  exec_simple_query, postgres.c:1141
+    [S2] ERROR:  25P02: current transaction is aborted, commands ignored until end of transaction block
+    [S2] LOCATION:  exec_simple_query, postgres.c:1141
+    [S2]  marco  |     hora     
+    [S2] --------+--------------
+    [S2]  commit | 21:24:15.381
+    [S2] (1 row)
+    [S2] 
+    [S1]  marco |     hora     
+    [S1] -------+--------------
+    [S1]  pede  | 21:24:12.366
+    [S1] (1 row)
+    [S1] 
+    [S1]  id |  estado   | alterado 
+    [S1] ----+-----------+----------
+    [S1]   3 | rejeitada | t
+    [S1] (1 row)
+    [S1] 
+    [S1]    marco   |     hora     
+    [S1] -----------+--------------
+    [S1]  respondeu | 21:24:12.374
+    [S1] (1 row)
+    [S1] 
+    [S1]  marco  |     hora     
+    [S1] --------+--------------
+    [S1]  commit | 21:24:15.380
+    [S1] (1 row)
+    [S1] 
+    
+    === D. Dois registros do mesmo par ao mesmo tempo (AC-0350 e AC-0363)
+    [S1]  marco |     hora     
+    [S1] -------+--------------
+    [S1]  pede  | 21:24:15.465
+    [S1] (1 row)
+    [S1] 
+    [S1]  sugestao_id | alterado 
+    [S1] -------------+----------
+    [S1]            4 | t
+    [S1] (1 row)
+    [S1] 
+    [S1]    marco   |     hora     
+    [S1] -----------+--------------
+    [S1]  respondeu | 21:24:15.472
+    [S1] (1 row)
+    [S1] 
+    [S1]  marco  |     hora     
+    [S1] --------+--------------
+    [S1]  commit | 21:24:18.478
+    [S1] (1 row)
+    [S1] 
+    [S2]  marco |     hora     
+    [S2] -------+--------------
+    [S2]  pede  | 21:24:16.467
+    [S2] (1 row)
+    [S2] 
+    [S2] ERROR:  23505: As sugestões mudaram. Tente de novo.
+    [S2] CONTEXT:  PL/pgSQL function public.registrar_sugestao_agrupamento(integer,text[],text,text) line 58 at RAISE
+    [S2] LOCATION:  exec_stmt_raise, pl_exec.c:3913
+    [S2] ERROR:  25P02: current transaction is aborted, commands ignored until end of transaction block
+    [S2] LOCATION:  exec_simple_query, postgres.c:1141
+    [S2] ERROR:  25P02: current transaction is aborted, commands ignored until end of transaction block
+    [S2] LOCATION:  exec_simple_query, postgres.c:1141
+    [S2]  marco  |     hora     
+    [S2] --------+--------------
+    [S2]  commit | 21:24:18.481
+    [S2] (1 row)
+    [S2] 
+    
+    === Estado final
+     sugestao |   estado   | incidente | relatos_no_incidente | pendentes 
+    ----------+------------+-----------+----------------------+-----------
+            1 | confirmada |         1 |                    3 |         0
+            2 | confirmada |         2 |                    2 |         0
+            3 | rejeitada  |           |                    0 |         0
+            4 | pendente   |           |                    0 |         2
+    (4 rows)
+    
+     incidentes 
+    ------------
+              2
+    (1 row)
+    
+     sugestoes_com_o_par_de_d 
+    --------------------------
+                            2
+    (1 row)
+    
+
+corrida.sh:
+
+    #!/usr/bin/env bash
+    # ORB-91: corrida entre duas sessões psql no Supabase local da branch (contêiner supabase_db_aciona-orb25,
+    # 127.0.0.1:54322). Cada sessão é um psql próprio, com a sua transação e o token do síndico do Vista.
+    BANCO=supabase_db_aciona-orb25
+    PSQL="docker exec -i $BANCO psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=0"
+    SINDICO=00000000-0000-0000-0000-0000000000a2
+    VISTA=$($PSQL -At -c "SELECT id FROM condominios WHERE nome = 'Vista'")
+    
+    # sessao <nome> <segundos antes do COMMIT> <chamada SQL>
+    sessao() {
+      $PSQL <<SQL 2>&1 | sed "s/^/[$1] /"
+    \set VERBOSITY verbose
+    BEGIN;
+    SET LOCAL ROLE authenticated;
+    \o /dev/null
+    SELECT set_config('request.jwt.claims', '{"sub":"$SINDICO","role":"authenticated"}', true);
+    \o
+    SELECT 'pede' AS marco, to_char(clock_timestamp(), 'HH24:MI:SS.MS') AS hora;
+    $3
+    SELECT 'respondeu' AS marco, to_char(clock_timestamp(), 'HH24:MI:SS.MS') AS hora;
+    \o /dev/null
+    SELECT pg_sleep($2);
+    \o
+    COMMIT;
+    SELECT 'commit' AS marco, to_char(clock_timestamp(), 'HH24:MI:SS.MS') AS hora;
+    SQL
+    }
+    
+    confirmar() { echo "SELECT alterado, incidente ->> 'id' AS incidente FROM confirmar_sugestao_agrupamento($VISTA, $1, '$2');"; }
+    rejeitar() { echo "SELECT id, estado, alterado FROM rejeitar_sugestao_agrupamento($VISTA, $1, '$2');"; }
+    registrar() { echo "SELECT sugestao_id, alterado FROM registrar_sugestao_agrupamento($VISTA, ARRAY['$1', '$2'], 'Grupo da corrida', 'Dois relatos.');"; }
+    
+    # cenario <titulo> <chamada da S1> <chamada da S2>
+    cenario() {
+      echo; echo "=== $1"
+      sessao S1 3 "$2" &
+      sleep 1
+      sessao S2 0 "$3" &
+      wait
+    }
+    
+    # preparo: a sugestão do seed (os 3 de alagamento) e duas sugestões novas com relatos abertos do Vista;
+    # mais um par aberto, fora de qualquer sugestão, para o caso D
+    mapfile -t LIVRES < <($PSQL -At -c "SELECT formatar_numero(o.id) FROM ocorrencias o
+      WHERE o.condominio_id = $VISTA AND o.status IN ('registrada', 'em_andamento')
+        AND NOT EXISTS (SELECT 1 FROM sugestao_agrupamento_ocorrencias so WHERE so.ocorrencia_id = o.id)
+      ORDER BY o.id LIMIT 6")
+    [ "${#LIVRES[@]}" -eq 6 ] || { echo "faltam relatos abertos no Vista"; exit 1; }
+    echo "--- preparo: duas sugestões novas, pela registrar_sugestao_agrupamento (cada uma na sua transação)"
+    for par in "0 1" "2 3"; do
+      set -- $par
+      $PSQL <<SQL
+    BEGIN;
+    SET LOCAL ROLE authenticated;
+    \o /dev/null
+    SELECT set_config('request.jwt.claims', '{"sub":"$SINDICO","role":"authenticated"}', true);
+    \o
+    SELECT sugestao_id, alterado FROM registrar_sugestao_agrupamento($VISTA, ARRAY['${LIVRES[$1]}', '${LIVRES[$2]}'], 'Sugestão da corrida', 'Dois relatos.');
+    COMMIT;
+    SQL
+    done
+    mapfile -t SUGESTOES < <($PSQL -At -c "SELECT id || ' ' || base_da_sugestao(id) FROM sugestoes_agrupamento WHERE estado = 'pendente' ORDER BY id")
+    read -r SA BA <<< "${SUGESTOES[0]}"; read -r SB BB <<< "${SUGESTOES[1]}"; read -r SC BC <<< "${SUGESTOES[2]}"
+    echo "sugestões: A=$SA (seed), B=$SB, C=$SC; par livre para D: ${LIVRES[4]} e ${LIVRES[5]}"
+    
+    cenario "A. Duas confirmações com a mesma base (sugestão $SA)" "$(confirmar $SA $BA)" "$(confirmar $SA $BA)"
+    cenario "B. Confirmação e rejeição (sugestão $SB)" "$(confirmar $SB $BB)" "$(rejeitar $SB $BB)"
+    cenario "C. Rejeição e confirmação (sugestão $SC)" "$(rejeitar $SC $BC)" "$(confirmar $SC $BC)"
+    cenario "D. Dois registros do mesmo par ao mesmo tempo (${LIVRES[4]} e ${LIVRES[5]})" \
+      "$(registrar ${LIVRES[4]} ${LIVRES[5]})" "$(registrar ${LIVRES[4]} ${LIVRES[5]})"
+    
+    echo; echo "=== Estado final"
+    $PSQL <<SQL
+    SELECT s.id AS sugestao, s.estado, i.id AS incidente,
+           (SELECT count(*) FROM incidente_ocorrencias io WHERE io.incidente_id = i.id) AS relatos_no_incidente,
+           (SELECT count(*) FROM sugestao_agrupamento_ocorrencias so WHERE so.sugestao_id = s.id AND so.pendente) AS pendentes
+    FROM sugestoes_agrupamento s LEFT JOIN incidentes i ON i.sugestao_id = s.id ORDER BY s.id;
+    SELECT count(*) AS incidentes FROM incidentes;
+    SELECT count(*) AS sugestoes_com_o_par_de_d FROM sugestao_agrupamento_ocorrencias so
+    WHERE so.ocorrencia_id IN (id_do_numero('${LIVRES[4]}'), id_do_numero('${LIVRES[5]}'));
+    SQL
