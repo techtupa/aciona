@@ -16,6 +16,8 @@ describe('rota desconhecida', () => {
     ['GET', '/ocorrencias/1'],
     ['GET', '/ocorrencias/AC-0001'],
     ['POST', '/ocorrencias//sugestao-categoria'],
+    ['POST', '/ocorrencias//sugestao-prioridade'],
+    ['POST', '/ocorrencias/AC-0001/sugestao-prioridade/'],
     ['PATCH', '/ocorrencias//categoria'],
     ['PATCH', '/ocorrencias/AC-0001/categoria/'],
     ['PATCH', '/ocorrencias/AC-0001/outra'],
@@ -35,6 +37,7 @@ describe('rota desconhecida', () => {
 
 const ROTAS = [
   { caminho: '/meus-condominios', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
+  { caminho: '/meu-perfil', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
   { caminho: '/condominios/1/pessoas-elegiveis', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
   { caminho: '/condominios/1/responsaveis', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
   { caminho: '/condominios/1/areas/2/responsavel', metodos: 'PUT, DELETE, OPTIONS', recusados: ['GET', 'POST', 'PATCH'] },
@@ -42,7 +45,9 @@ const ROTAS = [
   { caminho: '/ocorrencias', metodos: 'GET, POST, OPTIONS', recusados: ['PUT', 'PATCH', 'DELETE'] },
   { caminho: '/ocorrencias/sugestao-perguntas', metodos: 'POST, OPTIONS', recusados: ['GET', 'PUT', 'PATCH', 'DELETE'] },
   { caminho: '/ocorrencias/AC-0001/sugestao-categoria', metodos: 'POST, OPTIONS', recusados: ['GET', 'PUT', 'PATCH', 'DELETE'] },
+  { caminho: '/ocorrencias/AC-0001/sugestao-prioridade', metodos: 'POST, OPTIONS', recusados: ['GET', 'PUT', 'PATCH', 'DELETE'] },
   { caminho: '/ocorrencias/AC-0001/categoria', metodos: 'PATCH, OPTIONS', recusados: ['GET', 'POST', 'PUT', 'DELETE'] },
+  { caminho: '/ocorrencias/AC-0001/encaminhamento', metodos: 'GET, PUT, OPTIONS', recusados: ['POST', 'PATCH', 'DELETE'] },
 ];
 
 for (const { caminho, metodos, recusados } of ROTAS) {
@@ -101,7 +106,10 @@ describe('pedido sem token', () => {
     ['POST', '/ocorrencias', gravacao],
     ['POST', '/ocorrencias/sugestao-perguntas', consulta],
     ['POST', '/ocorrencias/AC-0001/sugestao-categoria', consulta],
+    ['POST', '/ocorrencias/AC-0001/sugestao-prioridade', consulta],
     ['PATCH', '/ocorrencias/AC-0001/categoria', consulta],
+    ['GET', '/ocorrencias/AC-0001/encaminhamento', consulta],
+    ['PUT', '/ocorrencias/AC-0001/encaminhamento', consulta],
   ]) {
     for (const [nome, headers] of [
       ['sem Authorization', {}],

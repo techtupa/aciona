@@ -10,8 +10,9 @@ Valem para qualquer alteração em `web/`. Como rodar e a organização do códi
 ## Organização
 
 - Componentes em `src/components`, um por arquivo, com o `.css` ao lado quando tem estilo. Os tokens ficam em `src/styles/variables.css`.
+- Tela nova ou mudança visual segue o [DESIGN.md](DESIGN.md): prints das telas, tokens, componentes e textos.
 - Páginas em `src/pages`. As rotas ficam no `App.jsx`, e a tela de quem está logado vai dentro de `RotaProtegida`.
-- Tela de responsáveis (`src/responsaveis/`): a regra fica em módulos puros, sem React, e o `pages/Responsaveis.jsx` e os componentes só mostram o que eles calculam. Os testes ficam em `test/`, são escritos antes do código e rodam com o `node --test`. As outras telas não seguem esse formato.
+- Responsáveis (`src/responsaveis/`), registro de ocorrência (`src/ocorrencias/`) e login (`src/login/`): a regra fica em módulos puros, sem React, e as páginas e os componentes só mostram o que eles calculam. Os testes ficam em `test/`, são escritos antes do código e rodam com o `node --test`. As outras telas ainda não seguem esse formato.
 
 ## Ambiente
 
@@ -21,4 +22,4 @@ Valem para qualquer alteração em `web/`. Como rodar e a organização do códi
 
 ## Antes do PR
 
-- `npm test`, `npm run lint` e `npm run build`, sem erro.
+- `npm test`, `npm run lint` e `npm run build`, sem erro. O CI do PR (`verify-web`) roda os mesmos comandos no Node do `web/.nvmrc`; o resultado aparece no PR, e o revisor confere nele.

@@ -92,6 +92,7 @@ describe('serviço de ocorrências: fila', () => {
         dados: [{
           numero: 'AC-0001', categoria: null, classificacao: 'sugerida', categoria_slug: null,
           sugestao_slug: 'gas', sugestao_nome: 'Gás', sugestao_motivo: 'Cheiro de gás.',
+          sugestao_prioridade: 'urgente', prioridade_motivo: 'Cheiro forte de gás.', prioridade_desatualizada: false,
         }],
         total: 1,
       },
@@ -104,6 +105,8 @@ describe('serviço de ocorrências: fila', () => {
         numero: 'AC-0001',
         categoria: null,
         classificacao: { estado: 'sugerida', sugestao: { slug: 'gas', nome: 'Gás', motivo: 'Cheiro de gás.' }, categoria: null },
+        prioridade: { estado: 'sugerida', nivel: 'urgente', nome: 'Urgente', motivo: 'Cheiro forte de gás.' },
+        responsavel: null,
       }],
     });
     assert.deepEqual(repositorio.chamadas[1], ['listarFila', 'token', 1, paginacao]);

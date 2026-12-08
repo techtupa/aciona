@@ -1,23 +1,24 @@
 -- ORB-60: o seed traz um perfil fictício para cada conta, uma conta provisionada que nasce banida e sem vínculo,
 -- e um prestador do Vista com a conta bloqueada, com Elétrica e Hidráulica. A moradora do Vista tem Jardinagem.
+-- ORB-111: mais duas contas ativas e sem área: um prestador só no Vista e a Ana, prestadora no Vista e moradora no Aurora.
 BEGIN;
-SELECT plan(12);
+SELECT plan(16);
 
 SELECT is(
   (SELECT count(*) FROM perfis WHERE id::text LIKE '00000000-0000-0000-0000-0000000000a_'),
-  7::bigint,
-  'as 7 contas do seed têm perfil'
+  9::bigint,
+  'as 9 contas do seed têm perfil'
 );
 SELECT is(
   (SELECT count(*) FROM perfis p JOIN auth.users u ON u.id = p.id WHERE u.email LIKE '%@teste.local'),
-  7::bigint,
+  9::bigint,
   'cada perfil aponta para uma conta do Auth'
 );
 SELECT is(
   (SELECT count(*) FROM auth.users
    WHERE email LIKE '%@teste.local' AND email NOT IN ('provisionada@teste.local', 'prestador.vista@teste.local') AND banned_until IS NULL),
-  5::bigint,
-  'as 5 contas de uso estão ativas'
+  7::bigint,
+  'as 7 contas de uso estão ativas'
 );
 SELECT is(
   (SELECT banned_until FROM auth.users WHERE email = 'provisionada@teste.local'),
@@ -59,6 +60,32 @@ SELECT results_eq(
   'a moradora do Vista tem uma área'
 );
 SELECT is((SELECT count(*) FROM vinculos_areas), 3::bigint, 'o seed associa só essas 3 áreas');
+
+-- ORB-111
+SELECT results_eq(
+  $$ SELECT c.nome::text, v.papel::text FROM vinculos v JOIN condominios c ON c.id = v.condominio_id
+     WHERE v.usuario_id = '00000000-0000-0000-0000-0000000000a8' $$,
+  $$ VALUES ('Vista', 'prestador') $$,
+  'o prestador ativo é prestador só no Vista'
+);
+SELECT results_eq(
+  $$ SELECT c.nome::text, v.papel::text FROM vinculos v JOIN condominios c ON c.id = v.condominio_id
+     WHERE v.usuario_id = '00000000-0000-0000-0000-0000000000a9' ORDER BY c.nome $$,
+  $$ VALUES ('Aurora', 'morador'), ('Vista', 'prestador') $$,
+  'a Ana é moradora no Aurora e prestadora no Vista'
+);
+SELECT is(
+  (SELECT count(*) FROM auth.users
+   WHERE email IN ('prestador.ativo@teste.local', 'ana.vista.aurora@teste.local') AND banned_until IS NULL),
+  2::bigint,
+  'o prestador ativo e a Ana estão com a conta ativa'
+);
+SELECT is(
+  (SELECT count(*) FROM vinculos_areas WHERE usuario_id IN
+    ('00000000-0000-0000-0000-0000000000a8', '00000000-0000-0000-0000-0000000000a9')),
+  0::bigint,
+  'o prestador ativo e a Ana não têm área'
+);
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a2","role":"authenticated"}';
 SELECT results_eq(

@@ -25,7 +25,7 @@ test('o serviço pede os vínculos ao repositório recebido e monta a lista com 
     total: 7,
     condominios: [{ id: 1, nome: 'Vista', sigla: 'VIS', papel: 'morador' }],
   });
-  assert.deepEqual(chamadas, [['token', PAGINACAO]]);
+  assert.deepEqual(chamadas, [['token', PAGINACAO, undefined]]);
 });
 
 test('a falha do repositório segue para quem chamou', async () => {
@@ -35,11 +35,11 @@ test('a falha do repositório segue para quem chamou', async () => {
 
 describe('pessoas elegíveis', () => {
   const ELEGIVEIS = [
-    { usuario_id: 'u1', nome_completo: 'Ana', papel: 'prestador', areas: [{ id: 1, nome: 'Elétrica' }], telefone: 'fora' },
-    { usuario_id: 'u2', nome_completo: 'Bia', papel: 'morador', areas: [{ id: 2, nome: 'Hidráulica' }] },
+    { usuario_id: 'u1', nome_completo: 'Ana', papel: 'prestador', areas: [{ id: 1, nome: 'Elétrica' }], telefone: '11 90000-0001', email: 'fora@exemplo.test' },
+    { usuario_id: 'u2', nome_completo: 'Bia', papel: 'morador', areas: [{ id: 2, nome: 'Hidráulica' }], telefone: null },
   ];
 
-  test('o serviço pede ao repositório recebido e devolve só os campos do contrato', async () => {
+  test('o serviço pede ao repositório recebido e devolve só os campos do contrato (telefone string ou null, nunca e-mail)', async () => {
     const chamadas = [];
     const servico = criarServicoCondominios({
       async listarPessoasElegiveis(...argumentos) {
@@ -48,14 +48,14 @@ describe('pessoas elegíveis', () => {
       },
     });
 
-    assert.deepEqual(await servico.listarPessoasElegiveis('token', 3, 'an', PAGINACAO), {
+    assert.deepEqual(await servico.listarPessoasElegiveis('token', 3, { busca: 'an' }, PAGINACAO), {
       total: 2,
       pessoas: [
-        { usuario_id: 'u1', nome_completo: 'Ana', papel: 'prestador', areas: [{ id: 1, nome: 'Elétrica' }] },
-        { usuario_id: 'u2', nome_completo: 'Bia', papel: 'morador', areas: [{ id: 2, nome: 'Hidráulica' }] },
+        { usuario_id: 'u1', nome_completo: 'Ana', papel: 'prestador', areas: [{ id: 1, nome: 'Elétrica' }], telefone: '11 90000-0001' },
+        { usuario_id: 'u2', nome_completo: 'Bia', papel: 'morador', areas: [{ id: 2, nome: 'Hidráulica' }], telefone: null },
       ],
     });
-    assert.deepEqual(chamadas, [['token', 3, 'an', PAGINACAO]]);
+    assert.deepEqual(chamadas, [['token', 3, { busca: 'an' }, PAGINACAO]]);
   });
 
   for (const [nome, retorno, esperado] of [
@@ -65,7 +65,7 @@ describe('pessoas elegíveis', () => {
   ]) {
     test(`${nome} vira a falha certa`, async () => {
       const servico = criarServicoCondominios({ listarPessoasElegiveis: async () => retorno });
-      assert.deepEqual(await servico.listarPessoasElegiveis('token', 3, null, PAGINACAO), esperado);
+      assert.deepEqual(await servico.listarPessoasElegiveis('token', 3, { busca: null }, PAGINACAO), esperado);
     });
   }
 });
@@ -135,7 +135,7 @@ describe('definir e desassociar responsável', () => {
     desde: '2026-12-02T20:00:00+00:00', designado_por: 'u9', designado_por_nome: 'Sérgio', alterado: true, telefone: 'fora',
   };
 
-  test('definir pede ao repositório recebido e devolve só os campos do contrato', async () => {
+  test('definir pede ao repositório recebido e devolve só os campos do contrato (telefone string ou null, nunca e-mail)', async () => {
     const chamadas = [];
     const servico = criarServicoCondominios({
       async definirResponsavel(...argumentos) {

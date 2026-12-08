@@ -1,0 +1,98 @@
+ORB-78 — testes pgTAP em banco descartável, com a CLI do deploy (2.122.0) — 2026-12-04
+
+Objetivo: provar, antes do PR, que a suíte de supabase/tests passa num banco limpo com a CLI que aplica as migrações na publicação (2.122.0, não a 3.4.0 que
+o time usa no local), que um teste quebrado vira falha com código de saída diferente de zero, e que a guarda do workflow .github/workflows/verify-db.yml
+reprova o que deve reprovar. A execução no GitHub (verde e vermelha) NÃO foi feita aqui: entra pela descrição do PR (ver o fim).
+
+Ambiente
+- develop em f0b149f (merge do #52, ORB-84); branch feat/ORB-78-ci-testes-banco criada a partir dela.
+- Supabase CLI 2.122.0 (npx --yes supabase@2.122.0 ...), todos os comandos com --workdir /tmp/orb-78-banco.
+- Cópia descartável, fora do repositório: /tmp/orb-78-banco/supabase com config.toml, migrations/ (24 arquivos), tests/ (33) e seed.sql. Só o project_id e as portas do
+  config.toml mudam em relação ao repositório; migrations, tests e seed são idênticos aos dele (diff -r vazio).
+    project_id = "aciona-orb78-ci" (o do projeto local de sempre é "aciona-orb25")
+    portas: api 55421, db 55422, shadow 55420, pooler 55429, studio 55423, smtp 55424, analytics 55427, inspector 55428
+  O stack local de sempre (12 contêineres do aciona-orb25, portas 54320 a 54329) não foi tocado. Antes de subir: nenhum contêiner nem volume "orb78" e as portas livres.
+- Imagem do Postgres da 2.122.0: public.ecr.aws/supabase/postgres:17.11.0.006 (a 3.4.0 do time usa 17.12.0.002 no stack local). Imagens puxadas só para preparar os
+  esquemas, sem ficar rodando: gotrue:v2.197.0, storage-api:v1.84.19 e realtime:v2.147.1. O único contêiner que fica de pé é supabase_db_aciona-orb78-ci.
+
+1. Banco limpo: migrações e seed
+   Comando (primeira execução, cache de imagens frio): npx --yes supabase@2.122.0 db start --workdir /tmp/orb-78-banco
+   Código de saída 0; tempo: real 2m3,421s (inclui o download das imagens). O db start bastou: não foi preciso "supabase start -x ...".
+   Trechos do log (orb78-db-start.log):
+     Initialising schema...
+     Seeding globals from roles.sql...
+     Applying migration 20261117180941_criar_condominios.sql...
+     ...
+     Applying migration 20261204024345_complementos_ocorrencia.sql...
+     Seeding data from supabase/seed.sql...
+     {"status":"started","message":"Started local database."}
+   Linhas "Applying migration" no log: 24. Conferido no próprio banco (docker exec supabase_db_aciona-orb78-ci psql -U postgres -At), com a consulta
+   que o workflow usa para o resumo:
+     select count(*), min(version), max(version) from supabase_migrations.schema_migrations;   ->  24|20261117180941|20261204024345
+   Seed aplicado: select count(*) from auth.users -> 7; select count(*) from perfis -> 7.
+
+2. Sucesso
+   Comando: npx --yes supabase@2.122.0 test db --workdir /tmp/orb-78-banco
+   Código de saída 0; tempo: real 0m8,353s (4 s do pgTAP). Trecho do relatório (orb78-test-db.log):
+     /tmp/orb-78-banco/supabase/tests/00_base.test.sql ............................ ok
+     ...
+     /tmp/orb-78-banco/supabase/tests/32_complementos_ocorrencia.test.sql ......... ok
+     All tests successful.
+     Files=33, Tests=534,  4 wallclock secs ( 0.29 usr  0.08 sys +  0.60 cusr  0.32 csys =  1.29 CPU)
+     Result: PASS
+   33 arquivos no relatório = 33 arquivos em supabase/tests/*.test.sql. A soma dos plan(N) dos arquivos também dá 534.
+
+3. Falha: quebra proposital, só na cópia
+   Quebra: em /tmp/orb-78-banco/supabase/tests/03_areas_catalogo.test.sql, linha 18, o valor esperado da última área foi trocado (nenhum arquivo do repositório foi alterado):
+     antes:  ('Gás e instalações',           'gas-e-instalacoes',           TRUE) $$,
+     depois: ('Gás e instalaçõesX',          'gas-e-instalacoes',           TRUE) $$,
+   O mesmo test db, na mesma cópia. Código de saída 1 (a última linha do log é "error running container: exit 1"); tempo: real 0m6,739s.
+   Trecho do relatório (orb78-test-db-quebrado.log):
+     /tmp/orb-78-banco/supabase/tests/03_areas_catalogo.test.sql ..................
+     # Failed test 1: "o catálogo tem exatamente as 11 áreas, todas ativas"
+     #     Extra records:
+     #         ("Gás e instalações",gas-e-instalacoes,t)
+     #     Missing records:
+     #         ("Gás e instalaçõesX",gas-e-instalacoes,t)
+     # Looks like you failed 1 test of 1
+     Failed 1/1 subtests
+     ...
+     /tmp/orb-78-banco/supabase/tests/03_areas_catalogo.test.sql                (Wstat: 0 Tests: 1 Failed: 1)
+       Failed test:  1
+     Files=33, Tests=534,  3 wallclock secs ( 0.26 usr  0.08 sys +  0.60 cusr  0.30 csys =  1.25 CPU)
+     Result: FAIL
+   Cópia restaurada com o arquivo guardado antes da quebra; diff -r /repositório/supabase/tests /tmp/orb-78-banco/supabase/tests: vazio.
+
+4. A guarda do workflow, ensaiada contra essas saídas reais
+   O passo "Rodar os testes do banco e conferir o resultado" do verify-db.yml (commit b8b5a69) foi extraído do YAML, teve a sintaxe conferida com bash -n e rodou a partir da raiz
+   do repositório com o comando "npx" substituído por uma função que devolve o log e o código de saída de cada caso, e o "docker" por uma função que devolve 24 (a consulta
+   real de migrações é a do item 1). A guarda confere: código do test db = 0, Files= igual ao número de supabase/tests/*.test.sql, e "Result: PASS".
+     caso                                                      código do passo   o que a guarda disse
+     log do item 2 (33 arquivos, PASS, código 0)                      0          resumo: CLI 2.122.0; migrações 24 de 24 arquivos; arquivos 33 de 33; testes 534; PASS
+     log do item 3 (Result: FAIL, código 1)                           1          ::error::supabase test db saiu com o código 1.
+                                                                                 ::error::O relatório não termina em 'Result: PASS' (veio 'FAIL').
+     log do item 2 com "Files=33" trocado por "Files=32"              1          ::error::O relatório executou 32 arquivo(s) e supabase/tests tem 33.
+     (um arquivo ignorado, mas com PASS e código 0)                              (resumo: arquivos 32 de 33; Resultado PASS)
+   O resumo ($GITHUB_STEP_SUMMARY) saiu nos três casos, também no que falhou.
+
+5. Encerramento
+   npx --yes supabase@2.122.0 stop --project-id aciona-orb78-ci --workdir /tmp/orb-78-banco --no-backup  ->  "Stopped supabase local development setup." (3,5 s).
+   Depois: 0 contêineres, 0 volumes e 0 redes "orb78"; os 12 contêineres do aciona-orb25 intactos; nenhuma porta 5542x em escuta; o repositório sem alteração além dos
+   commits do card.
+
+Logs completos (fora do repositório): ~/aciona-pr/orb-78/orb78-db-start.log, orb78-test-db.log e orb78-test-db-quebrado.log.
+
+Ainda não provado
+- A execução real do verify-db.yml no GitHub. Falta ver: o tempo no runner (cache frio, o db start medido aqui levou cerca de 2 minutos), o docker exec com o nome do contêiner
+  supabase_db_<project_id> e o resumo da execução na página do PR. A execução verde fica no PR do card; a vermelha, num PR de rascunho "NÃO MESCLAR" de uma branch separada
+  (feat/ORB-78-prova-falha), que quebra um teste e nunca entra na branch do card. Os links das duas execuções entram na descrição do PR.
+- Que o check seja obrigatório: decisão do PO e da administração do repositório. O workflow só informa o resultado no PR.
+- A suíte na CLI 3.4.0 depois do merge da develop atual: passo seguinte, em outra cópia descartável, com o resultado registrado no PR.
+
+Conferência da CLI com a do deploy (2026-12-06, PR de ajuste pedido na revisão do #57)
+O passo "Conferir a CLI com a do deploy" do verify-db.yml foi extraído do YAML e rodado com bash, com SUPABASE_CLI_VERSION=2.122.0, a partir da raiz do repositório
+(arquivo real) e a partir de uma pasta temporária fora do repositório com uma cópia do publicar-stage.yml em que uma das 3 versões foi trocada para 2.121.0.
+  caso                                           código   saída
+  publicar-stage.yml real (3 vezes 2.122.0)        0      sem saída; o passo passa
+  cópia com uma das 3 versões trocada              1      ::error::CLI do deploy (supabase@2.121.0 supabase@2.122.0) diferente da CLI do CI (supabase@2.122.0).
+A sintaxe do verify-db.yml foi lida com yaml.safe_load sem erro. A execução no GitHub fica para o CI deste PR.

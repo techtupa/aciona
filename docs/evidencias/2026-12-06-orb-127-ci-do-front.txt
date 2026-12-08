@@ -1,0 +1,43 @@
+ORB-127 — CI do front nos PRs (lint, testes e build), verde e vermelho no GitHub — 2026-12-06
+
+Objetivo: provar que o workflow .github/workflows/verify-web.yml ("Validar front") roda nos PRs que alteram web/, fica verde quando tudo passa e fica vermelho
+quando um teste quebra, sem segredo e sem as variáveis do ambiente aciona-front.
+
+Ambiente
+- develop em acdb8c7. Branch do card: feat/ORB-127-ci-do-front (PR #67). Branch da prova: feat/ORB-127-prova-falha (PR de rascunho #68), a partir da branch do card.
+- Node do CI: v24.16.0, lido de web/.nvmrc (node-version-file), o mesmo arquivo que os jobs do front de publicar-stage.yml usam.
+- O build do PR não recebe VITE_API_URL, VITE_SUPABASE_URL nem VITE_SUPABASE_PUBLISHABLE_KEY, e o job não declara environment.
+
+1. Verde — PR #67
+   Primeira execução, commit aa1ebee: https://github.com/techtupa/aciona/actions/runs/47702552114 (job web: success)
+   Segunda execução, commit 1462045 (resumo passa a contar os blocos pulados): https://github.com/techtupa/aciona/actions/runs/47703073916 (success)
+   Log do passo "Rodar os testes" (primeira execução):
+     ℹ tests 132
+     ℹ pass 132
+     ℹ fail 0
+     ℹ skipped 0
+   Passo "Gerar o build": built in 343ms (só o aviso de chunk acima de 500 kB, que já existia).
+   O ℹ skipped 0 do Node não conta um bloco pulado. O log mostra um bloco inteiro pulado:
+     ﹣ web/ops/publicar-front: espelhamento por FTPS (0.035843ms) # lftp não está instalado
+   Por isso o resumo do job passou a listar as linhas que começam com ﹣ (commit 1462045). Rodei o script do passo contra esse log real, fora do GitHub, e a linha saiu:
+     | Pulados | 1 — web/ops/publicar-front: espelhamento por FTPS (lftp não está instalado) |
+   O resumo da execução 47703073916 foi conferido na página da execução: Node v24.16.0 (web/.nvmrc), testes 132 de 132,
+   Pulados 1 — web/ops/publicar-front: espelhamento por FTPS (lftp não está instalado), build success.
+
+2. Vermelho — PR de rascunho #68 (NÃO MESCLAR), commit ac35d2b
+   Único commit a mais que a branch do card: web/test/elegiveis.test.mjs, linha 63, a contagem esperada de 2 passa a 3.
+   Execução: https://github.com/techtupa/aciona/actions/runs/47703560319 (job web: failure)
+   Passos: Instalar as dependências success; Verificar o código success; Rodar os testes failure; Gerar o build skipped; Resumo do resultado success (roda sempre).
+   Log do passo "Rodar os testes":
+     ✖ o id da área é comparado como número, também quando vem do select como texto
+     ℹ tests 132
+     ℹ pass 131
+     ℹ fail 1
+     AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:  actual: 2,  expected: 3,
+     ##[error]Process completed with exit code 1.
+   Localmente, o mesmo commit dá 131 passando e 1 falhando (npm test em web/).
+   No PR #68 o check "web" ficou vermelho. Os outros (smoke, CodeQL, Analyze) passaram.
+
+3. Fechamento
+   O PR #68 e a branch feat/ORB-127-prova-falha são fechados e apagados sem merge, depois desta evidência.
+   O check só informa: não é obrigatório e não bloqueia o merge (decisão do time com a revisora, fora do card).

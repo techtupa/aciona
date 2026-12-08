@@ -6,6 +6,13 @@ import {
   montarMensagens as montarMensagensPerguntas,
   validarResposta as validarRespostaPerguntas,
 } from './sugestao-perguntas.mjs';
+import {
+  NIVEIS,
+  REVISAO_HUMANA,
+  formatoResposta as formatoRespostaPrioridade,
+  montarMensagens as montarMensagensPrioridade,
+  validarResposta as validarRespostaPrioridade,
+} from './sugestao-prioridade.mjs';
 
 const FORMATO_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FORMATO_CATEGORIA = /^[a-z_]{1,30}$/;
@@ -20,6 +27,11 @@ const SEM_CONDOMINIO = 'Informe o condomínio.';
 const TOPICO_INVALIDO = 'Tópico inválido.';
 const CATEGORIA_INVALIDA = 'Escolha uma categoria do catálogo.';
 const RESPOSTA_MAX = 500;
+
+const ACAO_INVALIDA = 'Use assumir ou delegar.';
+const SEM_PESSOA = 'Informe a pessoa responsável.';
+const PESSOA_AO_ASSUMIR = 'Não informe a pessoa ao assumir.';
+const PESSOA_INELEGIVEL = 'Escolha uma pessoa elegível neste condomínio.';
 
 // ORB-98: até 5 sugestões pendentes por abertura da fila. O banco também recusa mais que isso.
 const LIMITE_LOTE = 5;
@@ -46,10 +58,26 @@ function montarClassificacao(linha) {
   };
 }
 
-function itemDaFila({ classificacao, categoria_slug, sugestao_slug, sugestao_nome, sugestao_motivo, ...item }) {
+// ORB-95: a prioridade no formato do contrato, a partir da fila ou da função do banco.
+// O nome de exibição vem de NIVEIS ("Média", com acento). Desatualizada não mostra o nível antigo.
+const NOME_DO_NIVEL = Object.fromEntries(NIVEIS.map((n) => [n.slug, n.nome]));
+function montarPrioridade({ sugestao_prioridade: nivel, prioridade_motivo: motivo, prioridade_desatualizada: desatualizada }) {
+  if (!nivel) return { estado: 'indisponivel', nivel: null, nome: null, motivo: null };
+  if (desatualizada) return { estado: 'desatualizada', nivel: null, nome: null, motivo: null };
+  if (nivel === REVISAO_HUMANA) return { estado: 'revisao_humana', nivel: null, nome: null, motivo };
+  return { estado: 'sugerida', nivel, nome: NOME_DO_NIVEL[nivel], motivo };
+}
+
+// ORB-116: o responsável só existe nos itens do síndico; para o morador a chave não vai.
+function itemDaFila({
+  classificacao, categoria_slug, sugestao_slug, sugestao_nome, sugestao_motivo,
+  sugestao_prioridade, prioridade_motivo, prioridade_desatualizada, responsavel = null, ...item
+}, papel) {
   return {
     ...item,
     classificacao: montarClassificacao({ classificacao, categoria: item.categoria, categoria_slug, sugestao_slug, sugestao_nome, sugestao_motivo }),
+    prioridade: montarPrioridade({ sugestao_prioridade, prioridade_motivo, prioridade_desatualizada }),
+    ...(papel === 'sindico' ? { responsavel } : {}),
   };
 }
 
@@ -63,11 +91,36 @@ function interpretarErroDaClassificacao({ status, corpo }) {
   return { falha: 'falha_consulta' };
 }
 
+// ORB-116: o corpo do PUT. Assumir não leva pessoa (o banco usa a do token); delegar leva.
+// Encaminhar não tem volta: um pedido ambíguo (assumir com pessoa) é recusado, sem escolher por quem pediu.
+function validarEncaminhamento(dados) {
+  if (dados?.acao === 'assumir') {
+    if (Object.hasOwn(dados, 'usuario_id')) return { campos: { usuario_id: PESSOA_AO_ASSUMIR } };
+    return { usuarioId: null };
+  }
+  if (dados?.acao !== 'delegar') return { campos: { acao: ACAO_INVALIDA } };
+  const { usuario_id: pessoa } = dados;
+  if (typeof pessoa !== 'string' || !FORMATO_UUID.test(pessoa)) return { campos: { usuario_id: SEM_PESSOA } };
+  return { usuarioId: pessoa.toLowerCase() };
+}
+
+// ORB-116: o que cada recusa do banco quer dizer no encaminhamento.
+function interpretarErroDoEncaminhamento({ status, corpo }) {
+  const codigo = corpo?.code;
+  if (codigo === '23505') return { falha: 'responsavel_alterado' };
+  if (codigo === '22023') return { falha: 'dados_invalidos', campos: { usuario_id: PESSOA_INELEGIVEL } };
+  if (codigo === '42501') return { falha: 'sem_acesso' };
+  if (codigo === 'P0002') return { falha: 'nao_encontrada' };
+  console.error('Erro do banco ao encaminhar:', status, corpo);
+  return { falha: 'falha_gravacao' };
+}
+
 // O contrato do ORB-87 tem um 503 só para o banco indisponível: falha_consulta, também na gravação.
 const comoConsulta = (falha) => (falha === 'falha_gravacao' ? 'falha_consulta' : falha);
 
 // Telemetria da IA: uma linha JSON por chamada, nunca com o texto do relato nem a chave.
-// "origem" só aparece nas chamadas do lote da fila (ORB-98); as da rota seguem como no ORB-87.
+// "origem" só aparece nas chamadas do lote da fila (ORB-98) e na prioridade pedida pela rota de categoria
+// (ORB-119); as das rotas seguem como no ORB-87 e no ORB-95.
 function registrarTelemetriaIa(evento, { modelo, chamada, motivoInvalido, resultado, origem, ...extras }) {
   console.log(JSON.stringify({
     evento,
@@ -199,6 +252,19 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
   // A reserva no banco é o que impede chamada duplicada; este controle só evita trabalho repetido.
   const lotesEmAndamento = new Set();
 
+  // ORB-116: a ocorrência que o síndico vai ver ou encaminhar. Lida com o token da pessoa antes de tudo:
+  // quem não enxerga recebe 404, sem saber que o número existe; quem enxerga e não é síndico, 403.
+  async function lerComoSindico(token, id) {
+    const atual = await repositorio.buscarOcorrencia(token, id);
+    if (atual.falha) return atual;
+    const linha = atual.dados[0];
+    if (!linha) return { falha: 'nao_encontrada' };
+    const vinculo = await repositorio.buscarVinculo(token, linha.condominio_id);
+    if (vinculo.falha) return vinculo;
+    if (vinculo.dados[0]?.papel !== 'sindico') return { falha: 'sem_acesso' };
+    return { linha };
+  }
+
   const servico = {
     // Síndico recebe a fila inteira; morador recebe só os chamados dele (regra do ORB-18, na RLS).
     async listarFila(token, condominioId, paginacao) {
@@ -212,7 +278,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       // 2. A fila
       const fila = await repositorio.listarFila(token, condominioId, paginacao);
       if (fila.falha) return fila;
-      return { papel, total: fila.total, ocorrencias: fila.dados.map(itemDaFila) };
+      return { papel, total: fila.total, ocorrencias: fila.dados.map((linha) => itemDaFila(linha, papel)) };
     },
 
     async registrar(token, dados) {
@@ -341,6 +407,75 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       return resultado;
     },
 
+    // ORB-95: prioridade sugerida pela IA. Falha da IA não é erro: a resposta fica indisponível.
+    // Relato, complementos e base vêm de uma leitura só; o banco descarta a resposta se a base mudou.
+    async sugerirPrioridade(token, numero, { origem } = {}) {
+      const id = lerNumero(numero);
+      if (!id) return { falha: 'nao_encontrada' };
+
+      // 1. O estado atual. Quem não enxerga a ocorrência (RLS) recebe o mesmo que um número que não existe.
+      const atual = await repositorio.buscarPrioridade(token, id);
+      if (atual.falha) return atual;
+      if (atual.dados.length === 0) return { falha: 'nao_encontrada' };
+      const linha = atual.dados[0];
+      const responder = (dados) => ({ resposta: { numero: linha.numero, prioridade: montarPrioridade(dados) } });
+
+      // 2. Já sugerida, em revisão humana ou desatualizada: devolve como está, sem chamar a IA (nova tentativa é o ORB-102).
+      if (linha.sugestao_prioridade) return responder(linha);
+
+      // 3. Sem configuração, nada é registrado: a ocorrência ainda pode receber sugestão quando a IA for ligada.
+      if (!ia?.ativa) {
+        console.warn('IA desligada: configure OPENAI_BASE_URL, OPENAI_API_KEY e OPENAI_MODEL para sugerir prioridades.');
+        return responder(linha);
+      }
+
+      // 4. Vão para a IA só local, descrição, complementos e o nome da categoria que vale com o sinal do peso
+      // (ORB-119, como dica). A base e o slug da categoria ficam na API para a gravação.
+      const lido = await repositorio.buscarRelatoPrioridade(token, id);
+      if (lido.falha) return lido;
+      if (lido.dados.length === 0) return { falha: 'nao_encontrada' };
+      const {
+        local, descricao, complementos, base, categoria, categoria_nome: categoriaNome, peso_prioridade: peso,
+      } = lido.dados[0];
+
+      const chamada = await ia.completar({
+        mensagens: montarMensagensPrioridade({
+          local, descricao, complementos, categoria: categoria ? { nome: categoriaNome, peso } : null,
+        }),
+        formato: formatoRespostaPrioridade(),
+      });
+      const validada = chamada.status === 'ok' ? validarRespostaPrioridade(chamada.conteudo) : null;
+      const motivoInvalido = validada && !validada.ok ? validada.motivo_invalido : null;
+      const nivel = validada?.ok ? validada.prioridade : null;
+
+      // 5. Grava pelo banco, que não sobrescreve uma sugestão e descarta a resposta sobre um relato que mudou.
+      // Sem sugestão válida, a chamada só registra a tentativa.
+      const gravacao = await repositorio.registrarPrioridade(token, {
+        numero: linha.numero, nivel, motivo: nivel ? validada.motivo : null, modelo: ia.modelo, base, categoria,
+      });
+      const gravada = gravacao.dados?.[0];
+      let resultado;
+      if (gravada) {
+        resultado = responder(gravada);
+      } else if (nivel) {
+        if (gravacao.erro) console.error('Erro do banco ao gravar a prioridade:', gravacao.erro.status, gravacao.erro.corpo);
+        resultado = { falha: comoConsulta(gravacao.falha ?? 'falha_consulta') };
+      } else {
+        console.error('Sugestão de prioridade: o banco não registrou a tentativa.', gravacao.falha ?? gravacao.erro?.corpo?.code);
+        resultado = responder(linha);
+      }
+
+      registrarTelemetriaIa('sugestao_prioridade', {
+        numero: linha.numero,
+        qtd_complementos: Array.isArray(complementos) ? complementos.length : 0,
+        peso_prioridade: categoria ? peso : null,
+        modelo: ia.modelo, chamada, motivoInvalido,
+        resultado: resultado.resposta?.prioridade.estado ?? resultado.falha,
+        origem,
+      });
+      return resultado;
+    },
+
     // ORB-87: o síndico confirma (mesmo slug da sugestão) ou corrige (outro slug). O banco decide qual.
     async classificar(token, numero, dados) {
       const id = lerNumero(numero);
@@ -364,6 +499,46 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       const linha = gravacao.dados?.[0];
       if (!linha) return { falha: 'falha_consulta' };
       return { resposta: { numero: linha.numero, classificacao: montarClassificacao(linha) } };
+    },
+
+    // ORB-116: quem responde pela ocorrência e quem encaminhou. Só o síndico consulta.
+    async consultarEncaminhamento(token, numero) {
+      const id = lerNumero(numero);
+      if (!id) return { falha: 'nao_encontrada' };
+      const { linha, falha } = await lerComoSindico(token, id);
+      if (falha) return { falha };
+
+      const atual = await repositorio.buscarEncaminhamento(token, id);
+      if (atual.falha) return atual;
+      const { responsavel = null, encaminhamento = null } = atual.dados[0] ?? {};
+      return {
+        resposta: {
+          numero: linha.numero, status: linha.status, classificacao: montarClassificacao(linha),
+          responsavel, encaminhamento,
+        },
+      };
+    },
+
+    // ORB-116: o síndico assume ou delega. A resposta sai do que o banco gravou; num conflito, não relê.
+    async encaminhar(token, numero, dados) {
+      const id = lerNumero(numero);
+      if (!id) return { falha: 'nao_encontrada' };
+      const { campos, usuarioId } = validarEncaminhamento(dados);
+      if (campos) return { falha: 'dados_invalidos', campos };
+      const { linha, falha } = await lerComoSindico(token, id);
+      if (falha) return { falha };
+
+      const gravacao = await repositorio.encaminhar(token, numero, usuarioId);
+      if (gravacao.falha) return { falha: gravacao.falha };
+      if (gravacao.erro) return interpretarErroDoEncaminhamento(gravacao.erro);
+      const gravada = gravacao.dados?.[0];
+      if (!gravada) return { falha: 'falha_gravacao' };
+      return {
+        resposta: {
+          numero: gravada.numero, status: gravada.status, classificacao: montarClassificacao(linha),
+          responsavel: gravada.responsavel, encaminhamento: gravada.encaminhamento, alterado: gravada.alterado,
+        },
+      };
     },
 
     // ORB-98: recupera a sugestão das ocorrências que nunca tiveram tentativa (o morador saiu da página

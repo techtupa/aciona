@@ -1,28 +1,28 @@
 -- ORB-60: pessoas_elegiveis. O síndico do condomínio consulta quem tem pelo menos uma área no vínculo,
--- em qualquer papel e mesmo com a conta bloqueada. Nome, papel e áreas; nunca telefone nem e-mail.
+-- em qualquer papel e mesmo com a conta bloqueada. Nome, papel, áreas e telefone (ORB-65, decisão do PO); nunca e-mail.
 BEGIN;
-SELECT plan(33);
+SELECT plan(35);
 
 -- as áreas associadas pelo seed ficam fora: este teste controla exatamente quem é elegível
 DELETE FROM vinculos_areas;
 
 -- a função: STABLE, SECURITY DEFINER com search_path vazio, só para quem está logado
-SELECT has_function('public', 'pessoas_elegiveis', ARRAY['integer', 'text'], 'pessoas_elegiveis existe');
-SELECT is_definer('public', 'pessoas_elegiveis', ARRAY['integer', 'text'], 'é SECURITY DEFINER');
-SELECT volatility_is('public', 'pessoas_elegiveis', ARRAY['integer', 'text'], 'stable', 'é STABLE');
+SELECT has_function('public', 'pessoas_elegiveis', ARRAY['integer', 'text', 'integer', 'integer'], 'pessoas_elegiveis existe');
+SELECT is_definer('public', 'pessoas_elegiveis', ARRAY['integer', 'text', 'integer', 'integer'], 'é SECURITY DEFINER');
+SELECT volatility_is('public', 'pessoas_elegiveis', ARRAY['integer', 'text', 'integer', 'integer'], 'stable', 'é STABLE');
 SELECT is(
-  (SELECT proconfig FROM pg_proc WHERE oid = 'public.pessoas_elegiveis(integer,text)'::regprocedure),
+  (SELECT proconfig FROM pg_proc WHERE oid = 'public.pessoas_elegiveis(integer,text,integer,integer)'::regprocedure),
   ARRAY['search_path=""'],
   'o search_path é vazio'
 );
-SELECT is(has_function_privilege('authenticated', 'public.pessoas_elegiveis(integer,text)', 'EXECUTE'), TRUE,
+SELECT is(has_function_privilege('authenticated', 'public.pessoas_elegiveis(integer,text,integer,integer)', 'EXECUTE'), TRUE,
   'quem está logado executa');
-SELECT is(has_function_privilege('anon', 'public.pessoas_elegiveis(integer,text)', 'EXECUTE'), FALSE,
+SELECT is(has_function_privilege('anon', 'public.pessoas_elegiveis(integer,text,integer,integer)', 'EXECUTE'), FALSE,
   'anon não executa (nem por PUBLIC)');
 SELECT is(
-  pg_get_function_result('public.pessoas_elegiveis(integer,text)'::regprocedure),
-  'TABLE(usuario_id uuid, nome_completo text, papel text, areas jsonb)',
-  'devolve só id, nome, papel e áreas: nunca telefone nem e-mail'
+  pg_get_function_result('public.pessoas_elegiveis(integer,text,integer,integer)'::regprocedure),
+  'TABLE(usuario_id uuid, nome_completo text, papel text, areas jsonb, telefone text, atende_area boolean)',
+  'devolve id, nome, papel, áreas, telefone e a marca da ordem: nunca e-mail'
 );
 
 -- Vista: síndico (S), síndico banido (S2), Ana e Bruno prestadores com área (Bruno com a conta bloqueada),
@@ -83,6 +83,11 @@ SELECT results_eq(
             ('Bruno Bloqueado', 'prestador', '["Elétrica"]'::jsonb),
             ('Carla Moradora', 'morador', '["Jardinagem e áreas externas"]'::jsonb) $$,
   'o síndico vê quem tem área no Vista, por nome, com papel e áreas'
+);
+SELECT is(
+  (SELECT telefone FROM pessoas_elegiveis(current_setting('teste.vista')::int) WHERE nome_completo = 'Ana Eletricista'),
+  '11 90000-2402',
+  'o telefone vem do perfil da pessoa'
 );
 SELECT is(
   (SELECT (areas -> 0 ->> 'id')::int FROM pessoas_elegiveis(current_setting('teste.vista')::int)
@@ -219,6 +224,11 @@ SELECT is(
   (SELECT count(*) FROM pessoas_elegiveis(current_setting('teste.vista')::int) WHERE nome_completo = 'Gabi do Gás'),
   1::bigint,
   'com uma área ativa, a pessoa aparece'
+);
+SELECT is(
+  (SELECT telefone FROM pessoas_elegiveis(current_setting('teste.vista')::int) WHERE nome_completo = 'Gabi do Gás'),
+  NULL,
+  'sem telefone no perfil, o telefone vem nulo'
 );
 RESET ROLE;
 UPDATE areas_atendimento SET ativo = FALSE WHERE slug IN ('gas-e-instalacoes', 'hidraulica');

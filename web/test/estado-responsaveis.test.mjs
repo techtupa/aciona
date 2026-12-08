@@ -13,7 +13,7 @@ const AREAS = [
   { area: { id: 2, nome: 'Hidráulica', slug: 'hidraulica' }, responsavel: null },
 ]
 const PESSOAS = [
-  { usuario_id: 'u-joao', nome_completo: 'João Lima', papel: 'prestador', areas: [{ id: 1, nome: 'Elétrica' }] },
+  { usuario_id: 'u-joao', nome_completo: 'João Lima', papel: 'prestador', areas: [{ id: 1, nome: 'Elétrica' }], telefone: null },
   {
     usuario_id: 'u-marina',
     nome_completo: 'Marina Alves',
@@ -22,6 +22,7 @@ const PESSOAS = [
       { id: 1, nome: 'Elétrica' },
       { id: 2, nome: 'Hidráulica' },
     ],
+    telefone: '11 90000-0002',
   },
   { usuario_id: 'u-lia', nome_completo: 'Lia Rocha', papel: 'morador', areas: [{ id: 2, nome: 'Hidráulica' }] },
 ]
@@ -170,10 +171,23 @@ describe('seleção e pessoas elegíveis', () => {
     assert.equal(d.pessoaDesabilitada, false)
   })
 
-  test('com pessoa escolhida: o telefone não vem do contrato, então diz que não foi informado', () => {
+  test('com pessoa escolhida que tem telefone: mostra o número dela', () => {
     const d = derivar(reducer(carregado(), { tipo: ACAO.SELECIONAR_PESSOA, pessoaId: 'u-marina' }))
-    assert.equal(d.contato, 'Telefone de contato não informado.')
+    assert.equal(d.contato, 'Telefone de contato · 11 90000-0002')
     assert.equal(d.salvarDesabilitado, false)
+  })
+
+  test('com pessoa escolhida sem telefone: diz que não foi informado', () => {
+    const d = derivar(reducer(carregado(), { tipo: ACAO.SELECIONAR_PESSOA, pessoaId: 'u-joao' }))
+    assert.equal(d.contato, 'Telefone de contato não informado.')
+  })
+
+  test('o telefone só aparece para a pessoa selecionada: a lista de configuração atual não o traz', () => {
+    const d = derivar(reducer(carregado(), { tipo: ACAO.SELECIONAR_PESSOA, pessoaId: 'u-marina' }))
+    assert.ok(d.linhas.length > 0)
+    for (const linha of d.linhas) assert.deepEqual(Object.keys(linha), ['areaId', 'nome', 'responsavel'])
+    assert.ok(!JSON.stringify(d.linhas).includes('90000'))
+    assert.ok(!JSON.stringify(d.opcoes).includes('90000'))
   })
 
   test('ninguém elegível: mostra o aviso e desabilita a seleção e o salvamento', () => {
