@@ -87,7 +87,7 @@ As telas que já existem não seguem os prints em tudo. **Não ajuste uma tela e
 | Quebras de layout | Uma tela mobile e uma desktop | `max-width` em 480, 600, 680 e 760 px, conforme a tela |
 | Número na fila | `--color-primary`, 700 | 12 px, 600, `--color-text-secondary` (`OccurrenceItem`) |
 | Texto do botão | 700 | 600 (`Button`) |
-| Data | "Hoje, 18:42" | `dd/mm/aaaa` |
+| Data | "Hoje, 18:42" | `dd/mm/aaaa` na fila e "Hoje, hh:mm" no detalhe (ORB-121) |
 
 ## Componentes
 
@@ -125,9 +125,9 @@ Os nomes vêm do [glossário](../docs/glossario.md). O texto da tela é este:
 | `classificacao` `corrigida` | Categoria corrigida pelo síndico |
 | classificação sem dados | Classificação indisponível |
 | número da ocorrência | `AC-0000` |
-| data | `dd/mm/aaaa`, com `Intl.DateTimeFormat('pt-BR')` |
+| data | `dd/mm/aaaa`, com `Intl.DateTimeFormat('pt-BR')`; no detalhe, "Hoje, hh:mm", "Ontem, hh:mm" ou `dd/mm/aaaa, hh:mm`, no horário de Brasília (`src/ocorrencias/data.js`) |
 
-Os textos acima são os do código hoje (`OccurrenceItem`). Os prints mostram outros formatos de data ("Hoje, 18:42"), e nenhum print do repositório mostra a classificação. Mudança nesses textos só entra com card que peça.
+Os textos acima são os do código hoje (`OccurrenceItem` e, no formato da data do detalhe, `src/ocorrencias/data.js`). Os prints mostram outros formatos de data ("Hoje, 18:42"), e nenhum print do repositório mostra a classificação. Mudança nesses textos só entra com card que peça.
 
 Toda tela com dados cobre estes estados, como nos prints:
 

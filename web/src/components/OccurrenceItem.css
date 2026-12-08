@@ -19,6 +19,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--spacing-8);
+    flex: 1;
     min-width: 0;
 }
 
@@ -49,6 +50,22 @@
     color: var(--color-text-secondary);
 }
 
+.occurrence-item__open {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-sm);
+    color: var(--color-primary);
+}
+
+.occurrence-item__open:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
 .occurrence-item__location {
     display: flex;
     align-items: center;
@@ -57,11 +74,24 @@
     font-size: 14px;
 }
 
+.occurrence-item__location svg {
+    flex-shrink: 0;
+}
+
 @media (max-width: 480px) {
     .occurrence-item {
+        position: relative;
         align-items: flex-start;
         flex-direction: column;
         padding: var(--spacing-16);
+        padding-right: var(--spacing-64);
+    }
+
+    .occurrence-item__open {
+        position: absolute;
+        top: 50%;
+        right: var(--spacing-10);
+        transform: translateY(-50%);
     }
 
     .occurrence-item__details {
@@ -103,85 +133,6 @@
     font-size: 13px;
     line-height: 1.5;
     color: var(--color-text-secondary);
-}
-
-
-.occurrence-item__category-editor {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--spacing-8);
-    width: 100%;
-    max-width: 420px;
-    margin-top: var(--spacing-8);
-}
-
-.occurrence-item__category-editor label {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--color-text-primary);
-}
-
-.occurrence-item__category-editor select {
-    width: 100%;
-    min-height: 42px;
-    padding: var(--spacing-8) var(--spacing-12);
-    border: 1px solid var(--color-control-border);
-    border-radius: var(--radius-md);
-    background-color: var(--color-background);
-    color: var(--color-text-primary);
-    font: inherit;
-}
-
-.occurrence-item__category-editor select:focus-visible,
-.occurrence-item__category-editor button:focus-visible {
-    outline: 3px solid var(--color-focus);
-    outline-offset: 2px;
-}
-
-.occurrence-item__category-editor button {
-    min-height: 40px;
-    padding: var(--spacing-8) var(--spacing-16);
-    border: none;
-    border-radius: var(--radius-md);
-    background-color: var(--color-primary);
-    color: white;
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.occurrence-item__category-editor button:hover:not(:disabled) {
-    background-color: var(--color-primary-hover);
-}
-
-.occurrence-item__category-editor button:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-}
-
-.occurrence-item__category-editor p {
-    margin: 0;
-    font-size: 13px;
-    line-height: 1.5;
-}
-
-.occurrence-item__category-editor [role="alert"] {
-    color: #B42318;
-}
-
-.occurrence-item__category-editor [role="status"] {
-    color: var(--color-text-secondary);
-}
-
-@media (max-width: 480px) {
-    .occurrence-item__category-editor {
-        max-width: 100%;
-    }
-
-    .occurrence-item__category-editor button {
-        width: 100%;
-    }
 }
 
 /* ORB-94: prioridade sugerida. O nível vai sempre escrito; o urgente só muda a cor da borda e do fundo. */

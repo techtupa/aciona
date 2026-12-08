@@ -1,0 +1,67 @@
+ORB-121 — detalhe da ocorrência contra a API real, em ambiente local — 2026-12-07
+
+Objetivo: conferir a tela /ocorrencias/:numero do front com a API do ORB-120 e um banco com a migração do registro, sem o Supabase falso dos testes.
+
+Resultado: os seis casos PASSARAM (28 conferências, 28 passaram). Leitor de tela: NÃO EXECUTADO.
+
+Revisões
+- Front: feat/ORB-121-detalhe-da-ocorrencia em 2860f69.
+- API e banco: feat/ORB-120-detalhe-da-ocorrencia em 8b89a09 (cópia de api/ e supabase/, fora do repositório).
+- A branch do 120 não contém o #70 (ORB-116).
+
+Ambiente
+- Supabase local descartável, CLI 3.4.0, project_id "aciona-orb121-desc"; só o project_id e as portas do config.toml mudam na cópia (API 55621, banco 55622).
+  supabase start sem os serviços que a conferência não usa. 27 migrações aplicadas (a última, 20261207161653_registro_da_ocorrencia) e o seed, sem erro.
+- API: Node 24.16.0, localhost:3199, ambiente limpo (sem .env e sem as variáveis da IA).
+- Front: Vite em localhost:5199, apontando para essa API e esse Supabase.
+- Navegador: Google Chrome 158.0.8127.107 sem interface, em 390 e 1280 px, impedido de resolver endereço que não fosse local.
+  Chamadas observadas: 127.0.0.1:55621, localhost:3199 e localhost:5199. Nenhuma exceção no navegador.
+
+Contas do seed (entrada pela tela de login; senha e tokens não registrados)
+- morador.vista@teste.local (registrou as ocorrências e fez o caso 2)
+- sindico.vista@teste.local (síndico do Vista e do Aurora: casos 1, 4, 5 e 6)
+- sindico.aurora@teste.local (síndico só do Aurora: caso 3)
+
+Ocorrências (POST /ocorrencias, como a moradora, no Vista; o seed não tem ocorrência com autor)
+- AC-0360, 201: "Rampa da garagem", relato de 173 caracteres em três linhas, 2 complementos.
+- AC-0361, 201: "Hall do bloco A", relato de 65 caracteres, sem complementos.
+- Os dois relatos começam com "Teste ORB-121:".
+
+Casos
+
+1. Síndico do Vista abre pela fila (AC-0360 e AC-0361) — PASSOU
+   - Aberta pelo "›", API 200.
+   - Relato igual ao enviado, inteiro (173 de 173 e 65 de 65 caracteres).
+   - AC-0360 com os 2 pares na ordem enviada; AC-0361 sem a seção "Informações complementares".
+   - Data "Hoje, 15:29", igual ao criado_em convertido para Brasília (18:29 UTC).
+   - Condomínio "Vista". O título é o resumo: na AC-0360, os primeiros 120 caracteres do relato.
+   - "Voltar para a fila" leva a /ocorrencias/fila?condominio=1, com o Vista selecionado.
+
+2. Moradora que registrou abre /ocorrencias/AC-0360 — PASSOU
+   - API 403; a tela mostra "Ocorrência não encontrada.", sem dado da ocorrência.
+
+3. Síndico do Aurora abre /ocorrencias/AC-0360, do Vista — PASSOU
+   - API 404; mesma tela, sem dado da ocorrência.
+
+4. Número inexistente (AC-9999) e malformado (AC-12) — PASSOU
+   - API 404 nos dois; mesma tela.
+
+5. API parada e depois de volta — PASSOU
+   - Com a API encerrada: "Não foi possível carregar a ocorrência." e o botão "Tentar novamente".
+   - Com a API de volta: "Tentar novamente" abre o relato sem recarregar a página, e o foco vai para o título.
+
+6. Só teclado, em 390 e em 1280 px — PASSOU
+   - 7 Tabs na fila até "Abrir ocorrência AC-0360", com contorno de foco visível.
+   - Enter abre o detalhe, e o foco vai para o título.
+   - Tab chega a "Voltar para a fila"; Enter volta à fila do Vista.
+   - Observação: o link vem antes do título na página. A partir do título, Shift+Tab chega nele em um passo; com Tab, o foco dá a volta (documento, "Sair",
+     "Voltar para a fila"). Num navegador com interface, essa volta passa também pelos controles do próprio navegador.
+
+Leitor de tela — NÃO EXECUTADO (não havia um disponível).
+
+Fora do escopo
+- O filtro papel de GET /meus-condominios e a entrada da moradora não foram conferidos aqui, porque são do ORB-128 (Fase 3) e precisam do #70. Como a API
+  usada ignora o papel, a moradora caiu na fila depois do login.
+
+Não executado
+- pgTAP, outros navegadores, aparelho móvel real e produção.
