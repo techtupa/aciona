@@ -201,7 +201,7 @@ Migrações `20261202164935_criar_perfis.sql`, `20261202170500_conta_ativa.sql`,
 | `16_perfis` | Estrutura e restrições do perfil (nome obrigatório, telefone opcional, sem e-mail nem nascimento); RLS ligada; cada pessoa lê só o próprio; sem criar, mudar nem apagar pela API; `anon` não lê; apagar a conta apaga o perfil |
 | `17_conta_ativa` | `conta_ativa()` só para `authenticated`; conta bloqueada com token válido não lê vínculo, condomínio nem fila e não registra; o `status` não muda por `UPDATE` direto, com a conta bloqueada ou não; bloqueio vencido vale como ativo; desbloqueada volta ao normal; conta que não existe no Auth não é ativa |
 | `18_classificacao_conta_ativa` | `registrar_sugestao_categoria` e `classificar_ocorrencia` recusam conta bloqueada |
-| `19_seed_perfis` | O seed traz perfil de cada conta (9), a conta provisionada bloqueada e sem vínculo, o prestador bloqueado do Vista com Elétrica e Hidráulica, a moradora com uma área, o prestador ativo só no Vista e a Ana (prestadora no Vista, moradora no Aurora), os dois sem área; o síndico vê as duas pessoas elegíveis |
+| `19_seed_perfis` | O seed traz perfil de cada conta (10), a conta provisionada bloqueada e sem vínculo, o prestador bloqueado do Vista com Elétrica e Hidráulica, a moradora com uma área, o prestador ativo só no Vista e a Ana (prestadora no Vista, moradora no Aurora), os dois sem área; o João, prestador ativo só no Vista, com Elétrica; o síndico vê as três pessoas elegíveis |
 | `20_papel_prestador` | O prestador não lê nem registra ocorrências, mesmo com conta ativa; morador e síndico seguem iguais |
 | `21_sugestao_recusa_prestador` | A sugestão de categoria recusa o prestador, inclusive no caminho de quem registrou o relato |
 | `22_reserva_conta_ativa` | `reservar_sugestoes_pendentes` recusa conta bloqueada; o prestador não a alcança |
@@ -334,6 +334,16 @@ Um banco local que já existe recebe as duas contas rodando só esse trecho do `
 | Arquivo em `tests/` | Cobertura |
 | --- | --- |
 | `34_mesma_conta_papeis_diferentes` | A mesma conta com dois papéis: prestadora no Vista e moradora no Aurora lê e registra no Aurora e é recusada no Vista (`registrar_ocorrencia`, `ocorrencias` e `fila_ocorrencias`); bloqueada, perde vínculos, condomínios, ocorrências e o registro, com o token antigo; liberada, volta conforme os vínculos e o Vista continua recusado |
+
+## Prestador de Elétrica no seed (ORB-118)
+
+Sem migração. Conta fictícia, com a senha de teste do seed, para a validação do encaminhamento: o síndico delega a uma pessoa que consegue entrar. A Elétrica do Vista continua designada ao prestador bloqueado.
+
+| Conta | Perfil | Vínculos |
+| --- | --- | --- |
+| `prestador.eletrica@teste.local` | João Lima | prestador no Vista, com Elétrica |
+
+Um banco local que já existe recebe a conta rodando no `seed.sql` o trecho das contas até as áreas do vínculo (as inserções têm `ON CONFLICT DO NOTHING`), sem `db reset`.
 
 ## Encaminhamento da ocorrência (ORB-116)
 
