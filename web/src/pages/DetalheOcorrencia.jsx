@@ -131,7 +131,7 @@ function Ocorrencia({ numero }) {
                                 <p className="detalhe-ocorrencia__origem">
                                     <span>Perguntas sugeridas por IA</span>
                                     <span className="detalhe-ocorrencia__separador" aria-hidden="true">·</span>
-                                    <span>Respostas do morador</span>
+                                    <span>Respostas de quem registrou</span>
                                 </p>
 
                                 <dl className="detalhe-ocorrencia__complementos">
