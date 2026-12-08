@@ -62,6 +62,18 @@ export const repositorioOcorrencias = {
     p_numero: numero, p_nivel: nivel, p_motivo: motivo, p_modelo: modelo, p_base: base, p_categoria: categoria, p_falha: falha,
   }, token),
 
+  // ORB-120: o cabeçalho do detalhe, pela fila. O condomínio também serve para conferir o papel.
+  buscarCabecalho: (token, id) => consultar(
+    `fila_ocorrencias?select=numero,condominio_id,condominio,local,resumo,status,criado_em&id=eq.${id}`, token),
+
+  // ORB-120: a descrição inteira e os complementos em ordem, numa leitura só.
+  buscarRelatoCompleto: (token, id) => consultar(
+    'ocorrencias?select=descricao,complementos:complementos_ocorrencia(ordem,pergunta,resposta)'
+      + `&complementos.order=ordem&id=eq.${id}`, token),
+
+  // ORB-120: quem registrou. O nome de outra pessoa só sai por função, que confere o síndico.
+  buscarRegistro: (token, id) => consultar(`rpc/registro_da_ocorrencia?p_id=${id}`, token),
+
   // ORB-87: decisão do síndico. O banco confere o papel e decide entre confirmada e corrigida.
   classificar: (token, numero, slug) => gravarPorRpc('classificar_ocorrencia', {
     p_numero: numero, p_slug: slug,
