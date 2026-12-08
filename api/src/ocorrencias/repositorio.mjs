@@ -12,7 +12,7 @@ export const repositorioOcorrencias = {
 
   // A fila, pela view do ORB-25 (security_invoker: a RLS vale aqui também), mais recentes primeiro.
   // ORB-91: com semAgrupados, tira os relatos que estão num incidente, antes de paginar e contar.
-  listarFila: (token, condominioId, paginacao, { semAgrupados }) => consultar(
+  listarFila: (token, condominioId, paginacao, { semAgrupados } = {}) => consultar(
     `fila_ocorrencias?select=numero,categoria,local,resumo,status,origem,criado_em,${CLASSIFICACAO},${PRIORIDADE},responsavel`
       + `&condominio_id=eq.${condominioId}${semAgrupados ? '&incidente_id=is.null' : ''}&order=criado_em.desc,id.desc`,
     token, { paginacao }),

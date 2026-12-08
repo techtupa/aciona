@@ -19,15 +19,16 @@ Como foi feito (só no Supabase local da branch: contêiner supabase_db_aciona-o
 
 Resultado esperado e observado:
   - A. Duas confirmações com a mesma base (sugestão 1, a do seed): a S1 confirma (alterado = t, incidente 1). A S2
-    pede às 21:24:07.163, espera o commit da S1 (21:24:09.174) e responde às 21:24:09.178 com alterado = f e o mesmo
+    pede às 21:45:13.168, espera o commit da S1 (21:45:15.178) e responde às 21:45:15.181 com alterado = f e o mesmo
     incidente 1. Fica um incidente, com os 3 relatos.
-  - B. Confirmação e rejeição (sugestão 2): a S1 confirma (incidente 2). A S2, que pede a rejeição às 21:24:10.267
-    com a mesma base, espera o commit da S1 (21:24:12.284) e é recusada com 23505. A sugestão fica confirmada.
-  - C. Rejeição e confirmação (sugestão 3): a S1 rejeita. A S2, que pede a confirmação às 21:24:13.367, espera o
-    commit da S1 (21:24:15.380) e é recusada com 23505. A sugestão fica rejeitada, sem incidente.
+  - B. Confirmação e rejeição (sugestão 2): a S1 confirma (incidente 2). A S2, que pede a rejeição às 21:45:16.267
+    com a mesma base, espera o commit da S1 (21:45:18.284) e é recusada com 23505. A sugestão fica confirmada.
+  - C. Rejeição e confirmação (sugestão 3): a S1 rejeita. A S2, que pede a confirmação às 21:45:19.344, espera o
+    commit da S1 (21:45:21.369) e é recusada com 23505. A sugestão fica rejeitada, sem incidente.
   - D. Dois registros do mesmo par ao mesmo tempo (AC-0350 e AC-0363, fora de qualquer sugestão): a S1 cria a
-    sugestão 4. A S2 pede às 21:24:16.467, espera a trava dos relatos, confere de novo depois do commit da S1
-    (21:24:18.478) e é recusada com 23505 ("As sugestões mudaram. Tente de novo."). Fica uma sugestão com o par.
+    sugestão 4. A S2 pede às 21:45:22.461, espera a trava dos relatos, confere de novo depois do commit da S1
+    (21:45:24.476) e é recusada com 23505 ("As sugestões mudaram. Tente de novo."). Fica uma sugestão com o par
+    (sugestoes_com_o_par_de_d = 1: conta as sugestões distintas, não os vínculos).
   - Nos casos B, C e D, o COMMIT da S2 sai logo depois do da S1: ela ficou esperando a trava. Como houve erro, esse
     COMMIT é um rollback, e os comandos seguintes recebem 25P02 ("current transaction is aborted"), o esperado numa
     transação com erro; a API não chega a isso, porque cada chamada da função é uma transação própria.
@@ -53,7 +54,7 @@ Saída:
     === A. Duas confirmações com a mesma base (sugestão 1)
     [S1]  marco |     hora     
     [S1] -------+--------------
-    [S1]  pede  | 21:24:06.160
+    [S1]  pede  | 21:45:12.162
     [S1] (1 row)
     [S1] 
     [S1]  alterado | incidente 
@@ -63,17 +64,17 @@ Saída:
     [S1] 
     [S1]    marco   |     hora     
     [S1] -----------+--------------
-    [S1]  respondeu | 21:24:06.169
+    [S1]  respondeu | 21:45:12.171
     [S1] (1 row)
     [S1] 
     [S1]  marco  |     hora     
     [S1] --------+--------------
-    [S1]  commit | 21:24:09.174
+    [S1]  commit | 21:45:15.178
     [S1] (1 row)
     [S1] 
     [S2]  marco |     hora     
     [S2] -------+--------------
-    [S2]  pede  | 21:24:07.163
+    [S2]  pede  | 21:45:13.168
     [S2] (1 row)
     [S2] 
     [S2]  alterado | incidente 
@@ -83,19 +84,39 @@ Saída:
     [S2] 
     [S2]    marco   |     hora     
     [S2] -----------+--------------
-    [S2]  respondeu | 21:24:09.178
+    [S2]  respondeu | 21:45:15.181
     [S2] (1 row)
     [S2] 
     [S2]  marco  |     hora     
     [S2] --------+--------------
-    [S2]  commit | 21:24:09.183
+    [S2]  commit | 21:45:15.182
     [S2] (1 row)
     [S2] 
     
     === B. Confirmação e rejeição (sugestão 2)
+    [S1]  marco |     hora     
+    [S1] -------+--------------
+    [S1]  pede  | 21:45:15.269
+    [S1] (1 row)
+    [S1] 
+    [S1]  alterado | incidente 
+    [S1] ----------+-----------
+    [S1]  t        | 2
+    [S1] (1 row)
+    [S1] 
+    [S1]    marco   |     hora     
+    [S1] -----------+--------------
+    [S1]  respondeu | 21:45:15.278
+    [S1] (1 row)
+    [S1] 
+    [S1]  marco  |     hora     
+    [S1] --------+--------------
+    [S1]  commit | 21:45:18.284
+    [S1] (1 row)
+    [S1] 
     [S2]  marco |     hora     
     [S2] -------+--------------
-    [S2]  pede  | 21:24:10.267
+    [S2]  pede  | 21:45:16.267
     [S2] (1 row)
     [S2] 
     [S2] ERROR:  23505: A sugestão mudou. Atualize e revise de novo.
@@ -107,34 +128,14 @@ Saída:
     [S2] LOCATION:  exec_simple_query, postgres.c:1141
     [S2]  marco  |     hora     
     [S2] --------+--------------
-    [S2]  commit | 21:24:12.285
+    [S2]  commit | 21:45:18.285
     [S2] (1 row)
     [S2] 
-    [S1]  marco |     hora     
-    [S1] -------+--------------
-    [S1]  pede  | 21:24:09.268
-    [S1] (1 row)
-    [S1] 
-    [S1]  alterado | incidente 
-    [S1] ----------+-----------
-    [S1]  t        | 2
-    [S1] (1 row)
-    [S1] 
-    [S1]    marco   |     hora     
-    [S1] -----------+--------------
-    [S1]  respondeu | 21:24:09.277
-    [S1] (1 row)
-    [S1] 
-    [S1]  marco  |     hora     
-    [S1] --------+--------------
-    [S1]  commit | 21:24:12.284
-    [S1] (1 row)
-    [S1] 
     
     === C. Rejeição e confirmação (sugestão 3)
     [S2]  marco |     hora     
     [S2] -------+--------------
-    [S2]  pede  | 21:24:13.367
+    [S2]  pede  | 21:45:19.344
     [S2] (1 row)
     [S2] 
     [S2] ERROR:  23505: A sugestão mudou. Atualize e revise de novo.
@@ -146,12 +147,12 @@ Saída:
     [S2] LOCATION:  exec_simple_query, postgres.c:1141
     [S2]  marco  |     hora     
     [S2] --------+--------------
-    [S2]  commit | 21:24:15.381
+    [S2]  commit | 21:45:21.369
     [S2] (1 row)
     [S2] 
     [S1]  marco |     hora     
     [S1] -------+--------------
-    [S1]  pede  | 21:24:12.366
+    [S1]  pede  | 21:45:18.358
     [S1] (1 row)
     [S1] 
     [S1]  id |  estado   | alterado 
@@ -161,19 +162,19 @@ Saída:
     [S1] 
     [S1]    marco   |     hora     
     [S1] -----------+--------------
-    [S1]  respondeu | 21:24:12.374
+    [S1]  respondeu | 21:45:18.364
     [S1] (1 row)
     [S1] 
     [S1]  marco  |     hora     
     [S1] --------+--------------
-    [S1]  commit | 21:24:15.380
+    [S1]  commit | 21:45:21.369
     [S1] (1 row)
     [S1] 
     
     === D. Dois registros do mesmo par ao mesmo tempo (AC-0350 e AC-0363)
     [S1]  marco |     hora     
     [S1] -------+--------------
-    [S1]  pede  | 21:24:15.465
+    [S1]  pede  | 21:45:21.462
     [S1] (1 row)
     [S1] 
     [S1]  sugestao_id | alterado 
@@ -183,17 +184,17 @@ Saída:
     [S1] 
     [S1]    marco   |     hora     
     [S1] -----------+--------------
-    [S1]  respondeu | 21:24:15.472
+    [S1]  respondeu | 21:45:21.469
     [S1] (1 row)
     [S1] 
     [S1]  marco  |     hora     
     [S1] --------+--------------
-    [S1]  commit | 21:24:18.478
+    [S1]  commit | 21:45:24.476
     [S1] (1 row)
     [S1] 
     [S2]  marco |     hora     
     [S2] -------+--------------
-    [S2]  pede  | 21:24:16.467
+    [S2]  pede  | 21:45:22.461
     [S2] (1 row)
     [S2] 
     [S2] ERROR:  23505: As sugestões mudaram. Tente de novo.
@@ -205,7 +206,7 @@ Saída:
     [S2] LOCATION:  exec_simple_query, postgres.c:1141
     [S2]  marco  |     hora     
     [S2] --------+--------------
-    [S2]  commit | 21:24:18.481
+    [S2]  commit | 21:45:24.478
     [S2] (1 row)
     [S2] 
     
@@ -225,9 +226,8 @@ Saída:
     
      sugestoes_com_o_par_de_d 
     --------------------------
-                            2
+                            1
     (1 row)
-    
 
 corrida.sh:
 
@@ -309,6 +309,6 @@ corrida.sh:
            (SELECT count(*) FROM sugestao_agrupamento_ocorrencias so WHERE so.sugestao_id = s.id AND so.pendente) AS pendentes
     FROM sugestoes_agrupamento s LEFT JOIN incidentes i ON i.sugestao_id = s.id ORDER BY s.id;
     SELECT count(*) AS incidentes FROM incidentes;
-    SELECT count(*) AS sugestoes_com_o_par_de_d FROM sugestao_agrupamento_ocorrencias so
+    SELECT count(DISTINCT so.sugestao_id) AS sugestoes_com_o_par_de_d FROM sugestao_agrupamento_ocorrencias so
     WHERE so.ocorrencia_id IN (id_do_numero('${LIVRES[4]}'), id_do_numero('${LIVRES[5]}'));
     SQL
