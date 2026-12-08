@@ -55,3 +55,15 @@ test('o responsável aparece junto da categoria', () => {
   const saida = html({ estado: 'a_classificar' }, { complemento: 'Responsável: Ana' })
   assert.match(saida, /Responsável: Ana/)
 })
+
+// Revisão do #80: o motivo da categoria sugerida aparece em texto secundário, abaixo do chip.
+test('a sugerida mostra o motivo da IA abaixo do chip', () => {
+  const saida = html({ estado: 'sugerida', sugestao: { slug: 'eletrica', nome: 'Elétrica', motivo: 'Lâmpada queimada no hall.' }, categoria: null })
+  assert.match(saida, /<p class="categoria-na-fila__motivo">Lâmpada queimada no hall\.<\/p>/)
+  assert.ok(saida.indexOf('categoria-na-fila__chip') < saida.indexOf('categoria-na-fila__motivo'))
+})
+
+test('sem motivo, não há o parágrafo', () => {
+  assert.doesNotMatch(html({ estado: 'a_classificar', sugestao: null, categoria: null }), /categoria-na-fila__motivo/)
+  assert.doesNotMatch(html({ estado: 'confirmada', sugestao: { slug: 'eletrica', nome: 'Elétrica', motivo: 'Antigo.' }, categoria: { slug: 'eletrica', nome: 'Elétrica' } }), /Antigo\./)
+})
