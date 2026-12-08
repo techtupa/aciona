@@ -55,18 +55,13 @@
     flex-shrink: 0;
 }
 
-/* Motivo da prioridade em até 2 linhas: o corte é só visual, o leitor de tela lê o texto inteiro. */
+/* O motivo da prioridade aparece inteiro (até 200 caracteres). */
 .occurrence-item__reason {
-    display: -webkit-box;
     margin: 0;
-    overflow: hidden;
     color: var(--color-text-secondary);
     font-size: 14px;
     line-height: 1.5;
     overflow-wrap: anywhere;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
 }
 
 .occurrence-item__footer {

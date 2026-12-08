@@ -37,7 +37,7 @@ function OccurrenceRow({ occurrence, categories, onClassify }) {
             </td>
 
             <td>
-                <div className={priorityClass}><strong>{priority.titulo}</strong>{priority.texto && <p title={priority.texto}>{priority.texto}</p>}</div>
+                <div className={priorityClass}><strong>{priority.titulo}</strong>{priority.texto && <p>{priority.texto}</p>}</div>
             </td>
 
             <td className="occurrence-row__muted">{occurrence.number}</td>
