@@ -1,13 +1,14 @@
-import { useEffect, useReducer, useRef } from 'react'
+import { useCallback, useEffect, useReducer, useRef } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { ArrowLeft, MapPin } from 'lucide-react'
 import PageHeader from '../components/PageHeader'
 import StatusBadge from '../components/StatusBadge'
 import FeedbackMessage from '../components/FeedbackMessage'
 import Button from '../components/Button'
+import Encaminhamento from '../components/Encaminhamento'
 import { lerToken } from '../lib/supabase'
 import { buscarDetalheDaOcorrencia } from '../services/api'
-import { ACAO, acaoDaCarga, estadoInicial, reducer } from '../ocorrencias/detalhe'
+import { ACAO, FALHA_AO_CARREGAR, acaoDaCarga, estadoInicial, reducer } from '../ocorrencias/detalhe'
 import { dataEHora } from '../ocorrencias/data'
 import { STATUS } from '../ocorrencias/status'
 import './DetalheOcorrencia.css'
@@ -29,6 +30,11 @@ function Ocorrencia({ numero }) {
     const { carga, cargaId, ocorrencia, tentando, falhaId } = estado
     const titulo = useRef(null)
     const tentar = useRef(null)
+    const atualizarStatus = useCallback(
+        (status) => dispatch({ tipo: ACAO.ATUALIZAR_STATUS, status }),
+        [],
+    )
+    const naoEncontrada = useCallback(() => dispatch({ tipo: ACAO.NAO_ENCONTRADA }), [])
 
     useEffect(() => {
         carregar(numero, cargaId).then(dispatch)
@@ -61,7 +67,7 @@ function Ocorrencia({ numero }) {
             // O texto do botão não muda: ele está no alerta, que seria lido inteiro de novo. A `key` recria
             // o alerta a cada nova falha, para ela ser anunciada.
             return (
-                <FeedbackMessage key={falhaId} variant="error" title="Não foi possível carregar a ocorrência.">
+                <FeedbackMessage key={falhaId} variant="error" title={FALHA_AO_CARREGAR}>
                     <div className="detalhe-ocorrencia__acao">
                         <Button
                             ref={tentar}
@@ -112,30 +118,40 @@ function Ocorrencia({ numero }) {
                     </p>
                 </header>
 
-                <section className="detalhe-ocorrencia__card">
-                    <h2>Relato original</h2>
-                    <p className="detalhe-ocorrencia__relato">{ocorrencia.descricao}</p>
-                </section>
+                <div className="detalhe-ocorrencia__colunas">
+                    <div className="detalhe-ocorrencia__leitura">
+                        <section className="detalhe-ocorrencia__card">
+                            <h2>Relato original</h2>
+                            <p className="detalhe-ocorrencia__relato">{ocorrencia.descricao}</p>
+                        </section>
 
-                {ocorrencia.complementos.length > 0 && (
-                    <section className="detalhe-ocorrencia__card">
-                        <h2>Informações complementares</h2>
-                        <p className="detalhe-ocorrencia__origem">
-                            <span>Perguntas sugeridas por IA</span>
-                            <span className="detalhe-ocorrencia__separador" aria-hidden="true">·</span>
-                            <span>Respostas do morador</span>
-                        </p>
+                        {ocorrencia.complementos.length > 0 && (
+                            <section className="detalhe-ocorrencia__card">
+                                <h2>Informações complementares</h2>
+                                <p className="detalhe-ocorrencia__origem">
+                                    <span>Perguntas sugeridas por IA</span>
+                                    <span className="detalhe-ocorrencia__separador" aria-hidden="true">·</span>
+                                    <span>Respostas do morador</span>
+                                </p>
 
-                        <dl className="detalhe-ocorrencia__complementos">
-                            {ocorrencia.complementos.map((complemento) => (
-                                <div key={complemento.ordem}>
-                                    <dt>{complemento.pergunta}</dt>
-                                    <dd>{complemento.resposta}</dd>
-                                </div>
-                            ))}
-                        </dl>
-                    </section>
-                )}
+                                <dl className="detalhe-ocorrencia__complementos">
+                                    {ocorrencia.complementos.map((complemento) => (
+                                        <div key={complemento.ordem}>
+                                            <dt>{complemento.pergunta}</dt>
+                                            <dd>{complemento.resposta}</dd>
+                                        </div>
+                                    ))}
+                                </dl>
+                            </section>
+                        )}
+                    </div>
+
+                    <Encaminhamento
+                        ocorrencia={ocorrencia}
+                        onStatus={atualizarStatus}
+                        onNaoEncontrada={naoEncontrada}
+                    />
+                </div>
             </>
         )
     }

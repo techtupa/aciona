@@ -11,6 +11,7 @@ import {
     buscarAreas,
     classificarOcorrencia,
 } from '../services/api'
+import { categoriasDasAreas } from '../ocorrencias/categorias'
 import './FilaOcorrencias.css'
 
 function toOccurrence(item) {
@@ -22,6 +23,7 @@ function toOccurrence(item) {
         status: item.status,
         createdAt: item.criado_em,
         classification: item.classificacao,
+        responsible: item.responsavel,
     }
 }
 
@@ -269,17 +271,9 @@ function FilaOcorrencias() {
             }))
             : null
 
-    const categories =
-        areasResponse?.ok && Array.isArray(areasResponse.dados?.areas)
-            ? areasResponse.dados.areas.flatMap((area) =>
-                (Array.isArray(area.categorias) ? area.categorias : []).map(
-                    (category) => ({
-                        ...category,
-                        areaNome: area.nome,
-                    }),
-                ),
-            )
-            : []
+    const categories = areasResponse?.ok
+        ? categoriasDasAreas(areasResponse.dados?.areas)
+        : []
     const requestedId = searchParams.get('condominio')
     const selectedCondominium =
         condominiums?.find((condominium) => condominium.id === requestedId) ??

@@ -1,3 +1,4 @@
+import { haMais, juntarPagina } from './paginas.js'
 import { rotuloDoResponsavel, TEXTOS, textoDeContato } from './textos.js'
 
 // Estado da tela de responsáveis de um condomínio. Tudo aqui é puro: a página faz as chamadas
@@ -101,23 +102,14 @@ function aoCarregar(estado, { cargaId, areas, temElegivel }) {
   return relendo ? pedirPessoas(lido, 1) : abrirArea(lido, areaId)
 }
 
-// Há mais a buscar enquanto faltarem pessoas e houver página adiante. Só a primeira conta não basta: se alguém
-// sai da lista entre duas páginas, o total nunca é alcançado. Sem total, vale a página cheia.
-function haMais({ total, porPagina, pagina, carregadas, recebidas }) {
-  if (!Number.isInteger(total)) return recebidas === porPagina
-  return carregadas < total && pagina * porPagina < total
-}
-
 // A primeira página substitui a lista e a escolha; as seguintes se juntam a elas. Se nada foi escolhido e a
 // página trouxe quem já responde pela área, essa pessoa fica selecionada.
 function aoReceberPessoas(estado, { listaId, pessoas, total, porPagina }) {
   if (estado.pedidoDaLista?.id !== listaId) return estado
   const { pagina } = estado.pedidoDaLista
-  // A paginação é por posição: quem entra na lista empurra outros para a página seguinte, e eles voltam.
   const anteriores = pagina === 1 ? [] : estado.pessoas
   const escolha = pagina === 1 ? '' : estado.pessoaId
-  const carregados = new Set(anteriores.map((pessoa) => pessoa.usuario_id))
-  const juntas = [...anteriores, ...pessoas.filter((pessoa) => !carregados.has(pessoa.usuario_id))]
+  const juntas = juntarPagina(anteriores, pessoas)
   const vigente = areaDe(estado)?.responsavel?.usuario_id
   const veioVigente = pessoas.some((pessoa) => pessoa.usuario_id === vigente)
   return {

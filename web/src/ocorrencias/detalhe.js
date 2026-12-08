@@ -1,9 +1,14 @@
 // Estado da consulta de uma ocorrência. Tudo aqui é puro: a página chama a API e conta o que aconteceu
 // por ações. `cargaId` identifica a leitura, e a resposta de uma leitura antiga é descartada.
+export const FALHA_AO_CARREGAR = 'Não foi possível carregar a ocorrência.'
+
 export const ACAO = {
   CARREGAR_OK: 'carregar_ok',
   CARREGAR_FALHA: 'carregar_falha',
   TENTAR_DE_NOVO: 'tentar_de_novo',
+  // Vêm do encaminhamento, que lê a mesma ocorrência depois.
+  ATUALIZAR_STATUS: 'atualizar_status',
+  NAO_ENCONTRADA: 'nao_encontrada',
 }
 
 // Sem acesso aparece igual a não encontrada (DESIGN.md). O que não está aqui é falha.
@@ -27,6 +32,13 @@ export function reducer(estado, acao) {
   if (acao.tipo === ACAO.TENTAR_DE_NOVO) {
     if (estado.tentando) return estado
     return { ...estado, cargaId: estado.cargaId + 1, tentando: true }
+  }
+  if (acao.tipo === ACAO.NAO_ENCONTRADA) {
+    return { ...estado, carga: 'nao_encontrada' }
+  }
+  if (acao.tipo === ACAO.ATUALIZAR_STATUS) {
+    if (estado.carga !== 'pronta' || estado.ocorrencia.status === acao.status) return estado
+    return { ...estado, ocorrencia: { ...estado.ocorrencia, status: acao.status } }
   }
   if (acao.cargaId !== estado.cargaId) return estado
   if (acao.tipo === ACAO.CARREGAR_OK) {
