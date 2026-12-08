@@ -2,7 +2,7 @@
 -- sugestoes_pendentes: as pendentes, das mais recentes às mais antigas, no máximo 20, com a base atual.
 -- incidentes_ativos: os incidentes, dos mais recentes aos mais antigos, no máximo 20, com quem confirmou.
 BEGIN;
-SELECT plan(30);
+SELECT plan(29);
 
 SELECT has_function('public', 'sugestoes_pendentes', ARRAY['integer'], 'sugestoes_pendentes existe');
 SELECT isnt_definer('public', 'sugestoes_pendentes', ARRAY['integer'], 'sugestoes_pendentes lê pela RLS de quem chama');

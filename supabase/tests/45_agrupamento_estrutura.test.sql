@@ -2,7 +2,7 @@
 -- condomínios; um relato fica em um incidente só e em no máximo uma sugestão pendente. Leitura só para o
 -- síndico do condomínio com a conta ativa, e nenhuma escrita direta. A fila ganha o incidente_id no fim.
 BEGIN;
-SELECT plan(46);
+SELECT plan(45);
 
 -- 1. Estrutura
 SELECT has_table('public', 'sugestoes_agrupamento', 'sugestoes_agrupamento existe');
@@ -117,8 +117,8 @@ SELECT throws_ok(
      VALUES (current_setting('teste.incidente')::int, current_setting('teste.d')::int, current_setting('teste.vista')::int) $$,
   '23503', NULL, 'um relato do Aurora não entra num incidente do Vista');
 SELECT throws_ok(
-  $$ INSERT INTO sugestao_agrupamento_ocorrencias (sugestao_id, ocorrencia_id, condominio_id)
-     VALUES (current_setting('teste.pendente')::int, current_setting('teste.d')::int, current_setting('teste.aurora')::int) $$,
+  $$ INSERT INTO sugestao_agrupamento_ocorrencias (sugestao_id, ocorrencia_id, condominio_id, pendente)
+     VALUES (current_setting('teste.pendente')::int, current_setting('teste.d')::int, current_setting('teste.aurora')::int, FALSE) $$,
   '23503', NULL, 'nem numa sugestão do Vista');
 SELECT throws_ok(
   $$ INSERT INTO incidente_ocorrencias (incidente_id, ocorrencia_id, condominio_id)

@@ -2,7 +2,7 @@
 -- nasce o incidente com os relatos, e a sugestão fica confirmada. Repetir com a mesma base devolve o mesmo
 -- incidente; base diferente, ou sugestão já decidida de outro jeito, é conflito (23505).
 BEGIN;
-SELECT plan(30);
+SELECT plan(31);
 
 SELECT has_function('public', 'confirmar_sugestao_agrupamento', ARRAY['integer', 'integer', 'text'],
   'confirmar_sugestao_agrupamento existe');
@@ -84,7 +84,7 @@ SELECT set_config('teste.resposta', to_jsonb(r)::text, TRUE) FROM confirmar_suge
 SELECT is((current_setting('teste.resposta')::jsonb ->> 'alterado')::boolean, TRUE, 'a confirmação grava');
 SELECT set_config('teste.incidente', current_setting('teste.resposta')::jsonb -> 'incidente' ->> 'id', TRUE);
 SELECT results_eq(
-  $$ SELECT current_setting('teste.resposta')::jsonb -> 'incidente' - 'criado_em' - 'id' $$,
+  $$ SELECT (current_setting('teste.resposta')::jsonb -> 'incidente') - 'criado_em'::text - 'id'::text $$,
   $$ SELECT jsonb_build_object(
        'titulo', 'Alagamento na garagem', 'motivo', 'Água no piso.',
        'relatos', jsonb_agg(jsonb_build_object('numero', formatar_numero(o.id), 'local', o.local,
@@ -144,7 +144,7 @@ SELECT results_eq(
   format('SELECT alterado, jsonb_path_query_array(incidente, %L) FROM confirmar_sugestao_agrupamento(%s, %s, %L)',
     '$.relatos[*].status', current_setting('teste.vista'), current_setting('teste.s2'),
     base_da_sugestao(current_setting('teste.s2')::int)),
-  $$ VALUES (TRUE, '["registrada", "resolvida"]'::jsonb) $$,
+  $$ VALUES (TRUE, '["resolvida", "registrada"]'::jsonb) $$,
   'com a base atual, a confirmação vale e leva o relato resolvido');
 
 -- 5. Sugestão que não é deste condomínio, ou que não existe

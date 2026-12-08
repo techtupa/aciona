@@ -2,7 +2,7 @@
 -- precisam ser pelo menos 2, do condomínio, abertos e fora de incidente. Se o grupo não toca nenhuma sugestão
 -- pendente, nasce uma; se toca uma, ela cresce; se toca duas ou mais, nada muda.
 BEGIN;
-SELECT plan(36);
+SELECT plan(35);
 
 SELECT has_function('public', 'registrar_sugestao_agrupamento', ARRAY['integer', 'text[]', 'text', 'text'],
   'registrar_sugestao_agrupamento existe');
