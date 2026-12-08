@@ -29,6 +29,7 @@ function toOccurrence(item) {
         status: STATUS_BY_API[item.status],
         createdAt: item.criado_em,
         classification: item.classificacao,
+        priority: item.prioridade,
     }
 }
 
