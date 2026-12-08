@@ -4,8 +4,8 @@ import { categoriaNaFila, categoriaVigente } from '../ocorrencias/categorias'
 import './CategoriaNaFila.css'
 
 // ORB-94: a categoria compacta da fila, na tabela e no cartão. O chip mostra a categoria em texto, e o
-// motivo da sugestão da IA vem abaixo dele;
-// o botão ("Classificar categoria" ou "Revisar categoria") abre o CategoriaEditor. Ao salvar, o editor fecha e o foco volta para o chip.
+// motivo da sugestão da IA vem logo abaixo dele; depois, o responsável e o botão ("Classificar categoria"
+// ou "Revisar categoria"), que abre o CategoriaEditor. Ao salvar, o editor fecha e o foco volta para o chip.
 function CategoriaNaFila({ id, classificacao, categorias, onSalvar, complemento }) {
     const [aberto, setAberto] = useState(false)
     const chip = useRef(null)
@@ -26,25 +26,27 @@ function CategoriaNaFila({ id, classificacao, categorias, onSalvar, complemento 
 
     return (
         <div className="categoria-na-fila">
-            <div className="categoria-na-fila__linha">
-                <span ref={chip} tabIndex={-1} className={classeDoChip}>{tela.texto}</span>
-
-                {complemento && <span className="categoria-na-fila__complemento">{complemento}</span>}
-
-                {tela.revisavel && (
-                    <button
-                        type="button"
-                        className="categoria-na-fila__revisar"
-                        aria-expanded={aberto}
-                        aria-controls={aberto ? id : undefined}
-                        onClick={() => setAberto(!aberto)}
-                    >
-                        {tela.acao}
-                    </button>
-                )}
-            </div>
+            <span ref={chip} tabIndex={-1} className={classeDoChip}>{tela.texto}</span>
 
             {tela.motivo && <p className="categoria-na-fila__motivo">{tela.motivo}</p>}
+
+            {(complemento || tela.revisavel) && (
+                <div className="categoria-na-fila__linha">
+                    {complemento && <span className="categoria-na-fila__complemento">{complemento}</span>}
+
+                    {tela.revisavel && (
+                        <button
+                            type="button"
+                            className="categoria-na-fila__revisar"
+                            aria-expanded={aberto}
+                            aria-controls={aberto ? id : undefined}
+                            onClick={() => setAberto(!aberto)}
+                        >
+                            {tela.acao}
+                        </button>
+                    )}
+                </div>
+            )}
 
             {tela.revisavel && aberto && (
                 <CategoriaEditor

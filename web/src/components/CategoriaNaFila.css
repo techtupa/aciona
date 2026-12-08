@@ -14,6 +14,7 @@
 
 /* A categoria vai sempre escrita; o "a classificar" só muda a cor. */
 .categoria-na-fila__chip {
+    align-self: flex-start;
     padding: var(--spacing-4) var(--spacing-10);
     border-radius: var(--radius-md);
     background-color: var(--color-primary-light);
