@@ -214,7 +214,10 @@ function FilaOcorrencias() {
         async function loadCondominiums() {
             try {
                 const token = await lerToken()
-                const response = await buscarMeusCondominios(token)
+                const response = await buscarMeusCondominios(token, {
+                    papel: 'sindico',
+                    porPagina: 100,
+                })
 
                 if (active) {
                     setCondominiumsResponse(response)
@@ -268,12 +271,10 @@ function FilaOcorrencias() {
     const list = condominiumsResponse?.dados?.condominios
     const condominiums =
         condominiumsResponse?.ok && Array.isArray(list)
-            ? list
-                .filter((condominium) => condominium.papel === 'sindico')
-                .map((condominium) => ({
-                    id: String(condominium.id),
-                    name: condominium.nome,
-                }))
+            ? list.map((condominium) => ({
+                id: String(condominium.id),
+                name: condominium.nome,
+            }))
             : null
 
     const categories =
