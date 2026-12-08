@@ -223,7 +223,7 @@ O relato completo de uma ocorrência, com as perguntas e respostas complementare
   | 405 | `method_not_allowed` | `POST`, `PUT`, `PATCH`, `DELETE` ou `HEAD`. Traz `Allow: GET, OPTIONS` | `{"error":"method_not_allowed"}` |
   | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
 
-- **Testes:** `test/ocorrencias-detalhe.test.mjs` (contrato), `test/ocorrencias-detalhe-servico.test.mjs` (regras do serviço) e `test/rotas.test.mjs` (401, 405 e CORS). Quem enxerga o quê está no banco: `supabase/tests/17_conta_ativa.test.sql`, `20_papel_prestador.test.sql`, `32_complementos_ocorrencia.test.sql` e `40_registro_da_ocorrencia.test.sql`, este da função `registro_da_ocorrencia`, que a API chama em `GET /rest/v1/rpc/registro_da_ocorrencia?p_id=`.
+- **Testes:** `test/ocorrencias-detalhe.test.mjs` (contrato), `test/ocorrencias-detalhe-servico.test.mjs` (regras do serviço) e `test/rotas.test.mjs` (401, 405 e CORS). Quem enxerga o quê está no banco: `supabase/tests/17_conta_ativa.test.sql`, `20_papel_prestador.test.sql`, `32_complementos_ocorrencia.test.sql` e `41_registro_da_ocorrencia.test.sql`, este da função `registro_da_ocorrencia`, que a API chama em `GET /rest/v1/rpc/registro_da_ocorrencia?p_id=`.
 
 ## GET /meus-condominios
 

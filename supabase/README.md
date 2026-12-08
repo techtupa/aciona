@@ -421,4 +421,4 @@ Definido em `migrations/20261208005232_registro_da_ocorrencia.sql`: a função `
 
 | Arquivo em `tests/` | Cobertura |
 | --- | --- |
-| `40_registro_da_ocorrencia` | Assinatura, `SECURITY DEFINER`, `STABLE`, `search_path` vazio e `anon` sem execução; o síndico recebe o nome, sem telefone; sem `criado_por` e quem registrou sem perfil; a moradora que registrou, o síndico de outro condomínio, o prestador e o síndico bloqueado não recebem linha, sem erro |
+| `41_registro_da_ocorrencia` | Assinatura, `SECURITY DEFINER`, `STABLE`, `search_path` vazio e `anon` sem execução; o síndico recebe o nome, sem telefone; sem `criado_por` e quem registrou sem perfil; a moradora que registrou, o síndico de outro condomínio, o prestador e o síndico bloqueado não recebem linha, sem erro |
