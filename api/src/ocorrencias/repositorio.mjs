@@ -74,6 +74,9 @@ export const repositorioOcorrencias = {
   // ORB-120: quem registrou. O nome de outra pessoa só sai por função, que confere o síndico.
   buscarRegistro: (token, id) => consultar(`rpc/registro_da_ocorrencia?p_id=${id}`, token),
 
+  // ORB-133: o histórico em ordem e a conclusão. Só o síndico recebe linha, como em buscarRegistro.
+  buscarHistorico: (token, id) => consultar(`rpc/historico_da_ocorrencia?p_id=${id}`, token),
+
   // ORB-87: decisão do síndico. O banco confere o papel e decide entre confirmada e corrigida.
   classificar: (token, numero, slug) => gravarPorRpc('classificar_ocorrencia', {
     p_numero: numero, p_slug: slug,
@@ -91,4 +94,8 @@ export const repositorioOcorrencias = {
   encaminhar: (token, numero, usuarioId) => gravarPorRpc('encaminhar_ocorrencia', {
     p_numero: numero, p_usuario_id: usuarioId,
   }, token),
+
+  // ORB-133: conclui. Sem leitura antes: o banco decide quem pode (síndico ou responsável com vínculo, com a
+  // conta ativa), trava a ocorrência e grava o status e o evento juntos, com o autor do token.
+  concluir: (token, numero, nota) => gravarPorRpc('concluir_ocorrencia', { p_numero: numero, p_nota: nota }, token),
 };

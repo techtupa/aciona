@@ -205,6 +205,26 @@ async function encaminharOcorrencia(request, response, parametros, { numero }) {
   sendJson(response, 200, resultado.resposta);
 }
 
+// ORB-133: POST /ocorrencias/{numero}/conclusao — { "nota": "..." }. O síndico ou o responsável conclui.
+async function concluirOcorrencia(request, response, parametros, { numero }) {
+  const token = lerToken(request);
+  if (!token) {
+    sendJson(response, 401, SEM_LOGIN);
+    return;
+  }
+  const lido = await lerJson(request);
+  if (lido.erro) {
+    sendJson(response, lido.erro, lido.corpo);
+    return;
+  }
+  const resultado = await servico.concluir(token, numero, lido.dados);
+  if (resultado.falha) {
+    responderFalha(response, resultado);
+    return;
+  }
+  sendJson(response, 200, resultado.resposta);
+}
+
 export const rotaOcorrencias = {
   caminho: '/ocorrencias',
   metodos: { GET: listarOcorrencias, POST: registrarOcorrencia },
@@ -238,4 +258,9 @@ export const rotaCategoria = {
 export const rotaEncaminhamento = {
   caminho: '/ocorrencias/:numero/encaminhamento',
   metodos: { GET: consultarEncaminhamento, PUT: encaminharOcorrencia },
+};
+
+export const rotaConclusao = {
+  caminho: '/ocorrencias/:numero/conclusao',
+  metodos: { POST: concluirOcorrencia },
 };
