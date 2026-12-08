@@ -4,6 +4,7 @@ import PageHeader from '../components/PageHeader'
 import CondominiumSelector from '../components/CondominiumSelector'
 import OccurrenceItem from '../components/OccurrenceItem'
 import Button from '../components/Button'
+import Carregando from '../components/Carregando'
 import { lerToken } from '../lib/supabase'
 import {
     buscarMeusCondominios,
@@ -30,11 +31,7 @@ function toOccurrence(item) {
     }
 }
 
-const loadingMessage = (
-    <p className="occurrence-queue__empty" role="status">
-        Carregando a fila…
-    </p>
-)
+const loadingMessage = <Carregando className="occurrence-queue__empty" texto="Carregando a fila…" />
 
 const errorMessage = (
     <p className="occurrence-queue__empty" role="alert">

@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef } from 'react'
 import { Navigate } from 'react-router-dom'
 import Button from './Button'
+import Carregando from './Carregando'
 import CategoriaEditor from './CategoriaEditor'
 import FeedbackMessage from './FeedbackMessage'
 import { lerToken } from '../lib/supabase'
@@ -291,9 +292,7 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
 
     function renderConteudo() {
         if (vista.carregando) {
-            return (
-                <p className="encaminhamento__dica">{TEXTOS.carregando}</p>
-            )
+            return <Carregando className="encaminhamento__dica" texto={TEXTOS.carregando} />
         }
 
         if (vista.falha) {

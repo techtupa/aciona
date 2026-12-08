@@ -5,6 +5,7 @@ import CondominiumSelector from '../components/CondominiumSelector'
 import ResponsavelForm from '../components/ResponsavelForm'
 import ResponsaveisLista from '../components/ResponsaveisLista'
 import Button from '../components/Button'
+import Carregando from '../components/Carregando'
 import { lerToken } from '../lib/supabase'
 import {
     buscarMeusCondominios,
@@ -127,9 +128,7 @@ function ResponsaveisDoCondominio({ condominium }) {
             </div>
 
             {vista.carregando && (
-                <p className="responsaveis__estado" role="status">
-                    {TEXTOS.carregando}
-                </p>
+                <Carregando className="responsaveis__estado" texto={TEXTOS.carregando} />
             )}
 
             {vista.falha && (
@@ -219,11 +218,7 @@ function Responsaveis() {
         return <Navigate to="/ocorrencias/nova" replace />
     }
 
-    let conteudo = (
-        <p className="responsaveis__estado" role="status">
-            {TEXTOS.carregando}
-        </p>
-    )
+    let conteudo = <Carregando className="responsaveis__estado" texto={TEXTOS.carregando} />
     if (condominiums) {
         conteudo = (
             <>
