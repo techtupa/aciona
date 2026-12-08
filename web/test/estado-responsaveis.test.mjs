@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import {
   ACAO,
-  condominiosIniciais,
   derivar,
   estadoInicial,
+  leituraInicial,
   reducer,
-  reducerDosCondominios,
+  reducerDaLeitura,
 } from '../src/responsaveis/estado.js'
 
 const JOAO = {
@@ -817,7 +817,7 @@ describe('mostrar mais pessoas', () => {
     assert.deepEqual(ids(pagina(outra, [CAIO], 3)), ['u-ana', 'u-bia', 'u-caio'])
   })
 
-  test('falha na primeira página oferece "Tentar de novo", não "mostrar mais"', () => {
+  test('falha na primeira página oferece "Tentar novamente", não "mostrar mais"', () => {
     const d = derivar(falhar(semLista()))
     assert.equal(d.tentarDaLista, true)
     assert.equal(d.temMais, false)
@@ -861,7 +861,7 @@ describe('botões da lista de pessoas e o foco', () => {
   const pedir = (estado) => reducer(estado, { tipo: ACAO.PEDIR_PESSOAS })
   const listaFalhou = () => falhar(semLista())
 
-  test('"Tentar de novo" continua na tela, indisponível, até a lista chegar', () => {
+  test('"Tentar novamente" continua na tela, indisponível, até a lista chegar', () => {
     const tentando = pedir(listaFalhou())
     assert.equal(derivar(tentando).tentarDaLista, true)
     assert.equal(derivar(tentando).buscandoDeNovo, true)
@@ -876,7 +876,7 @@ describe('botões da lista de pessoas e o foco', () => {
     assert.equal(vista.falhaDaLista, true)
   })
 
-  test('a primeira leitura da área não mostra "Tentar de novo"', () => {
+  test('a primeira leitura da área não mostra "Tentar novamente"', () => {
     assert.equal(derivar(semLista()).tentarDaLista, false)
   })
 
@@ -913,11 +913,11 @@ describe('botões da lista de pessoas e o foco', () => {
   })
 })
 
-describe('leitura dos condomínios', () => {
+describe('leitura com nova tentativa', () => {
   const FALHA = { ok: false, status: 503, dados: null }
-  const responder = (estado) => reducerDosCondominios(estado, { tipo: ACAO.CONDOMINIOS_RESPONDERAM, resposta: FALHA })
-  const falhou = () => responder(condominiosIniciais())
-  const tentar = (estado) => reducerDosCondominios(estado, { tipo: ACAO.TENTAR_DE_NOVO })
+  const responder = (estado) => reducerDaLeitura(estado, { tipo: ACAO.LEITURA_RESPONDEU, resposta: FALHA })
+  const falhou = () => responder(leituraInicial())
+  const tentar = (estado) => reducerDaLeitura(estado, { tipo: ACAO.TENTAR_DE_NOVO })
 
   test('na nova tentativa a falha continua na tela, e o segundo pedido não sai', () => {
     const outra = tentar(falhou())

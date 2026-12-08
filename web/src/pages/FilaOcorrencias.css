@@ -23,6 +23,10 @@
     color: var(--color-text-primary);
 }
 
+.occurrence-queue__heading h1:focus-visible {
+    outline: 2px solid var(--color-focus);
+}
+
 .occurrence-queue__heading p {
     margin-bottom: 0;
     color: var(--color-text-secondary);

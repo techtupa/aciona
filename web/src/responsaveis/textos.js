@@ -8,7 +8,7 @@ export const TEXTOS = {
   semElegivelNaArea: 'Nenhuma pessoa elegível para esta área.',
   selecionePessoa: 'Selecione uma pessoa',
   nenhumaPessoa: 'Nenhuma pessoa elegível',
-  tentarDeNovo: 'Tentar de novo',
+  tentarNovamente: 'Tentar novamente',
   mostrarMaisPessoas: 'Mostrar mais pessoas',
   escolhaUmaPessoa: 'Selecione uma pessoa elegível.',
   semTelefone: 'Telefone de contato não informado.',

@@ -96,6 +96,8 @@ function OccurrenceItem({
                 categorias={categories}
                 inicial={categoriaVigente(classification)?.slug ?? ''}
                 onSalvar={(slug) => onClassify(occurrence.number, slug)}
+                // Quem avisa que as categorias não vieram é a fila, uma vez, com "Tentar novamente".
+                avisarSemCategorias={false}
             />
         )
     }

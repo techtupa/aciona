@@ -40,3 +40,10 @@ test('salvar e remover indisponíveis continuam focáveis', () => {
 test('salvar e remover disponíveis não se anunciam indisponíveis', () => {
   for (const botao of botoes(false)) assert.doesNotMatch(botao, /disabled/)
 })
+
+test('a falha da lista oferece "Tentar novamente"', () => {
+  const tela = renderToStaticMarkup(
+    createElement(ResponsavelForm, { vista: { linhas: [], opcoes: [], tentarDaLista: true } }),
+  )
+  assert.match(tela, />Tentar novamente<\/button>/)
+})

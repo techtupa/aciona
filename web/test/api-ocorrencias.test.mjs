@@ -49,7 +49,10 @@ describe('sugerirPerguntas', () => {
     assert.equal(opcoes.method, 'POST')
     assert.equal(opcoes.headers.Authorization, `Bearer ${TOKEN}`)
     assert.equal(opcoes.headers['Content-Type'], 'application/json')
-    assert.equal(opcoes.signal, controlador.signal)
+    // O sinal enviado junta o de quem chama com o do prazo.
+    assert.equal(opcoes.signal.aborted, false)
+    controlador.abort()
+    assert.equal(opcoes.signal.aborted, true)
     assert.deepEqual(JSON.parse(opcoes.body), {
       condominio_id: 1,
       local: 'Rampa da garagem',

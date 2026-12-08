@@ -54,3 +54,14 @@ test('com as variáveis, o texto do botão e o do erro mantêm a cor', () => {
   assert.equal(corDe('.categoria-editor button'), '#FFFFFF')
   assert.equal(corDe('.categoria-editor [role="alert"]'), '#B42318')
 })
+
+const semCategorias = (props) =>
+  renderToStaticMarkup(
+    createElement(CategoriaEditor, { id: 'categoria', categorias: [], inicial: '', ...props }),
+  )
+
+test('sem categorias o editor avisa, a não ser que a tela já avise', () => {
+  const aviso = /Não foi possível carregar as categorias\./
+  assert.match(semCategorias(), aviso)
+  assert.doesNotMatch(semCategorias({ avisarSemCategorias: false }), aviso)
+})

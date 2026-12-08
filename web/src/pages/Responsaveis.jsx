@@ -15,11 +15,11 @@ import {
 } from '../services/api'
 import {
     ACAO,
-    condominiosIniciais,
     derivar,
     estadoInicial,
+    leituraInicial,
     reducer,
-    reducerDosCondominios,
+    reducerDaLeitura,
 } from '../responsaveis/estado'
 import { acaoDaCarga, acaoDasPessoas, acaoDoEnvio } from '../responsaveis/resultado'
 import { TEXTOS } from '../responsaveis/textos'
@@ -143,7 +143,7 @@ function ResponsaveisDoCondominio({ condominium }) {
                         onClick={() => dispatch({ tipo: ACAO.TENTAR_DE_NOVO })}
                         aria-disabled={vista.tentando || undefined}
                     >
-                        {TEXTOS.tentarDeNovo}
+                        {TEXTOS.tentarNovamente}
                     </Button>
                 </div>
             )}
@@ -169,7 +169,7 @@ function ResponsaveisDoCondominio({ condominium }) {
 
 function Responsaveis() {
     const [searchParams, setSearchParams] = useSearchParams()
-    const [leitura, dispatch] = useReducer(reducerDosCondominios, undefined, condominiosIniciais)
+    const [leitura, dispatch] = useReducer(reducerDaLeitura, undefined, leituraInicial)
     const { resposta: condominiumsResponse, tentativa, tentando, falhaId } = leitura
     const titulo = useRef(null)
     // O botão da nova tentativa sai quando ela dá certo: o foco vai para o título.
@@ -181,7 +181,7 @@ function Responsaveis() {
             .then((token) => buscarMeusCondominios(token, { papel: 'sindico', porPagina: 100 }))
             .catch(() => ({ ok: false, status: 0, dados: null }))
             .then((resposta) => {
-                if (active) dispatch({ tipo: ACAO.CONDOMINIOS_RESPONDERAM, resposta })
+                if (active) dispatch({ tipo: ACAO.LEITURA_RESPONDEU, resposta })
             })
         return () => {
             active = false
@@ -248,7 +248,7 @@ function Responsaveis() {
                     onClick={() => dispatch({ tipo: ACAO.TENTAR_DE_NOVO })}
                     aria-disabled={tentando || undefined}
                 >
-                    {TEXTOS.tentarDeNovo}
+                    {TEXTOS.tentarNovamente}
                 </Button>
             </div>
         )

@@ -75,7 +75,7 @@ function ResponsavelForm({ vista, onArea, onPessoa, onPedirPessoas, onSalvar, on
                     onClick={onPedirPessoas}
                     aria-disabled={vista.buscandoDeNovo || undefined}
                 >
-                    {vista.buscandoDeNovo ? TEXTOS.carregando : TEXTOS.tentarDeNovo}
+                    {vista.buscandoDeNovo ? TEXTOS.carregando : TEXTOS.tentarNovamente}
                 </Button>
             )}
             {vista.temMais && (

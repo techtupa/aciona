@@ -37,12 +37,12 @@ O síndico configura quem atende cada área no condomínio ativo. A tela é `/re
 | Estado | O que aparece |
 | --- | --- |
 | Carregando | "Carregando…" |
-| Falha de consulta | "Não foi possível carregar os responsáveis. Tente de novo.", com o botão "Tentar de novo" |
+| Falha de consulta | "Não foi possível carregar os responsáveis. Tente de novo.", com o botão "Tentar novamente" |
 | Área sem responsável | "Nenhum responsável configurado" |
 | Condomínio sem pessoa elegível | "Nenhuma pessoa elegível neste condomínio." (seleção e salvar desabilitados) |
 | Área sem pessoa elegível, e o condomínio tem outras | "Nenhuma pessoa elegível para esta área." (seleção e salvar desabilitados) |
 | Carregando as pessoas da área | "Carregando…" na seleção e na linha de contato; salvar desabilitado, e a troca de área continua liberada. A resposta de uma área anterior é descartada |
-| Falha ao carregar as pessoas da área | "Não foi possível carregar os responsáveis. Tente de novo.", com o botão "Tentar de novo" no formulário |
+| Falha ao carregar as pessoas da área | "Não foi possível carregar os responsáveis. Tente de novo.", com o botão "Tentar novamente" no formulário |
 | Mais de 100 pessoas na área | Botão "Mostrar mais pessoas" ("Carregando…" enquanto busca). Se falhar, a lista fica, aparece a mensagem de falha e o botão tenta de novo. O responsável atual que vier numa página seguinte é selecionado quando chega, se nada foi escolhido |
 | Pessoa escolhida | "Telefone de contato não informado." (o contrato não traz telefone) |
 | Salvando | "Salvando…", com os controles desabilitados; um segundo envio é ignorado |
