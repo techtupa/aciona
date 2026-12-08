@@ -37,7 +37,7 @@
     border: none;
     border-radius: var(--radius-md);
     background-color: var(--color-primary);
-    color: white;
+    color: var(--color-background);
     font: inherit;
     font-weight: 600;
     cursor: pointer;
@@ -59,7 +59,7 @@
 }
 
 .categoria-editor [role="alert"] {
-    color: #B42318;
+    color: var(--color-category-error);
 }
 
 .categoria-editor [role="status"] {
