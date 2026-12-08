@@ -53,13 +53,23 @@ const LINHAS = [
   ocorrencia('AC-0101', undefined),
 ]
 
+const htmlParaTexto = (fragmento) =>
+  fragmento
+    .split(/<[^>]*>/)
+    .join('')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+
 test('a legenda tem o condomínio e o total', () => {
   assert.match(html(LINHAS, 5), /<caption[^>]*>.*Condomínio Vista.*5 ocorrências.*<\/caption>/s)
   assert.match(html(LINHAS.slice(0, 1), 1), /1 ocorrência</)
 })
 
 test('as colunas têm cabeçalho de coluna, na ordem do protótipo', () => {
-  const ths = [...html(LINHAS).matchAll(/<th scope="col"[^>]*>(.*?)<\/th>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''))
+  const ths = [...html(LINHAS).matchAll(/<th scope="col"[^>]*>(.*?)<\/th>/g)].map((m) => htmlParaTexto(m[1]))
   assert.deepEqual(ths, ['Ocorrência', 'Prioridade sugerida pela IA', 'Protocolo', 'Data', 'Status', 'Abrir'])
 })
 
