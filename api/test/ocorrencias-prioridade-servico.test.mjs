@@ -1,4 +1,5 @@
 // ORB-95: regras da prioridade sugerida, com repositório e IA falsos.
+// ORB-119: a leitura traz a categoria que vale, com o peso, e a gravação registra a categoria usada.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { criarServicoOcorrencias } from '../src/ocorrencias/servico.mjs';
@@ -10,8 +11,15 @@ const VAZAMENTO = {
   descricao: 'Um cano estourou perto da vaga 12 e a água continua espalhando pelo piso.',
   complementos: [{ pergunta: 'Alguém está em risco?', resposta: 'Não, a garagem está vazia.' }],
   base: BASE,
+  categoria: 'hidraulica',
+  categoria_nome: 'Vazamentos e hidráulica',
+  peso_prioridade: 1,
 };
-const LAMPADA = { local: 'Hall da Torre A', descricao: 'A lâmpada do hall está apagada desde ontem.', complementos: [], base: BASE };
+// sem categoria decidida nem sugerida: o banco devolve a categoria nula e o peso neutro
+const LAMPADA = {
+  local: 'Hall da Torre A', descricao: 'A lâmpada do hall está apagada desde ontem.', complementos: [], base: BASE,
+  categoria: null, categoria_nome: null, peso_prioridade: 0,
+};
 const gravada = (nivel, motivo) => ({ numero: 'AC-0042', sugestao_prioridade: nivel, prioridade_motivo: motivo, prioridade_desatualizada: false });
 
 function repositorioFalso(retornos) {
@@ -56,7 +64,7 @@ function capturarLog(t) {
 const INDISPONIVEL = { estado: 'indisponivel', nivel: null, nome: null, motivo: null };
 
 describe('serviço: prioridade sugerida', () => {
-  test('vazamento ativo: grava alta com o motivo e a base lida, e devolve com o nome de exibição', async (t) => {
+  test('vazamento ativo: grava alta com o motivo, a base e a categoria lidas, e devolve com o nome de exibição', async (t) => {
     const log = capturarLog(t);
     const repositorio = repositorioFalso({
       buscarPrioridade: { dados: [SEM_SUGESTAO] },
@@ -75,11 +83,12 @@ describe('serviço: prioridade sugerida', () => {
     assert.deepEqual(repositorio.chamadas[1], ['buscarRelatoPrioridade', 'tk', 42]);
     assert.deepEqual(repositorio.chamadas[2], ['registrarPrioridade', 'tk', {
       numero: 'AC-0042', nivel: 'alta', motivo: 'Água espalhando pelo piso.', modelo: 'modelo-teste', base: BASE,
+      categoria: 'hidraulica', falha: null,
     }]);
     assert.equal(log.length, 1);
   });
 
-  test('só local, descrição e complementos vão para a IA, sem número, token nem base', async (t) => {
+  test('local, descrição, complementos e a categoria (ORB-119) vão para a IA, sem número, token nem base', async (t) => {
     capturarLog(t);
     const ia = iaFalsa(respostaIa({ prioridade: 'alta', motivo: 'Água espalhando.' }));
     await criarServicoOcorrencias(repositorioFalso({
@@ -93,19 +102,25 @@ describe('serviço: prioridade sugerida', () => {
     assert.match(enviado, /Pergunta 1: <<<Alguém está em risco\?>>>/);
     assert.match(enviado, /Resposta 1: <<<Não, a garagem está vazia.>>>/);
     for (const proibido of ['token-secreto', 'AC-0042', BASE]) assert.equal(enviado.includes(proibido), false, proibido);
+    // ORB-119: a categoria que vale vai como dica, com o sinal do peso; o slug e o número do peso, não
+    assert.match(enviado, /Categoria: <<<Vazamentos e hidráulica>>>/);
+    assert.match(enviado, /Sinal da categoria: verificar dano ativo ou interrupção sem alternativa/);
+    assert.equal(enviado.includes('hidraulica'), false, 'slug');
     assert.equal(ia.chamadas[0].formato.json_schema.name, 'sugestao_prioridade');
     // o prazo é o da integração (10 s), igual à categoria
     assert.equal(ia.chamadas[0].timeoutMs, undefined);
   });
 
-  test('lâmpada apagada: media aparece como "Média", com acento', async (t) => {
+  test('lâmpada apagada sem categoria: media aparece como "Média", com acento, e o prompt vai sem a dica', async (t) => {
     capturarLog(t);
+    const ia = iaFalsa(respostaIa({ prioridade: 'media', motivo: 'Lâmpada apagada no hall.' }));
     const r = await criarServicoOcorrencias(repositorioFalso({
       buscarPrioridade: { dados: [SEM_SUGESTAO] },
       buscarRelatoPrioridade: { dados: [LAMPADA] },
       registrarPrioridade: { dados: [gravada('media', 'Lâmpada apagada no hall.')] },
-    }), iaFalsa(respostaIa({ prioridade: 'media', motivo: 'Lâmpada apagada no hall.' }))).sugerirPrioridade('tk', 'AC-0042');
+    }), ia).sugerirPrioridade('tk', 'AC-0042');
     assert.deepEqual(r.resposta.prioridade, { estado: 'sugerida', nivel: 'media', nome: 'Média', motivo: 'Lâmpada apagada no hall.' });
+    assert.equal(JSON.stringify(ia.chamadas[0].mensagens).includes('Categoria'), false);
   });
 
   test('os quatro níveis têm nome de exibição, e urgente é só mais um rótulo', async (t) => {
@@ -178,7 +193,7 @@ describe('serviço: prioridade sugerida', () => {
       const r = await criarServicoOcorrencias(repositorio, iaFalsa(retorno)).sugerirPrioridade('tk', 'AC-0042');
       assert.deepEqual(r.resposta.prioridade, INDISPONIVEL, motivoInvalido);
       assert.deepEqual(repositorio.chamadas[2], ['registrarPrioridade', 'tk', {
-        numero: 'AC-0042', nivel: null, motivo: null, modelo: 'modelo-teste', base: BASE,
+        numero: 'AC-0042', nivel: null, motivo: null, modelo: 'modelo-teste', base: BASE, categoria: null, falha: 'permanente',
       }], motivoInvalido);
       const telemetria = JSON.parse(log.at(-1));
       assert.equal(telemetria.status, 'resposta_invalida', motivoInvalido);
@@ -198,6 +213,7 @@ describe('serviço: prioridade sugerida', () => {
       const r = await criarServicoOcorrencias(repositorio, iaFalsa({ status, conteudo: null, usage: null, duracaoMs: 10000 }))
         .sugerirPrioridade('tk', 'AC-0042');
       assert.deepEqual(r.resposta.prioridade, INDISPONIVEL, status);
+      assert.equal(repositorio.chamadas[2][2].falha, 'temporaria', status);
       assert.equal(repositorio.chamadas[2][2].nivel, null, status);
       t.mock.restoreAll();
     }
@@ -274,6 +290,7 @@ describe('serviço: prioridade sugerida', () => {
       evento: 'sugestao_prioridade',
       numero: 'AC-0042',
       qtd_complementos: 1,
+      peso_prioridade: 1,
       modelo: 'modelo-teste',
       status: 'ok',
       motivo_invalido: null,
@@ -281,8 +298,22 @@ describe('serviço: prioridade sugerida', () => {
       tokens_saida: 40,
       duracao_ms: 1100,
       resultado: 'sugerida',
+      falha: null,
     });
-    for (const texto of ['cano', 'Garagem', 'risco', 'vazia', 'Água espalhando']) assert.equal(log[0].includes(texto), false, texto);
+    for (const texto of ['cano', 'Garagem', 'risco', 'vazia', 'Água espalhando', 'hidráulica']) assert.equal(log[0].includes(texto), false, texto);
+  });
+
+  test('telemetria: a prioridade pedida pela rota de categoria leva origem "rota_categoria" (ORB-119)', async (t) => {
+    const log = capturarLog(t);
+    await criarServicoOcorrencias(repositorioFalso({
+      buscarPrioridade: { dados: [SEM_SUGESTAO] },
+      buscarRelatoPrioridade: { dados: [VAZAMENTO] },
+      registrarPrioridade: { dados: [gravada('alta', 'Água espalhando pelo piso.')] },
+    }), iaFalsa(respostaIa({ prioridade: 'alta', motivo: 'Água espalhando pelo piso.' })))
+      .sugerirPrioridade('tk', 'AC-0042', { origem: 'rota_categoria' });
+
+    assert.equal(log.length, 1);
+    assert.equal(JSON.parse(log[0]).origem, 'rota_categoria');
   });
 });
 

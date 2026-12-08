@@ -148,14 +148,14 @@ Definida em `migrations/20261202135455_reserva_sugestoes_pendentes.sql`. Recuper
   | Reservada, mas a API caiu no meio | 0 | hora da reserva |
   | Reservada, e o síndico decidiu antes da gravação | 0 | hora da reserva; a decisão fica (a função do ORB-87 só grava em `a_classificar`) |
 
-  Data preenchida com contador 0 quer dizer "reservada, mas sem gravação". Essa ocorrência não volta ao lote e fica para o síndico classificar.
+  Data preenchida com contador 0 quer dizer "reservada, mas sem gravação". No ORB-98, essa ocorrência não voltava ao lote; desde o ORB-102, ela volta depois de 30 minutos, sem contar como tentativa ([seção abaixo](#nova-tentativa-e-prioridade-no-lote-orb-102)).
 - **Limite de 1 a 5, conferido também no banco** (`22023` fora disso). Sem o teto, um síndico chamando a função direto poderia marcar todas as pendentes de uma vez, e elas perderiam a sugestão.
 
 ### Fica de fora
 
-- **Nova tentativa** para ocorrências que já tiveram tentativa, por exemplo quando a IA falhou na chamada do morador. A tentativa já fica registrada, então essa ocorrência não entra no lote. Seria outro card.
+- **Nova tentativa** para ocorrências que já tiveram tentativa, por exemplo quando a IA falhou na chamada do morador. Feita no ORB-102 ([seção abaixo](#nova-tentativa-e-prioridade-no-lote-orb-102)), que também mudou o retorno da reserva para tarefas.
 - **Configuração de IA por condomínio (ORB-63):** vale a global. Com a IA desligada, a API não reserva nada.
-- **Risco aceito:** o síndico pode chamar a função direto, com a chave publishable, sem a API chamar a IA depois. Cada chamada marca até 5 ocorrências do próprio condomínio como reservadas, e elas ficam para ele classificar. Não afeta outro condomínio nem a decisão humana.
+- **Risco aceito:** o síndico pode chamar a função direto, com a chave publishable, sem a API chamar a IA depois. Cada chamada marca até 5 tarefas do próprio condomínio como reservadas, e elas só voltam ao lote 30 minutos depois (ORB-102). Não afeta outro condomínio nem a decisão humana.
 
 ### O que os testes cobrem
 
@@ -289,7 +289,7 @@ Definida em `migrations/20261205175518_sugestao_prioridade.sql`. O contrato est�
 | --- | --- |
 | nulo | Sem sugestão: não tentada, IA desligada, ou a IA falhou, demorou ou respondeu fora da escala |
 | `urgente`, `alta`, `media`, `baixa` | O nível sugerido pela IA. `urgente` é só um rótulo: não reordena a fila nem avisa ninguém (escalar é o ORB-16) |
-| `revisao_humana` | O relato não sustenta uma conclusão. Fica no lugar do nível |
+| `revisao_humana` | O relato não permite saber qual é o problema, ou falta um fato que pode levar a `alta` ou `urgente` (critérios do ORB-14). Fica no lugar do nível |
 
 ### Decisões de modelagem
 
@@ -308,7 +308,7 @@ Definida em `migrations/20261205175518_sugestao_prioridade.sql`. O contrato est�
 
 ### Fica de fora
 
-- Nova tentativa após falha e o limite de 5 chamadas compartilhado com a categoria (ORB-102). `reservar_sugestoes_pendentes` e o lote da fila não mudaram.
+- Nova tentativa após falha e o limite de 5 chamadas compartilhado com a categoria: feitos no ORB-102 ([seção abaixo](#nova-tentativa-e-prioridade-no-lote-orb-102)).
 - Nova análise de uma sugestão desatualizada.
 - Decisão do síndico sobre a prioridade (ORB-15) e incidentes com vários relatos (ORB-90).
 
@@ -349,3 +349,66 @@ Definido em `migrations/20261207061215_encaminhamento_de_ocorrencias.sql`: o his
 | `39_pessoas_elegiveis_area` | `area_id` filtra; `area_primeiro` ordena sem tirar ninguém; sem os dois, a lista de antes; área inativa ou inexistente |
 
 A corrida entre duas sessões está em `docs/evidencias/2026-12-07-orb-116-corrida-encaminhamento.txt`.
+
+## Peso de prioridade por categoria (ORB-119)
+
+Definido em `migrations/20261207204357_peso_prioridade.sql`. Cada categoria do catálogo (ORB-55) ganha um peso de referência para a prioridade sugerida (ORB-95):
+
+| Peso | Sinal | Categorias |
+| --- | --- | --- |
+| 0 | Neutro | `limpeza`, `barulho`, `lazer`, `jardim`, `outros` |
+| 1 | Verificar dano ativo ou interrupção sem alternativa | `hidraulica`, `elevador`, `portaria`, `garagem` |
+| 2 | Conferir sinais de risco físico | `eletrica`, `estrutura`, `gas`, `seguranca` |
+
+### Decisões de modelagem
+
+- **Coluna em `categorias`:** `peso_prioridade SMALLINT NOT NULL DEFAULT 0`, de 0 a 2. A migração só acrescenta a coluna e preenche os pesos 1 e 2 pelo `slug`; slugs, nomes, ordem e áreas não mudam. Categoria nova entra com peso 0.
+- **Qual categoria vale:** `relato_para_prioridade` devolve também `categoria`, `categoria_nome` e `peso_prioridade`, pela regra `COALESCE(categoria, sugestao_categoria)`: a decidida pelo síndico (confirmada ou corrigida), senão a sugerida pela IA. Sem nenhuma, categoria nula e peso 0.
+- **Categoria usada na análise:** `registrar_sugestao_prioridade` ganhou `p_categoria` (opcional) e grava em `ocorrencias.prioridade_categoria` só junto com uma sugestão válida. Na tentativa sem nível, com a base diferente ou com sugestão já gravada, não grava. Categoria fora do catálogo é recusada com `22023`. A função não confere se a categoria ainda é a vigente: guarda o que a análise viu, e gravar uma categoria qualquer pela RPC é o mesmo risco aceito para o nível (ORB-87).
+- **A categoria não entra na base** (`base_do_relato`). Se o síndico corrigir a categoria depois da análise, a prioridade não fica desatualizada; a ocorrência guarda em `prioridade_categoria` a categoria que valeu. Recalcular quando a categoria mudar ficou fora do ORB-102.
+- **O peso entra no prompt só como dica.** A API manda o nome da categoria e o sinal do peso; o nível continua decidido pelos fatos do relato ([contrato](../api/CONTRATOS.md#prioridade-sugerida-orb-95)). O banco não usa o peso para calcular nada.
+- **Assinaturas novas:** as duas funções foram recriadas (`DROP` e `CREATE`), com `EXECUTE` só para `authenticated`. A chamada de 5 argumentos continua valendo, porque `p_categoria` tem padrão nulo.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `35_peso_prioridade` | Tipo, não nulo, padrão 0 e limites do peso; os 13 pesos por `slug`; as 13 categorias nas mesmas áreas; FK e privilégios de `prioridade_categoria` e a regra de só existir com sugestão; assinatura antiga removida e `EXECUTE` só para `authenticated`; a categoria decidida, a só sugerida e nenhuma (peso 0) na leitura; a categoria gravada com a sugestão, nula sem categoria, sem gravar na tentativa sem nível, com base diferente ou na repetição; categoria fora do catálogo recusada; corrigir a categoria depois não muda a base nem deixa a prioridade desatualizada; síndico do Aurora, prestador, conta bloqueada e `anon` não gravam nem leem |
+
+## Nova tentativa e prioridade no lote (ORB-102)
+
+Definido em `migrations/20261207205940_nova_tentativa_ia.sql`. O lote da fila (ORB-98) passa a reservar tarefas de categoria e de prioridade e a dar uma nova tentativa depois de uma falha temporária. A parte da API está no [README da API](../api/README.md#recuperação-das-sugestões-pendentes-orb-98).
+
+### Decisões de modelagem
+
+- **Motivo da última falha, por tipo:** `sugestao_falha` e `prioridade_falha` (`temporaria` ou `permanente`), sem `GRANT` de escrita. Ficam nulas quando a última tentativa deu certo, inclusive `a_classificar` por falta de informação e `revisao_humana`, e quando nunca houve tentativa. O `CHECK` `ocorrencias_falha_sem_sugestao` impede falha junto com uma sugestão. Quem decide o tipo é a API (temporária: prazo, rede, HTTP 429 ou 5xx; permanente: outro 4xx ou resposta fora do schema).
+- **As duas funções de gravação recebem `p_falha`** (opcional, `DROP` e `CREATE`, partindo dos corpos mais recentes): `registrar_sugestao_categoria` de `20261202200000_sugestao_recusa_prestador.sql` e `registrar_sugestao_prioridade` de `20261207204357_peso_prioridade.sql`. Falha fora da lista, ou junto com categoria ou nível, é recusada com `22023`. A resposta descartada porque o relato mudou não é falha: a tentativa conta, sem motivo.
+- **`reservar_sugestoes_pendentes(condominio_id, limite = 5)`** passa a devolver `(numero, tipo, tentativa)`, com `DROP` e `CREATE` a partir de `20261202210000_reserva_exige_conta_ativa.sql`: síndico do condomínio, `conta_ativa()` e limite de 1 a 5, como antes. `tipo` é `categoria` ou `prioridade`; `tentativa` é o número da tentativa que a tarefa vai fazer.
+- **Quem entra, nesta ordem, e as mais antigas primeiro em cada grupo** (ocorrência `resolvida` nunca entra):
+
+  | Grupo | Tarefa | Condição |
+  | --- | --- | --- |
+  | 1 | categoria | `a_classificar`, nunca tentada (`sugestao_tentada_em` nulo), criada há mais de 2 minutos; ou reservada e nunca gravada há mais de 30 minutos |
+  | 2 | categoria | `a_classificar`, 1 tentativa, falha `temporaria` há 10 minutos ou mais |
+  | 3 | prioridade | sem sugestão, nunca tentada (criada há mais de 2 minutos, ou reservada e nunca gravada há mais de 30 minutos), com a categoria já tentada (sugerida, decidida ou falhou) ou reservada nesta mesma chamada |
+  | 4 | prioridade | sem sugestão, 1 tentativa, falha `temporaria` há 10 minutos ou mais |
+
+- **Limite de 5 somando os dois tipos, categoria primeiro.** Toda tarefa de prioridade vem depois de todas as de categoria. Assim, a prioridade de um relato do grupo 1 só entra no mesmo lote se a categoria dele coube antes, e usa a categoria recém-sugerida (ou o peso neutro, se ela falhar).
+- **Retomada:** o que não coube continua elegível e entra na próxima abertura, das mais antigas para as mais novas. Nada se perde (7 pendentes: 5 na 1ª abertura e 2 na 2ª).
+- **A prioridade espera a categoria.** Uma categoria reservada por outra abertura, mas ainda sem gravação, segura a prioridade do relato até a gravação. A espera tem limite: a categoria reservada e nunca gravada volta ao lote depois de 30 minutos.
+- **Reserva órfã volta depois de 30 minutos.** Se a reserva marca o `*_tentada_em` e a gravação não acontece (a sessão expirou no meio do lote, a API caiu, uma exceção no loop), o contador continua em 0. Passados 30 minutos, a tarefa volta pelo grupo 1 ou 3, ainda como 1ª tentativa: não conta como tentativa extra. Os 30 minutos dão folga a um lote ainda em andamento. A nova tentativa reservada e não gravada já volta pelo grupo 2 ou 4, porque o contador continua em 1.
+- **Uma tentativa extra por tipo.** Com 2 tentativas, a ocorrência sai do lote: a categoria fica `a_classificar` e a prioridade `indisponivel`, para tratamento manual. A falha permanente não volta.
+- **Reserva atômica, como no ORB-98:** `FOR UPDATE SKIP LOCKED` nas candidatas e a marca no mesmo comando (`sugestao_tentada_em` ou `prioridade_tentada_em`), com um `UPDATE` só por linha, mesmo quando a ocorrência tem as duas tarefas. A marca é o que faz a nova tentativa esperar outros 10 minutos e o que impede duas abas de pegar a mesma tarefa. O `SKIP LOCKED` trava todas as candidatas do condomínio, não só as 5 escolhidas: uma segunda reserva ao mesmo tempo volta vazia, e o que sobrou entra na abertura seguinte.
+
+### Fica de fora
+
+- Recalcular a prioridade `desatualizada` e recalcular a prioridade quando a categoria muda.
+- Intervalo e limite nas rotas de sugestão. A rota de categoria (`POST /ocorrencias/{numero}/sugestao-categoria`) chama a IA de novo sempre que a ocorrência está em `a_classificar`, passando por cima dos 10 minutos e das 2 tentativas; já era assim antes deste card. A rota de prioridade também chama de novo enquanto não há sugestão. Só o lote respeita o intervalo e o limite.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `40_nova_tentativa_ia` | Colunas, valores aceitos, falha sem sugestão e sem escrita direta; assinaturas novas, antigas removidas e `EXECUTE` só para `authenticated`; morador e síndico do Aurora recusados sem marcar nada; os quatro grupos com o limite de 5 e categoria primeiro; o intervalo de 9 e de 10 minutos nos dois tipos; a prioridade esperando a categoria e entrando depois de uma falha dela; falha permanente, 2 tentativas, falta de informação, revisão humana e resolvida fora; a segunda falha encerrando; a reserva órfã de 31 minutos de volta como 1ª tentativa, sem somar tentativa, e a de 29 minutos fora; 7 pendentes em 5 + 2 no Aurora, sem repetir; gravação e limpeza da falha nas duas funções e as recusas `22023` |
+
+Os testes `15`, `22`, `33` e `35` foram ajustados à assinatura nova e às prioridades pendentes. A corrida entre duas sessões está em `docs/evidencias/2026-12-07-orb-102-corrida-reserva.txt`.

@@ -53,6 +53,8 @@ export async function iniciarApi(ambiente = {}) {
 
   return {
     porta,
+    // O que a API escreveu no stdout e no stderr até agora (ex.: a telemetria da IA).
+    lerSaida: () => saida,
     // Por padrão o pedido sai como o do navegador logado: origem permitida e token. null omite o item.
     pedir(caminho, { token = TOKEN, origem = ORIGEM, headers = {}, ...opcoes } = {}) {
       return fetch(`http://127.0.0.1:${porta}${caminho}`, {
