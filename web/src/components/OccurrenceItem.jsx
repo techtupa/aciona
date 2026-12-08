@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import StatusBadge from './StatusBadge'
 import CategoriaNaFila from './CategoriaNaFila'
+import TextoRecolhivel from './TextoRecolhivel'
 import './OccurrenceItem.css'
 import { ChevronRight, MapPin } from 'lucide-react'
 import { STATUS } from '../ocorrencias/status'
@@ -43,7 +44,7 @@ function OccurrenceItem({
                 </div>
 
                 {priority.texto && (
-                    <p className="occurrence-item__reason">{priority.texto}</p>
+                    <TextoRecolhivel texto={priority.texto} className="occurrence-item__reason" />
                 )}
 
                 <CategoriaNaFila

@@ -1,0 +1,35 @@
+/* ORB-94: o corte em 2 linhas só vale enquanto o texto está recolhido. Fonte e cor ficam com quem usa. */
+.texto-recolhivel--recolhido {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+/* Link discreto, na cor primária, com o foco visível do DESIGN.md. */
+.texto-recolhivel__botao {
+    align-self: flex-start;
+    min-height: 32px;
+    padding: 0 var(--spacing-4);
+    border: none;
+    background: none;
+    color: var(--color-primary);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.texto-recolhivel__botao:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+/* No celular (fila em cartões), a área de toque é de 44 px. */
+@media (max-width: 63.99rem) {
+    .texto-recolhivel__botao {
+        min-height: 44px;
+    }
+}

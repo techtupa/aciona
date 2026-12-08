@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { ChevronRight, MapPin } from 'lucide-react'
 import StatusBadge from './StatusBadge'
 import CategoriaNaFila from './CategoriaNaFila'
+import TextoRecolhivel from './TextoRecolhivel'
 import { STATUS } from '../ocorrencias/status'
 import { prioridadeNaFila } from '../ocorrencias/prioridade'
 import { textoDoResponsavelNaFila } from '../encaminhamento/textos'
@@ -37,7 +38,10 @@ function OccurrenceRow({ occurrence, categories, onClassify }) {
             </td>
 
             <td>
-                <div className={priorityClass}><strong>{priority.titulo}</strong>{priority.texto && <p>{priority.texto}</p>}</div>
+                <div className={priorityClass}>
+                    <strong>{priority.titulo}</strong>
+                    {priority.texto && <TextoRecolhivel texto={priority.texto} className="occurrence-row__reason" />}
+                </div>
             </td>
 
             <td className="occurrence-row__muted">{occurrence.number}</td>
