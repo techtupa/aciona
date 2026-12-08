@@ -3,7 +3,7 @@
 -- síndico nem responsável, recebe 42501; qualquer outro caso, P0002, sem revelar que o número existe.
 -- A conclusão grava resolvida e o evento juntos; a mesma pessoa com a mesma nota não grava de novo.
 BEGIN;
-SELECT plan(45);
+SELECT plan(46);
 
 SELECT has_function('public', 'concluir_ocorrencia', ARRAY['text', 'text'], 'concluir_ocorrencia existe');
 SELECT is_definer('public', 'concluir_ocorrencia', ARRAY['text', 'text'], 'é SECURITY DEFINER');
@@ -26,7 +26,7 @@ SELECT is(
 -- Vista: Sérgio (síndico), Sandra (síndica bloqueada), Marta (moradora, autora dos relatos),
 -- Ana (prestadora responsável), Bruno (prestador responsável e bloqueado), Carla (moradora responsável),
 -- Pedro (prestador sem atribuição), Lia (responsável que perde o vínculo), Inácio (morador que não registrou),
--- Rui (registrou como morador e hoje é prestador). Aurora: Tânia (síndica).
+-- Rui (registrou como morador e hoje é prestador), Dora (prestadora responsável, sem perfil). Aurora: Tânia (síndica).
 INSERT INTO auth.users (id, banned_until) VALUES
   ('00000000-0000-0000-0000-000000004301', NULL),                      -- Sérgio
   ('00000000-0000-0000-0000-000000004302', now() + interval '1 day'),  -- Sandra, bloqueada
@@ -38,7 +38,8 @@ INSERT INTO auth.users (id, banned_until) VALUES
   ('00000000-0000-0000-0000-000000004308', NULL),                      -- Pedro
   ('00000000-0000-0000-0000-000000004309', NULL),                      -- Lia
   ('00000000-0000-0000-0000-000000004310', NULL),                      -- Inácio
-  ('00000000-0000-0000-0000-000000004311', NULL);                      -- Rui
+  ('00000000-0000-0000-0000-000000004311', NULL),                      -- Rui
+  ('00000000-0000-0000-0000-000000004312', NULL);                      -- Dora, sem perfil
 SELECT set_config('teste.vista', id::text, TRUE) FROM condominios WHERE nome = 'Vista';
 SELECT set_config('teste.aurora', id::text, TRUE) FROM condominios WHERE nome = 'Aurora';
 INSERT INTO perfis (id, nome_completo) VALUES
@@ -57,7 +58,8 @@ INSERT INTO vinculos (usuario_id, condominio_id, papel) VALUES
   ('00000000-0000-0000-0000-000000004308', current_setting('teste.vista')::int, 'prestador'),
   ('00000000-0000-0000-0000-000000004309', current_setting('teste.vista')::int, 'prestador'),
   ('00000000-0000-0000-0000-000000004310', current_setting('teste.vista')::int, 'morador'),
-  ('00000000-0000-0000-0000-000000004311', current_setting('teste.vista')::int, 'morador');
+  ('00000000-0000-0000-0000-000000004311', current_setting('teste.vista')::int, 'morador'),
+  ('00000000-0000-0000-0000-000000004312', current_setting('teste.vista')::int, 'prestador');
 
 -- Marta registra os relatos; Rui registra um e depois vira prestador
 SET LOCAL ROLE authenticated;
@@ -69,6 +71,7 @@ SELECT set_config('teste.lia', numero, TRUE) FROM registrar_ocorrencia(current_s
 SELECT set_config('teste.bruno', numero, TRUE) FROM registrar_ocorrencia(current_setting('teste.vista')::int, 'Hall', 'Relato E');
 SELECT set_config('teste.livre', numero, TRUE) FROM registrar_ocorrencia(current_setting('teste.vista')::int, 'Hall', 'Relato F');
 SELECT set_config('teste.antiga', numero, TRUE) FROM registrar_ocorrencia(current_setting('teste.vista')::int, 'Hall', 'Relato G');
+SELECT set_config('teste.dora', numero, TRUE) FROM registrar_ocorrencia(current_setting('teste.vista')::int, 'Hall', 'Relato I');
 SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000004311","role":"authenticated"}';
 SELECT set_config('teste.rui', numero, TRUE) FROM registrar_ocorrencia(current_setting('teste.vista')::int, 'Hall', 'Relato H');
 RESET ROLE;
@@ -78,13 +81,14 @@ UPDATE ocorrencias SET status = 'resolvida' WHERE formatar_numero(id) = current_
 -- os encaminhamentos, gravados como o encaminhar_ocorrencia grava
 UPDATE ocorrencias SET status = 'em_andamento'
 WHERE formatar_numero(id) IN (current_setting('teste.ana'), current_setting('teste.carla'),
-                              current_setting('teste.lia'), current_setting('teste.bruno'));
+                              current_setting('teste.lia'), current_setting('teste.bruno'), current_setting('teste.dora'));
 INSERT INTO eventos_ocorrencia (ocorrencia_id, tipo, autor_id, responsavel_id)
 SELECT id_do_numero(n), 'encaminhamento', '00000000-0000-0000-0000-000000004301'::uuid, r::uuid
 FROM (VALUES (current_setting('teste.ana'), '00000000-0000-0000-0000-000000004305'),
              (current_setting('teste.carla'), '00000000-0000-0000-0000-000000004307'),
              (current_setting('teste.lia'), '00000000-0000-0000-0000-000000004309'),
-             (current_setting('teste.bruno'), '00000000-0000-0000-0000-000000004306')) AS e (n, r);
+             (current_setting('teste.bruno'), '00000000-0000-0000-0000-000000004306'),
+             (current_setting('teste.dora'), '00000000-0000-0000-0000-000000004312')) AS e (n, r);
 -- Lia perde o vínculo: continua responsável, mas não conclui
 DELETE FROM vinculos WHERE usuario_id = '00000000-0000-0000-0000-000000004309';
 
@@ -131,6 +135,14 @@ SELECT results_eq(
   $$ SELECT status, char_length(conclusao ->> 'nota'), alterado FROM concluir_ocorrencia(current_setting('teste.carla'), repeat('a', 1000)) $$,
   $$ VALUES ('resolvida', 1000, TRUE) $$,
   'a responsável moradora conclui, com a nota no limite'
+);
+
+-- a responsável sem perfil conclui: o autor vem com o id e o nome nulo
+SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000004312","role":"authenticated"}';
+SELECT results_eq(
+  $$ SELECT status, conclusao -> 'autor', alterado FROM concluir_ocorrencia(current_setting('teste.dora'), 'Tomada trocada.') $$,
+  $$ VALUES ('resolvida', '{"usuario_id": "00000000-0000-0000-0000-000000004312", "nome_completo": null}'::jsonb, TRUE) $$,
+  'quem conclui sem perfil: o autor vem com o nome nulo'
 );
 
 -- o síndico conclui uma registrada, sem encaminhamento, e recebe o histórico
@@ -267,8 +279,8 @@ SELECT results_eq(
 );
 SELECT is(
   (SELECT count(*) FROM eventos_ocorrencia WHERE tipo = 'conclusao'),
-  4::bigint,
-  'quatro conclusões: Ana, Carla, a registrada e a da Lia'
+  5::bigint,
+  'cinco conclusões: Ana, Carla, Dora, a registrada e a da Lia'
 );
 
 -- o autor e a data vêm do servidor: a conclusão gravada é a do token
