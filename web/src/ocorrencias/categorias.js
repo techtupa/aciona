@@ -25,3 +25,20 @@ export function categoriasDasAreas(areas) {
     })),
   )
 }
+
+// ORB-94: a categoria compacta da fila (chip + "Revisar categoria"). Revisar segue a regra da fila:
+// só some quando o síndico já decidiu (confirmada ou corrigida).
+const NA_FILA = { sugerida: 'sugerida pela IA', confirmada: 'confirmada', corrigida: 'corrigida' }
+
+export function categoriaNaFila(classificacao) {
+  const estado = classificacao?.estado
+  const revisavel = estado !== 'confirmada' && estado !== 'corrigida'
+  if (estado === 'a_classificar') {
+    return { texto: rotuloDaClassificacao(estado), aClassificar: true, revisavel }
+  }
+  const categoria = estado === 'sugerida' ? classificacao.sugestao : classificacao?.categoria
+  if (NA_FILA[estado] && categoria?.nome) {
+    return { texto: `${categoria.nome} · ${NA_FILA[estado]}`, aClassificar: false, revisavel }
+  }
+  return { texto: rotuloDaClassificacao(), aClassificar: false, revisavel }
+}
