@@ -8,6 +8,7 @@ const FALHAS = {
   sem_acesso: [403, { error: 'sem_acesso', mensagem: 'Sua conta não tem acesso a este condomínio.' }],
   conflito: [409, { error: 'conflito', mensagem: 'Gere um novo envio e tente de novo.' }],
   responsavel_alterado: [409, { error: 'responsavel_alterado' }],
+  ocorrencia_concluida: [409, { error: 'ocorrencia_concluida' }],
   falha_consulta: [503, { error: 'falha_consulta', mensagem: 'Não foi possível carregar agora. Tente de novo.', recuperavel: true }],
   falha_gravacao: [503, { error: 'falha_gravacao', mensagem: 'Não foi possível salvar agora. Tente de novo.', recuperavel: true }],
 };

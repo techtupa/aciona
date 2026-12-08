@@ -1,0 +1,269 @@
+ORB-133 — corrida entre duas sessões ao concluir a mesma ocorrência — 2026-12-08
+
+Objetivo: mostrar, com duas sessões psql de verdade, que o FOR UPDATE na ocorrência deixa passar uma só conclusão:
+quem chega depois espera, lê a conclusão que a primeira gravou e recebe 23505 (outra pessoa ou outra nota), que a API
+traduz em 409 ocorrencia_concluida, ou alterado = false (a mesma pessoa com a mesma nota), sem segundo evento. O pgTAP
+roda numa sessão só e não prova isso.
+
+Como foi feito (só no Supabase local da branch: contêiner supabase_db_aciona-orb25, 127.0.0.1:54322):
+  1. npx supabase db reset    (as migrações da branch feat/ORB-133-concluir-ocorrencia e o seed.sql)
+  2. bash corrida.sh (no fim deste arquivo). Cada sessão é um psql próprio, com a sua transação e o token de quem
+     conclui (SET LOCAL ROLE authenticated e request.jwt.claims). A S1 começa, chama concluir_ocorrencia e segura a
+     transação aberta por 3 s antes do COMMIT; a S2 começa 1 s depois. Cada caso usa uma ocorrência registrada diferente.
+  3. Preparo: o síndico do Vista encaminha as três ocorrências para a Marina, pela encaminhar_ocorrencia do ORB-116.
+     No seed, a Marina (moradora) é a única pessoa elegível no Vista com a conta ativa: o Paulo, o prestador elegível,
+     é a conta bloqueada do seed e recebe P0002 ao concluir, como qualquer conta bloqueada.
+
+Resultado esperado e observado:
+  - A. Pessoas diferentes (AC-0020): o síndico conclui (alterado = t, com o histórico). A Marina, que pede às
+    19:00:54.414 com outra nota, espera a S1 terminar (commit às 19:00:56.445) e é recusada com 23505. A transação dela
+    fecha às 19:00:56.446; como houve erro, esse COMMIT é um rollback. Fica uma conclusão, a do síndico.
+  - B. A mesma pessoa e a mesma nota (AC-0336): a Marina conclui (alterado = t, sem histórico, porque não é síndica).
+    O segundo pedido dela, com a mesma nota e espaços nas pontas, sai às 19:00:57.607 e só recebe a resposta às
+    19:00:59.638, depois do commit da S1 (19:00:59.633), com alterado = f. Fica uma conclusão.
+  - C. Ordem inversa (AC-0350): a Marina conclui (alterado = t). O síndico, que pede às 19:01:00.816 com outra nota,
+    espera o commit da S1 (19:01:02.821) e é recusado com 23505. Fica a conclusão da Marina.
+  - Nos três casos a ocorrência termina resolvida, com o encaminhamento e uma conclusão no histórico. Os comandos da S2
+    depois do erro recebem 25P02 ("current transaction is aborted"), o esperado numa transação com erro; a API não
+    chega a isso, porque cada chamada da função é uma transação própria.
+
+Limites: não passou pela API (a tradução do 23505 em 409 é dos testes de api/test), e a corrida é a de duas sessões no
+mesmo banco, não de duas instâncias da API. A responsável aqui é moradora; a prestadora responsável concluindo está no
+pgTAP (43_concluir_ocorrencia), numa sessão só.
+
+Saída:
+
+    --- preparo: o síndico encaminha as três para a Marina (moradora; no seed, é a única elegível no Vista com a conta ativa)
+     numero  |    status    |      responsavel      
+    ---------+--------------+-----------------------
+     AC-0020 | em_andamento | Marina Moradora Vista
+    (1 row)
+    
+     numero  |    status    |      responsavel      
+    ---------+--------------+-----------------------
+     AC-0336 | em_andamento | Marina Moradora Vista
+    (1 row)
+    
+     numero  |    status    |      responsavel      
+    ---------+--------------+-----------------------
+     AC-0350 | em_andamento | Marina Moradora Vista
+    (1 row)
+    
+    
+    === A. Pessoas diferentes: o síndico conclui e a Marina (responsável) tenta logo depois, com outra nota (AC-0020)
+    [S1]  marco |     hora     
+    [S1] -------+--------------
+    [S1]  pede  | 19:00:53.422
+    [S1] (1 row)
+    [S1] 
+    [S1]  numero  |  status   |             nota              |        autor         | com_historico | alterado 
+    [S1] ---------+-----------+-------------------------------+----------------------+---------------+----------
+    [S1]  AC-0020 | resolvida | Lâmpada trocada pelo zelador. | Sérgio Síndico Vista | t             | t
+    [S1] (1 row)
+    [S1] 
+    [S1]    marco   |     hora     
+    [S1] -----------+--------------
+    [S1]  respondeu | 19:00:53.430
+    [S1] (1 row)
+    [S1] 
+    [S1]  marco  |     hora     
+    [S1] --------+--------------
+    [S1]  commit | 19:00:56.445
+    [S1] (1 row)
+    [S1] 
+    [S2]  marco |     hora     
+    [S2] -------+--------------
+    [S2]  pede  | 19:00:54.414
+    [S2] (1 row)
+    [S2] 
+    [S2] ERROR:  23505: Esta ocorrência já foi concluída. Atualize e tente de novo.
+    [S2] CONTEXT:  PL/pgSQL function public.concluir_ocorrencia(text,text) line 44 at RAISE
+    [S2] LOCATION:  exec_stmt_raise, pl_exec.c:3913
+    [S2] ERROR:  25P02: current transaction is aborted, commands ignored until end of transaction block
+    [S2] LOCATION:  exec_simple_query, postgres.c:1141
+    [S2] ERROR:  25P02: current transaction is aborted, commands ignored until end of transaction block
+    [S2] LOCATION:  exec_simple_query, postgres.c:1141
+    [S2]  marco  |     hora     
+    [S2] --------+--------------
+    [S2]  commit | 19:00:56.446
+    [S2] (1 row)
+    [S2] 
+    --- status e histórico depois da corrida:
+     numero  |  status   |      tipo      |        pessoa         |             nota              
+    ---------+-----------+----------------+-----------------------+-------------------------------
+     AC-0020 | resolvida | encaminhamento | Marina Moradora Vista | 
+     AC-0020 | resolvida | conclusao      | Sérgio Síndico Vista  | Lâmpada trocada pelo zelador.
+    (2 rows)
+    
+    
+    === B. A mesma pessoa e a mesma nota (clique duplo da Marina) (AC-0336)
+    [S1]  marco |     hora     
+    [S1] -------+--------------
+    [S1]  pede  | 19:00:56.613
+    [S1] (1 row)
+    [S1] 
+    [S1]  numero  |  status   |        nota         |         autor         | com_historico | alterado 
+    [S1] ---------+-----------+---------------------+-----------------------+---------------+----------
+    [S1]  AC-0336 | resolvida | Disjuntor religado. | Marina Moradora Vista | f             | t
+    [S1] (1 row)
+    [S1] 
+    [S1]    marco   |     hora     
+    [S1] -----------+--------------
+    [S1]  respondeu | 19:00:56.623
+    [S1] (1 row)
+    [S1] 
+    [S1]  marco  |     hora     
+    [S1] --------+--------------
+    [S1]  commit | 19:00:59.633
+    [S1] (1 row)
+    [S1] 
+    [S2]  marco |     hora     
+    [S2] -------+--------------
+    [S2]  pede  | 19:00:57.607
+    [S2] (1 row)
+    [S2] 
+    [S2]  numero  |  status   |        nota         |         autor         | com_historico | alterado 
+    [S2] ---------+-----------+---------------------+-----------------------+---------------+----------
+    [S2]  AC-0336 | resolvida | Disjuntor religado. | Marina Moradora Vista | f             | f
+    [S2] (1 row)
+    [S2] 
+    [S2]    marco   |     hora     
+    [S2] -----------+--------------
+    [S2]  respondeu | 19:00:59.638
+    [S2] (1 row)
+    [S2] 
+    [S2]  marco  |     hora     
+    [S2] --------+--------------
+    [S2]  commit | 19:00:59.639
+    [S2] (1 row)
+    [S2] 
+    --- status e histórico depois da corrida:
+     numero  |  status   |      tipo      |        pessoa         |        nota         
+    ---------+-----------+----------------+-----------------------+---------------------
+     AC-0336 | resolvida | encaminhamento | Marina Moradora Vista | 
+     AC-0336 | resolvida | conclusao      | Marina Moradora Vista | Disjuntor religado.
+    (2 rows)
+    
+    
+    === C. Ordem inversa: a Marina conclui e o síndico tenta logo depois, com outra nota (AC-0350)
+    [S2]  marco |     hora     
+    [S2] -------+--------------
+    [S2]  pede  | 19:01:00.816
+    [S2] (1 row)
+    [S2] 
+    [S2] ERROR:  23505: Esta ocorrência já foi concluída. Atualize e tente de novo.
+    [S2] CONTEXT:  PL/pgSQL function public.concluir_ocorrencia(text,text) line 44 at RAISE
+    [S2] LOCATION:  exec_stmt_raise, pl_exec.c:3913
+    [S2] ERROR:  25P02: current transaction is aborted, commands ignored until end of transaction block
+    [S2] LOCATION:  exec_simple_query, postgres.c:1141
+    [S2] ERROR:  25P02: current transaction is aborted, commands ignored until end of transaction block
+    [S2] LOCATION:  exec_simple_query, postgres.c:1141
+    [S2]  marco  |     hora     
+    [S2] --------+--------------
+    [S2]  commit | 19:01:02.822
+    [S2] (1 row)
+    [S2] 
+    [S1]  marco |     hora     
+    [S1] -------+--------------
+    [S1]  pede  | 19:00:59.808
+    [S1] (1 row)
+    [S1] 
+    [S1]  numero  |  status   |         nota         |         autor         | com_historico | alterado 
+    [S1] ---------+-----------+----------------------+-----------------------+---------------+----------
+    [S1]  AC-0350 | resolvida | Vazamento estancado. | Marina Moradora Vista | f             | t
+    [S1] (1 row)
+    [S1] 
+    [S1]    marco   |     hora     
+    [S1] -----------+--------------
+    [S1]  respondeu | 19:00:59.817
+    [S1] (1 row)
+    [S1] 
+    [S1]  marco  |     hora     
+    [S1] --------+--------------
+    [S1]  commit | 19:01:02.821
+    [S1] (1 row)
+    [S1] 
+    --- status e histórico depois da corrida:
+     numero  |  status   |      tipo      |        pessoa         |         nota         
+    ---------+-----------+----------------+-----------------------+----------------------
+     AC-0350 | resolvida | encaminhamento | Marina Moradora Vista | 
+     AC-0350 | resolvida | conclusao      | Marina Moradora Vista | Vazamento estancado.
+    (2 rows)
+    
+
+corrida.sh:
+
+    #!/usr/bin/env bash
+    # Corrida entre duas sessões psql no Supabase local da branch (contêiner supabase_db_aciona-orb25, 127.0.0.1:54322).
+    # Cada sessão é um psql próprio, com a sua transação, com o token de quem conclui.
+    BANCO=supabase_db_aciona-orb25
+    PSQL="docker exec -i $BANCO psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=0"
+    SINDICO=00000000-0000-0000-0000-0000000000a2
+    MARINA=00000000-0000-0000-0000-0000000000a1
+    
+    # as três ocorrências do Vista ainda registradas mais antigas, uma por caso
+    mapfile -t NUMEROS < <($PSQL -At -c "SELECT formatar_numero(o.id) FROM ocorrencias o
+      JOIN condominios c ON c.id = o.condominio_id
+      WHERE c.nome = 'Vista' AND o.status = 'registrada' ORDER BY o.id LIMIT 3")
+    [ "${#NUMEROS[@]}" -eq 3 ] || { echo "faltam ocorrências registradas"; exit 1; }
+    
+    # preparo: o síndico encaminha as três para a Marina (moradora; no seed, é a única elegível no Vista com a conta ativa), pela função do ORB-116 (cada uma na sua transação)
+    echo "--- preparo: o síndico encaminha as três para a Marina (moradora; no seed, é a única elegível no Vista com a conta ativa)"
+    for n in "${NUMEROS[@]}"; do
+      $PSQL <<SQL
+    BEGIN;
+    SET LOCAL ROLE authenticated;
+    \o /dev/null
+    SELECT set_config('request.jwt.claims', '{"sub":"$SINDICO","role":"authenticated"}', true);
+    \o
+    SELECT numero, status, responsavel ->> 'nome_completo' AS responsavel FROM encaminhar_ocorrencia('$n', '$MARINA');
+    COMMIT;
+    SQL
+    done
+    
+    # sessao <nome> <segundos antes do COMMIT> <quem> <chamada SQL>
+    sessao() {
+      $PSQL <<SQL 2>&1 | sed "s/^/[$1] /"
+    \set VERBOSITY verbose
+    BEGIN;
+    SET LOCAL ROLE authenticated;
+    \o /dev/null
+    SELECT set_config('request.jwt.claims', '{"sub":"$3","role":"authenticated"}', true);
+    \o
+    SELECT 'pede' AS marco, to_char(clock_timestamp(), 'HH24:MI:SS.MS') AS hora;
+    $4
+    SELECT 'respondeu' AS marco, to_char(clock_timestamp(), 'HH24:MI:SS.MS') AS hora;
+    \o /dev/null
+    SELECT pg_sleep($2);
+    \o
+    COMMIT;
+    SELECT 'commit' AS marco, to_char(clock_timestamp(), 'HH24:MI:SS.MS') AS hora;
+    SQL
+    }
+    
+    # chamada <numero> <nota>
+    chamada() {
+      echo "SELECT numero, status, conclusao ->> 'nota' AS nota, conclusao -> 'autor' ->> 'nome_completo' AS autor,
+        historico IS NOT NULL AS com_historico, alterado FROM concluir_ocorrencia('$1', '$2');"
+    }
+    
+    # cenario <titulo> <numero> <quem na S1> <nota da S1> <quem na S2> <nota da S2>
+    cenario() {
+      echo; echo "=== $1 ($2)"
+      sessao S1 3 "$3" "$(chamada "$2" "$4")" &
+      sleep 1
+      sessao S2 0 "$5" "$(chamada "$2" "$6")" &
+      wait
+      echo "--- status e histórico depois da corrida:"
+      $PSQL -c "SELECT formatar_numero(o.id) AS numero, o.status, e.tipo, coalesce(pr.nome_completo, pa.nome_completo) AS pessoa, e.nota
+        FROM ocorrencias o JOIN eventos_ocorrencia e ON e.ocorrencia_id = o.id
+        LEFT JOIN perfis pr ON pr.id = e.responsavel_id LEFT JOIN perfis pa ON pa.id = e.autor_id AND e.tipo = 'conclusao'
+        WHERE formatar_numero(o.id) = '$2' ORDER BY e.id"
+    }
+    
+    cenario "A. Pessoas diferentes: o síndico conclui e a Marina (responsável) tenta logo depois, com outra nota" \
+      "${NUMEROS[0]}" "$SINDICO" "Lâmpada trocada pelo zelador." "$MARINA" "Lâmpada trocada."
+    cenario "B. A mesma pessoa e a mesma nota (clique duplo da Marina)" \
+      "${NUMEROS[1]}" "$MARINA" "Disjuntor religado." "$MARINA" "  Disjuntor religado.  "
+    cenario "C. Ordem inversa: a Marina conclui e o síndico tenta logo depois, com outra nota" \
+      "${NUMEROS[2]}" "$MARINA" "Vazamento estancado." "$SINDICO" "Vazamento resolvido."

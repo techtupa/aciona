@@ -2,7 +2,7 @@
 
 O contrato muda no mesmo PR que muda a rota; rota nova chega com a sua seção, escrita por quem faz o card.
 
-O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /ocorrencias/{numero}`, `GET /meus-condominios`, `GET /meu-perfil`, `GET /condominios/{condominio_id}/pessoas-elegiveis`, `GET /condominios/{condominio_id}/responsaveis`, `PUT` e `DELETE /condominios/{condominio_id}/areas/{area_id}/responsavel`, `GET` e `PUT /ocorrencias/{numero}/encaminhamento`, `GET /areas`, `POST /ocorrencias/sugestao-perguntas`, `POST /ocorrencias/{numero}/sugestao-categoria`, `PATCH /ocorrencias/{numero}/categoria` e `POST /ocorrencias/{numero}/sugestao-prioridade`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. O que depende de regra do banco (RLS, funções, restrições) foi conferido contra as migrações e os testes pgTAP de `supabase/tests/`, porque o Supabase falso dos testes da API não prova essas regras. Em cada seção, "Testes" diz qual arquivo confere o contrato.
+O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /ocorrencias/{numero}`, `GET /meus-condominios`, `GET /meu-perfil`, `GET /condominios/{condominio_id}/pessoas-elegiveis`, `GET /condominios/{condominio_id}/responsaveis`, `PUT` e `DELETE /condominios/{condominio_id}/areas/{area_id}/responsavel`, `GET` e `PUT /ocorrencias/{numero}/encaminhamento`, `POST /ocorrencias/{numero}/conclusao`, `GET /areas`, `POST /ocorrencias/sugestao-perguntas`, `POST /ocorrencias/{numero}/sugestao-categoria`, `PATCH /ocorrencias/{numero}/categoria` e `POST /ocorrencias/{numero}/sugestao-prioridade`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. O que depende de regra do banco (RLS, funções, restrições) foi conferido contra as migrações e os testes pgTAP de `supabase/tests/`, porque o Supabase falso dos testes da API não prova essas regras. Em cada seção, "Testes" diz qual arquivo confere o contrato.
 
 ## Comum a todas as rotas
 
@@ -164,12 +164,12 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
 
 ## GET /ocorrencias/{numero}
 
-O relato completo de uma ocorrência, com as perguntas e respostas complementares e quem a registrou (ORB-120). A fila só traz o `resumo`.
+O relato completo de uma ocorrência, com as perguntas e respostas complementares e quem a registrou (ORB-120), o histórico e a conclusão (ORB-133). A fila só traz o `resumo`.
 
 - **Autenticação:** Bearer. Sem ele, 401 `nao_autenticado`. Só o síndico do condomínio da ocorrência consulta; quem a enxerga mas não é síndico (o morador que registrou) recebe 403.
 - **Entrada:** só o `{numero}` no caminho, no formato que o banco gera: `AC-` e pelo menos 4 dígitos, sem zeros a mais à esquerda (`AC-0042`, nunca `AC-42`, `AC-00042` nem `ac-0042`).
 - **Sem paginação:** é uma ocorrência só, com no máximo 2 complementos. Parâmetros na URL são ignorados.
-- **Ordem das conferências:** token, número, a ocorrência no banco, o papel da pessoa no condomínio dela e, só para o síndico, a descrição e os complementos e, por último, quem registrou. Número fora do formato responde 404 sem consultar o banco.
+- **Ordem das conferências:** token, número, a ocorrência no banco, o papel da pessoa no condomínio dela e, só para o síndico, três leituras juntas: a descrição e os complementos, quem registrou e o histórico. Se mais de uma falhar, vale a primeira nessa ordem. Número fora do formato responde 404 sem consultar o banco.
 - **Sucesso:** 200
 
   ```json
@@ -179,18 +179,42 @@ O relato completo de uma ocorrência, com as perguntas e respostas complementare
     "condominio": "Vista",
     "local": "Rampa da garagem",
     "resumo": "Desde cedo tem água descendo pela rampa da garagem, perto da vaga 12. O ralo do pé da rampa transbordou e a água já cheg",
-    "status": "registrada",
+    "status": "resolvida",
     "criado_em": "2026-12-05T00:55:40.349123+00:00",
     "descricao": "Desde cedo tem água descendo pela rampa da garagem, perto da vaga 12. O ralo do pé da rampa transbordou e a água já chega ao portão de pedestres.",
     "complementos": [
       { "ordem": 1, "pergunta": "A água continua correndo agora?", "resposta": "Sim, sem parar." },
       { "ordem": 2, "pergunta": "A água chegou a algum equipamento elétrico?", "resposta": "Ainda não." }
     ],
-    "registrado_por": { "usuario_id": "00000000-0000-0000-0000-0000000000a1", "nome_completo": "Marina Moradora Vista" }
+    "registrado_por": { "usuario_id": "00000000-0000-0000-0000-0000000000a1", "nome_completo": "Marina Moradora Vista" },
+    "historico": [
+      {
+        "tipo": "registro",
+        "autor": { "usuario_id": "00000000-0000-0000-0000-0000000000a1", "nome_completo": "Marina Moradora Vista" },
+        "criado_em": "2026-12-05T00:55:40.349123+00:00"
+      },
+      {
+        "tipo": "encaminhamento",
+        "autor": { "usuario_id": "00000000-0000-0000-0000-0000000000a2", "nome_completo": "Sérgio Síndico Vista" },
+        "responsavel": { "usuario_id": "00000000-0000-0000-0000-0000000000a1", "nome_completo": "Marina Moradora Vista" },
+        "criado_em": "2026-12-05T09:12:03.120784+00:00"
+      },
+      {
+        "tipo": "conclusao",
+        "autor": { "usuario_id": "00000000-0000-0000-0000-0000000000a1", "nome_completo": "Marina Moradora Vista" },
+        "nota": "Ralo desentupido e rampa limpa.",
+        "criado_em": "2026-12-05T14:40:51.906112+00:00"
+      }
+    ],
+    "conclusao": {
+      "nota": "Ralo desentupido e rampa limpa.",
+      "autor": { "usuario_id": "00000000-0000-0000-0000-0000000000a1", "nome_completo": "Marina Moradora Vista" },
+      "criado_em": "2026-12-05T14:40:51.906112+00:00"
+    }
   }
   ```
 
-  Ocorrência sem complementos e sem quem registrou:
+  Ocorrência sem complementos, sem quem registrou e sem eventos:
 
   ```json
   {
@@ -203,7 +227,11 @@ O relato completo de uma ocorrência, com as perguntas e respostas complementare
     "criado_em": "2026-12-05T01:10:02.518734+00:00",
     "descricao": "Lâmpada apagada",
     "complementos": [],
-    "registrado_por": null
+    "registrado_por": null,
+    "historico": [
+      { "tipo": "registro", "autor": null, "criado_em": "2026-12-05T01:10:02.518734+00:00" }
+    ],
+    "conclusao": null
   }
   ```
 
@@ -211,7 +239,15 @@ O relato completo de uma ocorrência, com as perguntas e respostas complementare
   - `descricao`: inteira, como foi gravada. O registro pela API aceita até 2000 caracteres.
   - `complementos`: os pares respondidos no registro, em ordem de `ordem` (1 e 2); `[]` quando não há nenhum.
   - `registrado_por`: `{ "usuario_id", "nome_completo" }` da conta que registrou a ocorrência, ou `null` quando o banco não tem essa informação (ocorrência sem `criado_por`, como as antigas ou as de uma conta apagada). `nome_completo` é `null` quando a conta não tem perfil. Telefone e e-mail não vêm. A data do registro é o `criado_em`.
-  - Responsável e classificação não vêm aqui: são do encaminhamento (ORB-116).
+  - `historico` (ORB-133): a linha do tempo da ocorrência, com o `registro` sempre primeiro e depois os eventos, em ordem de `criado_em` e, na mesma data, de gravação.
+    - `registro`: `autor` é o mesmo que `registrado_por`, e `criado_em` é o da ocorrência.
+    - `encaminhamento`: `autor` é quem encaminhou, e `responsavel` (`usuario_id` e `nome_completo`) é quem recebeu. `autor.usuario_id` igual a `responsavel.usuario_id` quer dizer que a pessoa assumiu. Vêm todos os encaminhamentos.
+    - `conclusao`: `autor` é quem concluiu, e `nota` é o que foi feito.
+    - `autor` vem `null` quando o banco não tem a informação (ocorrência antiga ou conta apagada). `nome_completo` de `autor` ou de `responsavel` vem `null` quando a conta não tem perfil.
+    - Ocorrência sem eventos, inclusive uma resolvida antiga, traz só o `registro`.
+  - `conclusao` (ORB-133): `{ "nota", "autor", "criado_em" }`, igual ao último item do `historico` sem o `tipo`, ou `null` quando a ocorrência não foi concluída pela [conclusão](#post-ocorrenciasnumeroconclusao). **`status: "resolvida"` nem sempre vem com `conclusao`**: as resolvidas antes do ORB-133 não têm.
+  - `historico` e `conclusao` vêm `null` só se o banco não devolver a linha do histórico, o que não acontece para o síndico com a conta ativa.
+  - Responsável e classificação atuais não vêm aqui: são do encaminhamento (ORB-116).
 - **Erros:**
 
   | Status | Código | Quando | Corpo |
@@ -223,7 +259,7 @@ O relato completo de uma ocorrência, com as perguntas e respostas complementare
   | 405 | `method_not_allowed` | `POST`, `PUT`, `PATCH`, `DELETE` ou `HEAD`. Traz `Allow: GET, OPTIONS` | `{"error":"method_not_allowed"}` |
   | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
 
-- **Testes:** `test/ocorrencias-detalhe.test.mjs` (contrato), `test/ocorrencias-detalhe-servico.test.mjs` (regras do serviço) e `test/rotas.test.mjs` (401, 405 e CORS). Quem enxerga o quê está no banco: `supabase/tests/17_conta_ativa.test.sql`, `20_papel_prestador.test.sql`, `32_complementos_ocorrencia.test.sql` e `41_registro_da_ocorrencia.test.sql`, este da função `registro_da_ocorrencia`, que a API chama em `GET /rest/v1/rpc/registro_da_ocorrencia?p_id=`.
+- **Testes:** `test/ocorrencias-detalhe.test.mjs` (contrato), `test/ocorrencias-detalhe-servico.test.mjs` (regras do serviço) e `test/rotas.test.mjs` (401, 405 e CORS). Quem enxerga o quê está no banco: `supabase/tests/17_conta_ativa.test.sql`, `20_papel_prestador.test.sql`, `32_complementos_ocorrencia.test.sql` e `41_registro_da_ocorrencia.test.sql`, este da função `registro_da_ocorrencia`, que a API chama em `GET /rest/v1/rpc/registro_da_ocorrencia?p_id=`. O histórico e a conclusão vêm de `GET /rest/v1/rpc/historico_da_ocorrencia?p_id=`, conferida em `44_historico_da_ocorrencia.test.sql`.
 
 ## GET /meus-condominios
 
@@ -587,6 +623,82 @@ Do erro do banco na gravação ao HTTP:
 
 - **Banco:** `supabase/tests/36` a `38` conferem o histórico imutável, quem encaminha, o reenvio, o conflito, a elegibilidade e quem enxerga o responsável. A API lê `fila_ocorrencias` e `vinculos`, chama `GET /rest/v1/rpc/encaminhamento_da_ocorrencia?p_id=` e grava por `POST /rest/v1/rpc/encaminhar_ocorrencia` (`p_usuario_id` nulo em `assumir`).
 - **Testes:** `test/ocorrencias-encaminhamento.test.mjs` (contrato), `test/ocorrencias-encaminhamento-servico.test.mjs` (regras do serviço) e `test/rotas.test.mjs` (401, 405 e CORS).
+
+## POST /ocorrencias/{numero}/conclusao
+
+Conclui a ocorrência com uma nota do que foi feito (ORB-133). Grava o status `resolvida` e o evento de conclusão no histórico juntos, com o autor tirado do token e a data do servidor. As regras e o porquê estão na função `concluir_ocorrencia` do banco e na [decisão 0004](../docs/decisoes/0004-encaminhamento-da-ocorrencia.md); a API só valida a nota e repassa.
+
+- **Autenticação:** Bearer. Sem ele, 401 `nao_autenticado`.
+- **Quem conclui:** o síndico do condomínio da ocorrência, ou o responsável atual (o do último [encaminhamento](#encaminhamento-da-ocorrência-orb-116)) com vínculo no condomínio, os dois com a conta ativa. O síndico pode concluir uma ocorrência `registrada`, sem encaminhamento, e a de um responsável que perdeu o vínculo, em seu próprio nome.
+- **A API não lê a ocorrência antes:** o responsável prestador não a enxerga pela RLS. Quem decide é o banco, numa chamada só, e a resposta diz:
+  - 403 `sem_acesso` para quem enxerga a ocorrência (o morador que a registrou), mas não é síndico nem o responsável;
+  - 404 `nao_encontrada` para qualquer outro caso, igual a um número que não existe: outro condomínio, prestador ou morador sem atribuição, responsável sem vínculo, conta bloqueada. Assim o número não vaza entre condomínios.
+- **Entrada:** o `{numero}` no caminho, no formato que o banco gera (o mesmo do [detalhe](#get-ocorrenciasnumero)), e o corpo:
+
+  ```json
+  { "nota": "Lâmpada do hall trocada." }
+  ```
+
+  | Campo | Tipo e limites |
+  | --- | --- |
+  | `nota` | texto obrigatório, de 1 a 1000 caracteres depois de tirar os espaços e as quebras de linha das pontas, que não são gravados. Cada caractere conta um, inclusive um emoji. |
+
+  Outros campos do corpo são ignorados: o autor vem sempre do token.
+- **Ordem das conferências:** token, tipo e tamanho do corpo, JSON, número, `nota` e, por último, o banco, numa chamada só: o acesso (404 ou 403), a nota de novo (a mesma regra da API), a trava da ocorrência (`FOR UPDATE`) e o conflito com uma conclusão que já existe (409 ou `alterado: false`). Número fora do formato e nota inválida respondem sem chamar o banco. A API não lê a ocorrência antes: o acesso é decidido no banco.
+- **Sucesso:** 200
+
+  ```json
+  {
+    "numero": "AC-0042",
+    "status": "resolvida",
+    "conclusao": {
+      "nota": "Lâmpada do hall trocada.",
+      "autor": { "usuario_id": "00000000-0000-0000-0000-0000000000a2", "nome_completo": "Sérgio Síndico Vista" },
+      "criado_em": "2026-12-08T19:00:53.425311+00:00"
+    },
+    "historico": [
+      { "tipo": "registro", "autor": { "usuario_id": "00000000-0000-0000-0000-0000000000a1", "nome_completo": "Marina Moradora Vista" }, "criado_em": "2026-12-08T10:02:11.004519+00:00" },
+      { "tipo": "conclusao", "autor": { "usuario_id": "00000000-0000-0000-0000-0000000000a2", "nome_completo": "Sérgio Síndico Vista" }, "nota": "Lâmpada do hall trocada.", "criado_em": "2026-12-08T19:00:53.425311+00:00" }
+    ],
+    "alterado": true
+  }
+  ```
+
+  - `conclusao` e `historico`: no mesmo formato do [detalhe](#get-ocorrenciasnumero), para a tela não precisar de outro `GET`.
+  - `historico` vem `null` quando quem concluiu não é síndico (o responsável), porque o histórico mostra o nome de quem registrou e só o síndico o vê.
+  - **Repetir não é erro:** a mesma pessoa com a mesma nota (depois de tirar os espaços das pontas) recebe 200 com `alterado: false` e a conclusão que já estava gravada, sem gravar nada.
+- **Conflito:** se a ocorrência já foi concluída por outra pessoa ou com outra nota, ou já está resolvida sem conclusão (as antigas), a resposta é **409 `{"error":"ocorrencia_concluida"}`**, sem corpo além do código. A API não relê o estado: o front faz o `GET` do detalhe de novo. Há uma conclusão só por ocorrência, garantida também por um índice único no banco. A prova com duas sessões está em `docs/evidencias/2026-12-08-orb-133-corrida-conclusao.txt`.
+- **Falha:** a ocorrência fica como estava. O front mantém a nota no campo para tentar de novo.
+
+### Erros
+
+| Status | Código | Quando | Corpo |
+| --- | --- | --- | --- |
+| 401 | `nao_autenticado` | sem `Authorization: Bearer`, com outro esquema ou com `Bearer` vazio | `{"error":"nao_autenticado","mensagem":"Entre na sua conta."}` |
+| 401 | `sessao_invalida` | token inválido ou expirado | `{"error":"sessao_invalida","mensagem":"Sua sessão expirou. Entre de novo."}` |
+| 415 | `tipo_nao_suportado` | sem `Content-Type: application/json` | `{"error":"tipo_nao_suportado","mensagem":"Envie os dados em JSON."}` |
+| 413 | `corpo_grande_demais` | corpo acima de 16 KB | `{"error":"corpo_grande_demais"}` |
+| 400 | `json_invalido` | corpo que não é JSON, ou vazio | `{"error":"json_invalido","mensagem":"O corpo do pedido não é um JSON válido."}` |
+| 400 | `dados_invalidos` | `nota` ausente, que não é texto, vazia ou só com espaços | `campos.nota`: "Descreva o que foi feito." |
+| 400 | `dados_invalidos` | `nota` com mais de 1000 caracteres | `campos.nota`: "Use no máximo 1000 caracteres." |
+| 403 | `sem_acesso` | enxerga a ocorrência (registrou como morador), mas não é síndico nem o responsável | `{"error":"sem_acesso","mensagem":"Sua conta não tem acesso a este condomínio."}` |
+| 404 | `nao_encontrada` | número fora do formato, que não existe, ou qualquer outro caso de quem não pode concluir | `{"error":"nao_encontrada","mensagem":"Ocorrência não encontrada."}` |
+| 405 | `method_not_allowed` | método diferente de `POST` e `OPTIONS`. Traz `Allow: POST, OPTIONS` | `{"error":"method_not_allowed"}` |
+| 409 | `ocorrencia_concluida` | já concluída por outra pessoa ou com outra nota, ou resolvida sem conclusão | `{"error":"ocorrencia_concluida"}` |
+| 503 | `falha_gravacao` | Supabase fora do ar ou sem resposta, erro desconhecido do banco, API sem a configuração dele, ou sucesso do banco sem a linha esperada | `{"error":"falha_gravacao","mensagem":"Não foi possível salvar agora. Tente de novo.","recuperavel":true}` |
+
+Do erro do banco ao HTTP:
+
+| Banco | Quando | HTTP | `error` |
+| --- | --- | --- | --- |
+| `P0002` | ocorrência inexistente, ou a pessoa não pode concluir nem a enxerga | 404 | `nao_encontrada` |
+| `42501` | quem registrou e enxerga, sem ser síndico nem o responsável | 403 | `sem_acesso` |
+| `22023` | nota vazia ou longa demais (a mesma regra da API) | 400 | `dados_invalidos` (`campos.nota`) |
+| `23505` | já concluída, ou resolvida sem conclusão | 409 | `ocorrencia_concluida` |
+| outro | erro desconhecido do banco | 503 | `falha_gravacao` |
+
+- **Banco:** `supabase/tests/42` a `44` conferem a conclusão no histórico (campos por tipo, uma por ocorrência, nota imutável), quem conclui e quem não, a nota, o reenvio, o conflito e o histórico. A API grava por `POST /rest/v1/rpc/concluir_ocorrencia` (`p_numero` e `p_nota`, já sem os espaços das pontas).
+- **Testes:** `test/ocorrencias-conclusao.test.mjs` (contrato), `test/ocorrencias-conclusao-servico.test.mjs` (regras do serviço) e `test/rotas.test.mjs` (401, 405 e CORS).
 
 ## GET /areas
 
