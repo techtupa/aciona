@@ -11,14 +11,16 @@ test('sugerida mostra o nome, diz que é da IA e pode ser revisada', () => {
     texto: 'Elétrica e iluminação · sugerida pela IA',
     aClassificar: false,
     revisavel: true,
+    acao: 'Revisar categoria',
   })
 })
 
-test('a classificar fica em destaque e pode ser revisada', () => {
+test('a classificar fica em destaque e o botão diz classificar, porque não há o que revisar', () => {
   assert.deepEqual(categoriaNaFila({ estado: 'a_classificar', sugestao: null, categoria: null }), {
     texto: 'A classificar',
     aClassificar: true,
     revisavel: true,
+    acao: 'Classificar categoria',
   })
 })
 
@@ -27,16 +29,18 @@ test('confirmada e corrigida mostram a decisão do síndico, sem revisar na fila
     texto: 'Vazamentos e hidráulica · confirmada',
     aClassificar: false,
     revisavel: false,
+    acao: null,
   })
   assert.deepEqual(categoriaNaFila({ estado: 'corrigida', sugestao: SUGESTAO, categoria: DECIDIDA }), {
     texto: 'Vazamentos e hidráulica · corrigida',
     aClassificar: false,
     revisavel: false,
+    acao: null,
   })
 })
 
 test('sem classificação, estado desconhecido ou sugerida sem a sugestão, aparece indisponível e pode ser revisada', () => {
-  const indisponivel = { texto: 'Classificação indisponível', aClassificar: false, revisavel: true }
+  const indisponivel = { texto: 'Classificação indisponível', aClassificar: false, revisavel: true, acao: 'Revisar categoria' }
   assert.deepEqual(categoriaNaFila(null), indisponivel)
   assert.deepEqual(categoriaNaFila({ estado: 'nova_coisa' }), indisponivel)
   assert.deepEqual(categoriaNaFila({ estado: 'sugerida', sugestao: null, categoria: null }), indisponivel)
@@ -47,5 +51,6 @@ test('a regra de revisar é a de hoje: só não revisa quando o síndico já dec
     texto: 'Classificação indisponível',
     aClassificar: false,
     revisavel: false,
+    acao: null,
   })
 })

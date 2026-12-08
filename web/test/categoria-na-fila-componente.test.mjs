@@ -39,6 +39,12 @@ test('a classificar tem destaque próprio e continua escrito', () => {
   assert.match(saida, /categoria-na-fila__chip--a-classificar[^>]*>A classificar</)
 })
 
+test('a classificar, o botão diz "Classificar categoria"', () => {
+  const saida = html({ estado: 'a_classificar', sugestao: null, categoria: null })
+  assert.match(saida, /<button[^>]*aria-expanded="false"[^>]*>Classificar categoria<\/button>/)
+  assert.doesNotMatch(saida, /Revisar categoria/)
+})
+
 test('categoria decidida pelo síndico não tem botão de revisar', () => {
   const saida = html({ estado: 'confirmada', sugestao: null, categoria: { slug: 'eletrica', nome: 'Elétrica' } })
   assert.match(saida, /Elétrica · confirmada/)

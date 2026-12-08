@@ -86,7 +86,7 @@ test('a linha tem protocolo, data, status em texto, categoria revisável, respon
   assert.match(saida, /<time datetime="2026-11-17T12:00:00Z">17\/11\/2026<\/time>/i)
   assert.match(saida, /Registrada/)
   assert.match(saida, /A classificar/)
-  assert.match(saida, /Revisar categoria/)
+  assert.match(saida, /Classificar categoria/)
   assert.match(saida, /Responsável: Ana/)
   const link = saida.match(/<a [^>]*>/)[0]
   assert.match(link, /href="\/ocorrencias\/AC-0100"/)
