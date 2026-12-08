@@ -3,7 +3,8 @@ import CategoriaEditor from './CategoriaEditor'
 import { categoriaNaFila, categoriaVigente } from '../ocorrencias/categorias'
 import './CategoriaNaFila.css'
 
-// ORB-94: a categoria compacta da fila, na tabela e no cartão. O chip mostra a categoria em texto;
+// ORB-94: a categoria compacta da fila, na tabela e no cartão. O chip mostra a categoria em texto, e o
+// motivo da sugestão da IA vem abaixo dele;
 // o botão ("Classificar categoria" ou "Revisar categoria") abre o CategoriaEditor. Ao salvar, o editor fecha e o foco volta para o chip.
 function CategoriaNaFila({ id, classificacao, categorias, onSalvar, complemento }) {
     const [aberto, setAberto] = useState(false)
@@ -42,6 +43,8 @@ function CategoriaNaFila({ id, classificacao, categorias, onSalvar, complemento 
                     </button>
                 )}
             </div>
+
+            {tela.motivo && <p className="categoria-na-fila__motivo">{tela.motivo}</p>}
 
             {tela.revisavel && aberto && (
                 <CategoriaEditor
