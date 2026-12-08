@@ -121,10 +121,10 @@ describe('serviço do agrupamento: confirmar e rejeitar', () => {
       ['P0002', recusa('P0002'), NAO_ENCONTRADA],
       ['23505', recusa('23505'), { falha: 'sugestao_alterada' }],
       ['22023', recusa('22023'), { falha: 'dados_invalidos', campos: { base: 'Informe a base da sugestão.' } }],
-      ['erro desconhecido', recusa('XX000'), { falha: 'falha_consulta' }],
-      ['falha de rede', { falha: 'falha_gravacao' }, { falha: 'falha_consulta' }],
+      ['erro desconhecido', recusa('XX000'), { falha: 'falha_gravacao' }],
+      ['falha de rede', { falha: 'falha_gravacao' }, { falha: 'falha_gravacao' }],
       ['sessão expirada', { falha: 'sessao_invalida' }, { falha: 'sessao_invalida' }],
-      ['sucesso sem a linha', { dados: [] }, { falha: 'falha_consulta' }],
+      ['sucesso sem a linha', { dados: [] }, { falha: 'falha_gravacao' }],
     ]) {
       test(`${metodo}: ${nome} vira ${esperado.falha}`, async () => {
         const resultado = await criarServicoAgrupamento(repositorioFalso({ [metodo]: retorno }))[metodo]('tk', 1, 7, BASE);

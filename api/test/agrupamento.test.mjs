@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { iniciarCenario } from './apoio/api.mjs';
 import {
-  CONSULTA_COM_FALHA, FALHA_CONSULTA, SEM_ACESSO, SESSAO_INVALIDA, SESSAO_RECUSADA, conferirJson, conferirPedido,
+  CONSULTA_COM_FALHA, FALHA_CONSULTA, FALHA_GRAVACAO, SEM_ACESSO, SESSAO_INVALIDA, SESSAO_RECUSADA, conferirJson, conferirPedido,
 } from './apoio/conferir.mjs';
 
 const BASE = '0123456789abcdef0123456789abcdef';
@@ -168,7 +168,7 @@ for (const [acao, funcao, sucessoDoBanco, sucesso] of [
       ['sugestão de outro condomínio ou que não existe', 'P0002', 404, NAO_ENCONTRADA],
       ['base diferente ou sugestão já decidida de outro jeito', '23505', 409, ALTERADA],
       ['base recusada pelo banco', '22023', 400, CAMPO_BASE],
-      ['erro desconhecido do banco', 'XX000', 503, FALHA_CONSULTA],
+      ['erro desconhecido do banco', 'XX000', 503, FALHA_GRAVACAO],
     ]) {
       test(`${nome} (${code}) responde ${status}, sem reler o estado`, async () => {
         cenario.supabase.responder(recusa(code));
@@ -178,9 +178,9 @@ for (const [acao, funcao, sucessoDoBanco, sucesso] of [
     }
 
     for (const [nome, retorno] of [['falha de rede', { derrubar: true }], ['sucesso sem a linha', { corpo: [] }]]) {
-      test(`${nome} responde 503`, async () => {
+      test(`${nome} responde 503 falha_gravacao`, async () => {
         cenario.supabase.responder(retorno);
-        await conferirJson(await pedir(), 503, FALHA_CONSULTA);
+        await conferirJson(await pedir(), 503, FALHA_GRAVACAO);
       });
     }
 
