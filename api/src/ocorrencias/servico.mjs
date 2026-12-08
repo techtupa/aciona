@@ -296,8 +296,8 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       const { papel } = vinculo.dados[0];
       if (!PAPEIS_DE_OCORRENCIA.includes(papel)) return { falha: 'sem_acesso' };
 
-      // 2. A fila
-      const fila = await repositorio.listarFila(token, condominioId, paginacao);
+      // 2. A fila. ORB-91: o síndico vê os relatos agrupados no bloco do incidente, não na lista.
+      const fila = await repositorio.listarFila(token, condominioId, paginacao, { semAgrupados: papel === 'sindico' });
       if (fila.falha) return fila;
       return { papel, total: fila.total, ocorrencias: fila.dados.map((linha) => itemDaFila(linha, papel)) };
     },

@@ -2,7 +2,7 @@
 
 O contrato muda no mesmo PR que muda a rota; rota nova chega com a sua seção, escrita por quem faz o card.
 
-O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /ocorrencias/{numero}`, `GET /meus-condominios`, `GET /meu-perfil`, `GET /condominios/{condominio_id}/pessoas-elegiveis`, `GET /condominios/{condominio_id}/responsaveis`, `PUT` e `DELETE /condominios/{condominio_id}/areas/{area_id}/responsavel`, `GET` e `PUT /ocorrencias/{numero}/encaminhamento`, `POST /ocorrencias/{numero}/conclusao`, `GET /areas`, `POST /ocorrencias/sugestao-perguntas`, `POST /ocorrencias/{numero}/sugestao-categoria`, `PATCH /ocorrencias/{numero}/categoria` e `POST /ocorrencias/{numero}/sugestao-prioridade`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. O que depende de regra do banco (RLS, funções, restrições) foi conferido contra as migrações e os testes pgTAP de `supabase/tests/`, porque o Supabase falso dos testes da API não prova essas regras. Em cada seção, "Testes" diz qual arquivo confere o contrato.
+O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencias`, `GET /ocorrencias`, `GET /ocorrencias/{numero}`, `GET /meus-condominios`, `GET /meu-perfil`, `GET /condominios/{condominio_id}/pessoas-elegiveis`, `GET /condominios/{condominio_id}/responsaveis`, `PUT` e `DELETE /condominios/{condominio_id}/areas/{area_id}/responsavel`, `GET` e `PUT /ocorrencias/{numero}/encaminhamento`, `POST /ocorrencias/{numero}/conclusao`, as rotas do [agrupamento de relatos](#agrupamento-de-relatos-orb-91) em `/condominios/{condominio_id}/` (`GET` e `POST .../analisar` de `sugestoes-agrupamento`, `POST .../confirmacao` e `.../rejeicao` de uma sugestão, e `GET .../incidentes`), `GET /areas`, `POST /ocorrencias/sugestao-perguntas`, `POST /ocorrencias/{numero}/sugestao-categoria`, `PATCH /ocorrencias/{numero}/categoria` e `POST /ocorrencias/{numero}/sugestao-prioridade`. Foi conferido contra o código de `api/src/` e os testes de `api/test/`. O que depende de regra do banco (RLS, funções, restrições) foi conferido contra as migrações e os testes pgTAP de `supabase/tests/`, porque o Supabase falso dos testes da API não prova essas regras. Em cada seção, "Testes" diz qual arquivo confere o contrato.
 
 ## Comum a todas as rotas
 
@@ -101,7 +101,7 @@ Registra a ocorrência enviada pelo formulário, em nome da pessoa logada.
 
 ## GET /ocorrencias
 
-A fila de um condomínio, das mais recentes para as mais antigas. O síndico recebe a fila inteira; o morador, só as ocorrências que ele registrou (a regra é da RLS).
+A fila de um condomínio, das mais recentes para as mais antigas. O síndico recebe a fila inteira, menos os relatos que estão num incidente (ORB-91); o morador, só as ocorrências que ele registrou (a regra é da RLS).
 
 - **Autenticação:** Bearer. Sem ele, 401 `nao_autenticado`.
 - **Entrada** (parâmetros da URL):
@@ -148,6 +148,7 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
   - `classificacao`: o mesmo objeto das rotas de [classificação de categoria](#classificação-de-categoria-orb-87).
   - `prioridade`: o mesmo objeto da [prioridade sugerida](#prioridade-sugerida-orb-95). Não muda a ordem da fila.
   - `responsavel`: **só nos itens do síndico.** `{ "usuario_id", "nome_completo" }` de quem responde pela ocorrência, ou `null` sem [encaminhamento](#encaminhamento-da-ocorrência-orb-116). Para o morador a chave não vem, nem como `null`. Não muda a ordem, a paginação nem o `total`.
+  - **Relatos num incidente (ORB-91):** para o síndico, `ocorrencias` e `total` trazem só os relatos fora de incidente ativo; os agrupados aparecem no bloco do incidente, em [`GET /condominios/{condominio_id}/incidentes`](#get-condominioscondominio_idincidentes). O filtro é da consulta da fila, não da view `fila_ocorrencias`: o detalhe, a categoria e a prioridade de um relato agrupado continuam funcionando. Para o morador, nada muda.
 - **Erros:**
 
   | Status | Código | Quando | Corpo |
@@ -160,7 +161,7 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
   | 405 | `method_not_allowed` | `PUT`, `PATCH`, `DELETE` ou `HEAD`. Traz `Allow: GET, POST, OPTIONS` | `{"error":"method_not_allowed"}` |
   | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
 
-- **Testes:** `test/ocorrencias-consulta.test.mjs` (contrato) e `test/ocorrencias-servico.test.mjs` (`validarCondominio` e a regra do vínculo). A `classificacao` e a `prioridade` de cada item estão em `test/ocorrencias-consulta.test.mjs` e `test/ocorrencias-prioridade-servico.test.mjs`; o `responsavel`, em `test/ocorrencias-consulta.test.mjs`, e no banco em `supabase/tests/38_responsavel_da_ocorrencia.test.sql`.
+- **Testes:** `test/ocorrencias-consulta.test.mjs` (contrato) e `test/ocorrencias-servico.test.mjs` (`validarCondominio` e a regra do vínculo). A `classificacao` e a `prioridade` de cada item estão em `test/ocorrencias-consulta.test.mjs` e `test/ocorrencias-prioridade-servico.test.mjs`; o `responsavel`, em `test/ocorrencias-consulta.test.mjs`, e no banco em `supabase/tests/38_responsavel_da_ocorrencia.test.sql`. O filtro dos relatos agrupados está em `test/ocorrencias-consulta.test.mjs` e `test/ocorrencias-servico.test.mjs`, e o `incidente_id` da view em `supabase/tests/45_agrupamento_estrutura.test.sql`.
 
 ## GET /ocorrencias/{numero}
 
@@ -699,6 +700,162 @@ Do erro do banco ao HTTP:
 
 - **Banco:** `supabase/tests/42` a `44` conferem a conclusão no histórico (campos por tipo, uma por ocorrência, nota imutável), quem conclui e quem não, a nota, o reenvio, o conflito e o histórico. A API grava por `POST /rest/v1/rpc/concluir_ocorrencia` (`p_numero` e `p_nota`, já sem os espaços das pontas).
 - **Testes:** `test/ocorrencias-conclusao.test.mjs` (contrato), `test/ocorrencias-conclusao-servico.test.mjs` (regras do serviço) e `test/rotas.test.mjs` (401, 405 e CORS).
+
+## Agrupamento de relatos (ORB-91)
+
+Sugestões de agrupar relatos parecidos num incidente, e a confirmação ou a rejeição do síndico (ORB-90). Neste PR a sugestão ainda não vem da IA: o `analisar` só devolve as pendentes, e a IA entra no PR 2 do ORB-91. As regras e o porquê estão nas funções do banco (`supabase/README.md`, "Agrupamento de relatos (ORB-91)").
+
+Todas as rotas usam Bearer e são só do síndico do condomínio. A API não lê nada antes: cada rota faz um pedido só ao banco, e a função confere o vínculo de síndico e a conta ativa.
+
+Erros comuns:
+- 401 `nao_autenticado` / `sessao_invalida`;
+- 400 `dados_invalidos`, com `campos`;
+- 403 `sem_acesso`: não é síndico do condomínio (inclui morador, prestador, conta bloqueada e condomínio inexistente);
+- 404 `nao_encontrada`, com a mensagem "Sugestão não encontrada.": a sugestão não existe ou é de outro condomínio;
+- 503 `falha_consulta` nas leituras e no `analisar`, e `falha_gravacao` na confirmação e na rejeição, como no encaminhamento e na conclusão.
+
+Formato de cada relato: `{ numero, local, resumo, status, criado_em }`, em ordem de `criado_em` crescente.
+
+```json
+{ "numero": "AC-0360", "local": "Garagem, subsolo 1, rampa de acesso", "resumo": "Água entrando pela rampa da garagem depois da chuva.", "status": "registrada", "criado_em": "2026-12-08T12:22:15.423708+00:00" }
+```
+
+- `resumo`: os primeiros 120 caracteres da descrição, como na fila.
+- `status`: o atual. Um relato resolvido depois de entrar numa sugestão continua nela, com o `status` novo e a base nova: o síndico vê e decide.
+
+### Erros
+
+| Status | Código | Quando | Corpo |
+| --- | --- | --- | --- |
+| 401 | `nao_autenticado` | sem `Authorization: Bearer`, com outro esquema ou com `Bearer` vazio | `{"error":"nao_autenticado","mensagem":"Entre na sua conta."}` |
+| 401 | `sessao_invalida` | token inválido ou expirado | `{"error":"sessao_invalida","mensagem":"Sua sessão expirou. Entre de novo."}` |
+| 415 | `tipo_nao_suportado` | confirmação e rejeição sem `Content-Type: application/json` | `{"error":"tipo_nao_suportado","mensagem":"Envie os dados em JSON."}` |
+| 413 | `corpo_grande_demais` | confirmação e rejeição com corpo acima de 16 KB | `{"error":"corpo_grande_demais"}` |
+| 400 | `json_invalido` | confirmação e rejeição com corpo que não é JSON, ou vazio | `{"error":"json_invalido","mensagem":"O corpo do pedido não é um JSON válido."}` |
+| 400 | `dados_invalidos` | `condominio_id` fora do formato (inteiro de 1 a 999999999, sem zero à esquerda) | `{"error":"dados_invalidos","campos":{"condominio_id":"Informe o condomínio."}}` |
+| 400 | `dados_invalidos` | `base` ausente, vazia ou fora do formato (32 caracteres hexadecimais em minúsculas) | `{"error":"dados_invalidos","campos":{"base":"Informe a base da sugestão."}}` |
+| 403 | `sem_acesso` | não é síndico do condomínio (inclui morador, prestador, conta bloqueada e condomínio inexistente) | `{"error":"sem_acesso","mensagem":"Sua conta não tem acesso a este condomínio."}` |
+| 404 | `nao_encontrada` | a sugestão não existe, é de outro condomínio ou tem o `sugestao_id` fora do formato | `{"error":"nao_encontrada","mensagem":"Sugestão não encontrada."}` |
+| 405 | `method_not_allowed` | método que a rota não aceita. Traz `Allow` com os métodos dela e `OPTIONS` | `{"error":"method_not_allowed"}` |
+| 409 | `sugestao_alterada` | confirmação ou rejeição com a base diferente, ou de uma sugestão já decidida de outro jeito | `{"error":"sugestao_alterada"}` |
+| 503 | `falha_consulta` | leituras e `analisar`: Supabase fora do ar ou sem resposta, erro desconhecido do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
+| 503 | `falha_gravacao` | confirmação e rejeição: Supabase fora do ar ou sem resposta, erro desconhecido do banco, API sem a configuração dele, ou sucesso do banco sem a linha esperada | `{"error":"falha_gravacao","mensagem":"Não foi possível salvar agora. Tente de novo.","recuperavel":true}` |
+
+Do erro do banco ao HTTP: `42501` vira 403 `sem_acesso`; `P0002`, 404 `nao_encontrada`; `22023`, 400 `dados_invalidos` (`campos.base`); `23505`, 409 `sugestao_alterada`; outro código, 503 `falha_consulta` nas leituras e `falha_gravacao` na confirmação e na rejeição.
+
+### GET /condominios/{condominio_id}/sugestoes-agrupamento
+
+As sugestões pendentes, das mais recentes para as mais antigas, no máximo 20. Sem paginação: `pagina` e `por_pagina` são ignorados.
+
+- **Ordem das conferências:** token, `condominio_id` e, por último, o banco.
+- **Sucesso:** 200
+
+  ```json
+  {
+    "condominio_id": 1,
+    "sugestoes": [
+      {
+        "id": 1,
+        "titulo": "Alagamento na garagem",
+        "motivo": "Três relatos de água no subsolo 1 da garagem nas últimas horas.",
+        "base": "c2c6befa96add76c57e0b67a2a4f387e",
+        "criado_em": "2026-12-08T19:22:15.423708+00:00",
+        "relatos": [
+          { "numero": "AC-0360", "local": "Garagem, subsolo 1, rampa de acesso", "resumo": "Água entrando pela rampa da garagem depois da chuva.", "status": "registrada", "criado_em": "2026-12-08T12:22:15.423708+00:00" },
+          { "numero": "AC-0361", "local": "Garagem, subsolo 1, vaga 12", "resumo": "Alagamento perto da vaga 12.", "status": "registrada", "criado_em": "2026-12-08T16:22:15.423708+00:00" }
+        ]
+      }
+    ]
+  }
+  ```
+
+  - `base`: o retrato do conjunto naquele momento (cada relato, o status, o vínculo a incidente e o texto com os complementos). Muda se um relato for resolvido, agrupado, editado ou complementado, ou se a sugestão crescer. A confirmação e a rejeição levam a `base` que a tela mostrou.
+  - Sem pendentes, `sugestoes` vem `[]`.
+
+### POST /condominios/{condominio_id}/sugestoes-agrupamento/analisar
+
+O front chama depois de carregar a fila, sem bloquear a lista. Responde sempre 200 com `{ analisada: true|false, sugestoes }`, no formato da rota 1. Se o relato novo tiver relação com uma sugestão pendente, ela cresce e a base muda.
+
+- **No PR 1, responde `analisada: false`**, com as pendentes de agora, e não chama a IA. A IA entra no PR 2.
+- **Entrada:** só o caminho. O corpo, se vier, é ignorado.
+- **Ordem das conferências:** token, `condominio_id` e, por último, o banco.
+- **Sucesso:** 200
+
+  ```json
+  { "analisada": false, "sugestoes": [] }
+  ```
+
+- **Erros:** os comuns (401, 400 do `condominio_id`, 403 e 503).
+
+### POST /condominios/{condominio_id}/sugestoes-agrupamento/{sugestao_id}/confirmacao
+
+Confirma a sugestão: nasce o incidente com os relatos, que mantêm os números originais. O autor vem do token e a data, do servidor.
+
+- **Entrada:** o corpo `{ "base": "c2c6befa96add76c57e0b67a2a4f387e" }`, com a `base` que a sugestão trouxe.
+- **Ordem das conferências:** token, tipo e tamanho do corpo, JSON, `condominio_id`, `sugestao_id`, `base` e, por último, o banco, numa chamada só: o síndico, a sugestão do condomínio, a trava da sugestão e depois dos relatos (`FOR UPDATE`, em ordem de id) e a base atual. `sugestao_id` fora do formato e `base` inválida respondem sem chamar o banco.
+- **Sucesso:** 200
+
+  ```json
+  {
+    "alterado": true,
+    "incidente": {
+      "id": 1,
+      "titulo": "Alagamento na garagem",
+      "motivo": "Três relatos de água no subsolo 1 da garagem nas últimas horas.",
+      "criado_em": "2026-12-08T21:23:21.093652+00:00",
+      "relatos": [
+        { "numero": "AC-0360", "local": "Garagem, subsolo 1, rampa de acesso", "resumo": "Água entrando pela rampa da garagem depois da chuva.", "status": "registrada", "criado_em": "2026-12-08T12:22:15.423708+00:00" }
+      ]
+    }
+  }
+  ```
+
+  - **Repetir não é erro:** repetir com a mesma base devolve o mesmo incidente, com `alterado: false`.
+- **Conflito:** se a base mudou ou a sugestão foi rejeitada, responde **409 `{"error":"sugestao_alterada"}`**, e o front refaz o `GET` da rota 1. A API não relê o estado. Um relato fica em um incidente só, garantido também por um índice único no banco. A prova com duas sessões está em `docs/evidencias/2026-12-08-orb-91-corrida-agrupamento.txt`.
+
+### POST /condominios/{condominio_id}/sugestoes-agrupamento/{sugestao_id}/rejeicao
+
+Rejeita a sugestão: os relatos seguem separados e saem da pendência. Nesta entrega, nada impede que o mesmo grupo seja sugerido de novo depois.
+
+- **Entrada e ordem das conferências:** as mesmas da confirmação.
+- **Sucesso:** 200
+
+  ```json
+  { "id": 1, "estado": "rejeitada", "alterado": true }
+  ```
+
+  - **Repetir não é erro:** repetir com a mesma base devolve `alterado: false`.
+- **Conflito:** se a base mudou ou a sugestão já foi confirmada, responde **409 `sugestao_alterada`**.
+
+### GET /condominios/{condominio_id}/incidentes
+
+Os incidentes ativos, dos mais recentes para os mais antigos, no máximo 20. Sem paginação. Nesta entrega não há como desfazer um incidente, então todos são ativos.
+
+- **Ordem das conferências:** token, `condominio_id` e, por último, o banco.
+- **Sucesso:** 200
+
+  ```json
+  {
+    "condominio_id": 1,
+    "incidentes": [
+      {
+        "id": 1,
+        "titulo": "Alagamento na garagem",
+        "motivo": "Três relatos de água no subsolo 1 da garagem nas últimas horas.",
+        "criado_em": "2026-12-08T21:23:21.093652+00:00",
+        "confirmado_por": { "usuario_id": "00000000-0000-0000-0000-0000000000a2", "nome_completo": "Sérgio Síndico Vista" },
+        "relatos": [
+          { "numero": "AC-0360", "local": "Garagem, subsolo 1, rampa de acesso", "resumo": "Água entrando pela rampa da garagem depois da chuva.", "status": "registrada", "criado_em": "2026-12-08T12:22:15.423708+00:00" }
+        ]
+      }
+    ]
+  }
+  ```
+
+  - `confirmado_por`: o nome, nunca o telefone nem o e-mail. `nome_completo` vem `null` quando a conta não tem perfil, e `confirmado_por` inteiro vem `null` quando a conta foi apagada.
+
+- **Banco:** `supabase/tests/45` a `50` conferem as tabelas e a RLS, a base, o registrar, a confirmação, a rejeição e as leituras, com conta bloqueada, Vista × Aurora, um incidente por relato, o 409 e a repetição.
+- **Testes da API:** `test/agrupamento.test.mjs` (contrato), `test/agrupamento-servico.test.mjs` (regras do serviço) e `test/rotas.test.mjs` (401, 405 e CORS).
 
 ## GET /areas
 
