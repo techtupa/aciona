@@ -1,0 +1,96 @@
+/* ORB-94: uma linha da fila em tabela. */
+.occurrence-row td {
+    padding: var(--spacing-16) var(--spacing-12);
+    border-bottom: 1px solid var(--color-border);
+    vertical-align: top;
+    color: var(--color-text-primary);
+    font-size: 14px;
+}
+
+.occurrence-row:last-child td {
+    border-bottom: none;
+}
+
+.occurrence-row td:first-child {
+    padding-left: var(--spacing-24);
+}
+
+.occurrence-row__occurrence {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-6);
+    min-width: 0;
+}
+
+.occurrence-row__summary {
+    font-size: 16px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.occurrence-row__location {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-6);
+    color: var(--color-text-secondary);
+    font-size: 13px;
+}
+
+.occurrence-row__location svg {
+    flex-shrink: 0;
+    color: var(--color-primary);
+}
+
+/* O nível vai sempre escrito; o urgente ganha a cor de destaque. A ordem da fila não muda. */
+.occurrence-row__priority {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-4);
+    min-width: 0;
+}
+
+.occurrence-row__priority strong {
+    font-weight: 600;
+}
+
+.occurrence-row__priority--urgent strong {
+    color: var(--color-error);
+}
+
+/* Motivo em até 2 linhas: o corte é só visual, o leitor de tela lê o texto inteiro. */
+.occurrence-row__priority p {
+    display: -webkit-box;
+    margin: 0;
+    overflow: hidden;
+    color: var(--color-text-secondary);
+    font-size: 13px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+.occurrence-row__muted {
+    color: var(--color-text-secondary);
+}
+
+.occurrence-row td.occurrence-row__muted {
+    color: var(--color-text-secondary);
+}
+
+.occurrence-row__open {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin-top: calc(-1 * var(--spacing-10));
+    border-radius: var(--radius-sm);
+    color: var(--color-primary);
+}
+
+.occurrence-row__open:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+}
