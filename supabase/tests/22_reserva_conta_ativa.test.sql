@@ -25,6 +25,10 @@ WITH nova AS (
   RETURNING id)
 SELECT set_config('teste.pendente', formatar_numero(id), TRUE) FROM nova;
 
+-- ORB-102: o lote também reserva a prioridade. Aqui só a categoria importa, então nenhuma prioridade fica pendente.
+UPDATE ocorrencias SET prioridade_tentada_em = now()
+WHERE condominio_id = current_setting('teste.vista')::int AND prioridade_tentada_em IS NULL;
+
 -- a equipe bane o síndico; o token continua válido
 UPDATE auth.users SET banned_until = now() + interval '1 day' WHERE id = '00000000-0000-0000-0000-000000002101';
 

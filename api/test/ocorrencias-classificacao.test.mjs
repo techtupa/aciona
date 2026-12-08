@@ -92,7 +92,7 @@ describe('POST /ocorrencias/{numero}/sugestao-categoria', () => {
     conferirPedido(catalogo, CONSULTA_CATALOGO);
     conferirPedido(gravacao, 'rpc/registrar_sugestao_categoria', { metodo: 'POST' });
     assert.deepEqual(JSON.parse(gravacao.corpo), {
-      p_numero: 'AC-0042', p_slug: 'hidraulica', p_motivo: 'Ralo transbordando na rampa.', p_modelo: 'modelo-teste',
+      p_numero: 'AC-0042', p_slug: 'hidraulica', p_motivo: 'Ralo transbordando na rampa.', p_modelo: 'modelo-teste', p_falha: null,
     });
 
     // o pedido à IA: só local e descrição, com a lista fechada; sem temperature e sem o token da pessoa
@@ -127,11 +127,12 @@ describe('POST /ocorrencias/{numero}/sugestao-categoria', () => {
     assert.equal(ia.pedidos.length, 0);
   });
 
-  for (const [nome, retornoIa] of [
-    ['IA com erro 500', { status: 500, corpo: { error: { message: 'falhou' } } }],
-    ['IA fora do ar', { derrubar: true }],
-    ['IA responde categoria fora da lista', respostaDaIa({ categoria: 'piscina', motivo: 'Água verde.' })],
-    ['IA em dúvida', respostaDaIa({ categoria: 'a_classificar', motivo: 'Pode ser infiltração ou vazamento.' })],
+  // ORB-102: o terceiro item é a falha gravada com a tentativa
+  for (const [nome, retornoIa, falha] of [
+    ['IA com erro 500', { status: 500, corpo: { error: { message: 'falhou' } } }, 'temporaria'],
+    ['IA fora do ar', { derrubar: true }, 'temporaria'],
+    ['IA responde categoria fora da lista', respostaDaIa({ categoria: 'piscina', motivo: 'Água verde.' }), 'permanente'],
+    ['IA em dúvida', respostaDaIa({ categoria: 'a_classificar', motivo: 'Pode ser infiltração ou vazamento.' }), null],
   ]) {
     test(`${nome}: responde 200 a_classificar e registra só a tentativa`, async () => {
       cenario.supabase.responder({ corpo: [A_CLASSIFICAR] }, { corpo: [RELATO] }, { corpo: CATALOGO }, {
@@ -140,7 +141,7 @@ describe('POST /ocorrencias/{numero}/sugestao-categoria', () => {
       ia.responder(retornoIa);
       await conferirJson(await sugerir(), 200, SEM_SUGESTAO);
       assert.deepEqual(JSON.parse(cenario.supabase.pedidos[3].corpo), {
-        p_numero: 'AC-0042', p_slug: null, p_motivo: null, p_modelo: 'modelo-teste',
+        p_numero: 'AC-0042', p_slug: null, p_motivo: null, p_modelo: 'modelo-teste', p_falha: falha,
       });
       await aguardar(() => cenario.supabase.pedidos.length === 5, 'a rota deveria pedir a prioridade');
     });

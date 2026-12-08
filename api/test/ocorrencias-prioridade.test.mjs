@@ -72,7 +72,7 @@ describe('POST /ocorrencias/{numero}/sugestao-prioridade', () => {
     conferirPedido(gravacao, 'rpc/registrar_sugestao_prioridade', { metodo: 'POST' });
     assert.deepEqual(JSON.parse(gravacao.corpo), {
       p_numero: 'AC-0042', p_nivel: 'alta', p_motivo: 'A água continua espalhando.', p_modelo: 'modelo-teste', p_base: BASE,
-      p_categoria: 'hidraulica',
+      p_categoria: 'hidraulica', p_falha: null,
     });
 
     // o pedido à IA: local, descrição e complementos delimitados, com a escala fechada; sem token, número nem base
@@ -133,11 +133,12 @@ describe('POST /ocorrencias/{numero}/sugestao-prioridade', () => {
     assert.equal(ia.pedidos.length, 0);
   });
 
-  for (const [nome, retornoIa] of [
-    ['IA com erro 500', { status: 500, corpo: { error: { message: 'falhou' } } }],
-    ['IA fora do ar', { derrubar: true }],
-    ['IA responde nível fora da escala', respostaDaIa({ prioridade: 'critica', motivo: 'Muito grave.' })],
-    ['IA responde sem motivo', respostaDaIa({ prioridade: 'alta', motivo: '' })],
+  // ORB-102: o terceiro item é a falha gravada com a tentativa
+  for (const [nome, retornoIa, falha] of [
+    ['IA com erro 500', { status: 500, corpo: { error: { message: 'falhou' } } }, 'temporaria'],
+    ['IA fora do ar', { derrubar: true }, 'temporaria'],
+    ['IA responde nível fora da escala', respostaDaIa({ prioridade: 'critica', motivo: 'Muito grave.' }), 'permanente'],
+    ['IA responde sem motivo', respostaDaIa({ prioridade: 'alta', motivo: '' }), 'permanente'],
   ]) {
     test(`${nome}: responde 200 indisponivel e registra só a tentativa`, async () => {
       cenario.supabase.responder({ corpo: [linha()] }, { corpo: [RELATO] }, { corpo: [linha()] });
@@ -145,6 +146,7 @@ describe('POST /ocorrencias/{numero}/sugestao-prioridade', () => {
       await conferirJson(await sugerir(), 200, INDISPONIVEL);
       assert.deepEqual(JSON.parse(cenario.supabase.pedidos[2].corpo), {
         p_numero: 'AC-0042', p_nivel: null, p_motivo: null, p_modelo: 'modelo-teste', p_base: BASE, p_categoria: 'hidraulica',
+        p_falha: falha,
       });
     });
   }

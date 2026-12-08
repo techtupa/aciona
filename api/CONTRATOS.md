@@ -112,6 +112,7 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
   | `pagina`, `por_pagina` | ver "Paginação" | não |
 
 - **Ordem das conferências:** token, `condominio_id`, paginação e, por último, o banco. Com `condominio_id` inválido, só ele aparece em `campos`.
+- **Lote da IA (ORB-98 e ORB-102):** quando o síndico abre a primeira página com a IA ligada, a API responde e só depois processa até 5 sugestões pendentes do condomínio, de categoria e de prioridade, categoria primeiro. Entram a primeira tentativa que nunca aconteceu e uma única nova tentativa depois de uma falha temporária, 10 minutos depois. A resposta da fila não espera nem muda por causa do lote ([README da API](README.md#recuperação-das-sugestões-pendentes-orb-98)).
 - **Sucesso:** 200
 
   ```json
@@ -623,6 +624,8 @@ Pede à IA a categoria de uma ocorrência e grava a sugestão. O front chama log
   | O síndico decidiu enquanto a IA respondia | o da decisão | `null` (a sugestão da IA é descartada) | sim; o banco não sobrescreve a decisão |
 
   Se o banco não conseguir registrar só a tentativa, a resposta continua 200 `a_classificar`, e o erro vai para o log.
+
+  **Falha da tentativa (ORB-102):** a tentativa sem sugestão grava se a falha foi temporária (prazo, rede, HTTP 429 ou 5xx) ou permanente (outro 4xx, resposta sem conteúdo ou fora da lista). A dúvida da IA (`a_classificar`) não é falha. Só a temporária volta, uma vez, pelo lote da fila, 10 minutos depois. A telemetria leva a `falha`. A resposta não muda.
 - **Erros:**
 
   | Status | Código | Quando | Corpo |
@@ -638,7 +641,7 @@ Pede à IA a categoria de uma ocorrência e grava a sugestão. O front chama log
   - A resposta da categoria não muda e não espera a prioridade. O resultado da prioridade, inclusive falha, vai só para o log.
   - A prioridade lê a categoria que vale. Se a IA não sugeriu categoria, a prioridade sai sem categoria, com peso neutro.
   - Com 401, 404 ou 503, a rota não pede a prioridade.
-  - Só esta rota encadeia: o lote da fila (ORB-98) sugere a categoria sem pedir a prioridade.
+  - Só esta rota encadeia. No lote da fila, a prioridade é uma tarefa própria da reserva (ORB-102), nunca encadeada na categoria.
   - Sem nova chamada à IA no reenvio: se a prioridade já existir, ela só é lida. Cada relato faz até 2 chamadas à IA, uma para a categoria e uma para a prioridade.
   - A telemetria dessa prioridade leva `"origem": "rota_categoria"`.
 - **Testes:** `test/ocorrencias-classificacao.test.mjs` (contrato, com o Supabase e a IA falsos), `test/ocorrencias-categoria-prioridade.test.mjs` (a prioridade encadeada), `test/ocorrencias-classificacao-servico.test.mjs` (regras do serviço), `test/sugestao-categoria.test.mjs` (prompt e validação da resposta da IA) e `test/integracao-ia.test.mjs` (a chamada ao provedor).
@@ -681,7 +684,7 @@ O síndico confirma ou corrige a categoria de uma ocorrência. O mesmo slug da s
 
 | Rota | Quem chama | O que faz |
 | --- | --- | --- |
-| `POST /ocorrencias/{numero}/sugestao-prioridade` | No fluxo normal, a rota de categoria, depois de responder (ORB-119). A rota continua para chamar direto, com o token de quem registrou ou do síndico (nova tentativa no ORB-102 e roteiros de teste). Sem corpo. | Lê do banco o local, a descrição e as respostas complementares, pede a prioridade à IA, valida e grava. Se já houver sugestão, devolve o estado atual sem chamar a IA. |
+| `POST /ocorrencias/{numero}/sugestao-prioridade` | No fluxo normal, a rota de categoria, depois de responder (ORB-119). A rota continua para chamar direto, com o token de quem registrou ou do síndico (roteiros de teste; a nova tentativa depois de uma falha vem do lote da fila, ORB-102). Sem corpo. | Lê do banco o local, a descrição e as respostas complementares, pede a prioridade à IA, valida e grava. Se já houver sugestão, devolve o estado atual sem chamar a IA. |
 | `GET /ocorrencias?condominio_id=` | Já existia. | Cada item ganha o objeto `prioridade`, depois de `classificacao`. A ordem da fila não muda. |
 
 As duas respondem com o mesmo objeto:
@@ -702,17 +705,18 @@ As duas respondem com o mesmo objeto:
 | --- | --- | --- | --- | --- |
 | `indisponivel` | `null` | `null` | `null` | Ainda sem sugestão: não tentada, IA desligada, ou a IA falhou, demorou ou respondeu fora da escala |
 | `sugerida` | `urgente`, `alta`, `media` ou `baixa` | `Urgente`, `Alta`, `Média` ou `Baixa` | o porquê, só com fatos do relato (até 200 caracteres) | A IA sugeriu um nível |
-| `revisao_humana` | `null` | `null` | o que falta no relato | O relato não sustenta uma conclusão |
+| `revisao_humana` | `null` | `null` | o que esclarecer | O relato não permite saber qual é o problema, ou falta um fato que pode levar a `alta` ou `urgente` |
 | `desatualizada` | `null` | `null` | `null` | O local, a descrição ou as respostas complementares mudaram depois da análise |
 
-- **Escala:** `urgente` (risco imediato a pessoas), `alta`, `media` e `baixa`. O `nome` vem da API, com acento em "Média"; o front não traduz o `nivel`.
+- **Escala (critérios do ORB-14):** `urgente` (risco físico a alguém agora, relatado; falha de segurança ou de acesso sem risco físico é `alta`), `alta` (dano em andamento, piora rápida ou serviço essencial parado sem alternativa adequada), `media` (dano ou perda de uso com impacto real, mesmo antigo ou estável, inclusive serviço parado com alternativa) e `baixa` (incômodo ou conservação, só quando nada deixou de funcionar). O `nome` vem da API, com acento em "Média"; o front não traduz o `nivel`.
 - **`urgente` é só um rótulo.** Não avisa ninguém e não muda a ordem da fila. Escalar o risco é o ORB-16.
 - **`revisao_humana` fica no lugar do nível**, nunca junto com ele. Quando o relato já descreve risco imediato, a falta de outros detalhes mantém `urgente`.
 - **A IA nunca é erro para quem chama.** Sem configuração, timeout (10 s), erro ou resposta fora da escala: 200 com `indisponivel`.
-- **Tentativa:** com a IA ligada, toda chamada fica registrada no banco, mesmo sem sugestão. Com a IA desligada, não, para a ocorrência ainda poder receber sugestão depois. A nova tentativa depois de uma falha é o ORB-102.
+- **Tentativa:** com a IA ligada, toda chamada fica registrada no banco, mesmo sem sugestão. Com a IA desligada, não, para a ocorrência ainda poder receber sugestão depois.
+- **Nova tentativa (ORB-102):** a tentativa sem sugestão grava o tipo da falha. Temporária: prazo esgotado, erro de rede, HTTP 429 ou 5xx. Permanente: outro 4xx, resposta sem conteúdo ou fora do schema. `revisao_humana` não é falha. Só a temporária volta, uma vez, pelo lote da fila, 10 minutos depois; com 2 tentativas, a prioridade fica `indisponivel` para tratamento manual. Vale igual para a categoria, que fica `a_classificar`. Nenhum corpo de resposta muda.
 - **O que vai para a IA:** só local, descrição, as perguntas e respostas complementares (`complementos_ocorrencia`) e, se houver, o nome da categoria que vale, cada um entre `<<<` e `>>>`, tratados como dado, mais o sinal do peso dessa categoria. Nada de token, nome de pessoa, número, slug ou dado de outro condomínio.
 - **Desatualizada:** o banco guarda, com a sugestão, um resumo (md5) do que foi analisado: local, descrição e complementos em ordem. Se o resumo atual ficar diferente, o estado passa a `desatualizada`, e a sugestão antiga deixa de ser mostrada. Uma resposta da IA que chega depois de o relato mudar é descartada, e conta só a tentativa. Hoje ninguém edita o relato pela API; a regra protege a edição que vier depois ([README do banco](../supabase/README.md#prioridade-sugerida-orb-95)).
-- **Categoria usada na análise (ORB-119):** a API lê a categoria que vale (a decidida pelo síndico, senão a sugerida pela IA) e o peso dela no catálogo, e grava a categoria junto com a sugestão. A categoria vai para a IA como dica: o nome e o sinal do peso (neutro; verificar dano ativo ou interrupção sem alternativa; conferir sinais de risco físico). O prompt diz que ela pode estar errada, que só aponta o que procurar no relato e que não muda o nível em nenhuma direção: nunca sobe sem um fato do relato, nunca baixa um nível que os fatos sustentam e nunca tira um `urgente`. Sem categoria, a dica não vai, o que equivale ao peso neutro. A resposta HTTP não muda. A categoria não entra no resumo da análise: corrigir a categoria depois não deixa a prioridade `desatualizada`. Os pesos estão no [README do banco](../supabase/README.md#peso-de-prioridade-por-categoria-orb-119).
+- **Categoria usada na análise (ORB-119):** a API lê a categoria que vale (a decidida pelo síndico, senão a sugerida pela IA) e o peso dela no catálogo, e grava a categoria junto com a sugestão. A categoria vai para a IA como dica: o nome e o sinal do peso (neutro; verificar dano ativo ou interrupção sem alternativa; conferir sinais de risco físico). O prompt diz que ela pode estar errada, que só aponta o que procurar no relato e que não muda o nível em nenhuma direção: nunca sobe sem um fato do relato, nunca baixa um nível que os fatos sustentam e nunca tira um `urgente`; a `revisao_humana` vem só do relato, nunca da categoria. Sem categoria, a dica não vai, o que equivale ao peso neutro. A resposta HTTP não muda. A categoria não entra no resumo da análise: corrigir a categoria depois não deixa a prioridade `desatualizada`. Os pesos estão no [README do banco](../supabase/README.md#peso-de-prioridade-por-categoria-orb-119).
 - **Só relatos avulsos.** Os incidentes do ORB-90 ficam fora.
 - **Quem não enxerga a ocorrência recebe 404**, igual a um número que não existe. O prestador não enxerga ocorrências e também recebe 404.
 - **Não há decisão do síndico aqui.** Confirmar ou trocar a prioridade é o ORB-15.
@@ -736,7 +740,7 @@ Pede à IA a prioridade de uma ocorrência e grava a sugestão. No fluxo normal,
   | O relato mudou enquanto a IA respondia | `indisponivel` | sim; a resposta é descartada e conta só a tentativa |
 
   Se o banco não conseguir registrar só a tentativa, a resposta continua 200 `indisponivel`, e o erro vai para o log.
-- **Telemetria:** uma linha JSON por chamada à IA (`evento: "sugestao_prioridade"`), com número, quantidade de complementos, modelo, status, motivo da recusa, tokens, duração e resultado. Nunca o texto do relato, das perguntas ou das respostas.
+- **Telemetria:** uma linha JSON por chamada à IA (`evento: "sugestao_prioridade"`), com número, quantidade de complementos, modelo, status, motivo da recusa, tokens, duração, resultado e `falha` (`temporaria`, `permanente` ou `null`, ORB-102). No lote da fila, também `"origem": "lote_fila"` e o número da `tentativa`. Nunca o texto do relato, das perguntas ou das respostas.
 - **Erros:**
 
   | Status | Código | Quando | Corpo |
