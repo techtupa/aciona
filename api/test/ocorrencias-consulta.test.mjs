@@ -7,10 +7,12 @@ import {
 } from './apoio/conferir.mjs';
 
 const VINCULO = 'vinculos?select=papel&condominio_id=eq.1';
-const FILA = 'fila_ocorrencias?select=numero,categoria,local,resumo,status,origem,criado_em,'
+const SELECT_FILA = 'fila_ocorrencias?select=numero,categoria,local,resumo,status,origem,criado_em,'
   + 'classificacao,categoria_slug,sugestao_slug,sugestao_nome,sugestao_motivo,'
-  + 'sugestao_prioridade,prioridade_motivo,prioridade_desatualizada,responsavel'
-  + '&condominio_id=eq.1&order=criado_em.desc,id.desc';
+  + 'sugestao_prioridade,prioridade_motivo,prioridade_desatualizada,responsavel&condominio_id=eq.1';
+// ORB-91: o síndico não recebe os relatos que estão num incidente; o filtro é da consulta, não da view.
+const FILA = `${SELECT_FILA}&incidente_id=is.null&order=criado_em.desc,id.desc`;
+const FILA_MORADOR = `${SELECT_FILA}&order=criado_em.desc,id.desc`;
 
 describe('GET /ocorrencias', () => {
   let cenario;
@@ -69,6 +71,7 @@ describe('GET /ocorrencias', () => {
       condominio_id: 1, papel: 'morador', pagina: 1, por_pagina: 20, total: 2,
       ocorrencias: ocorrencias.map(({ responsavel, ...item }) => item),
     });
+    conferirPedido(cenario.supabase.pedidos[1], `${FILA_MORADOR}&limit=20&offset=0`, { contagem: true });
   });
 
   test('repassa a paginação pedida ao banco', async () => {

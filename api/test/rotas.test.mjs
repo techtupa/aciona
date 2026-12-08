@@ -41,6 +41,11 @@ const ROTAS = [
   { caminho: '/condominios/1/pessoas-elegiveis', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
   { caminho: '/condominios/1/responsaveis', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
   { caminho: '/condominios/1/areas/2/responsavel', metodos: 'PUT, DELETE, OPTIONS', recusados: ['GET', 'POST', 'PATCH'] },
+  { caminho: '/condominios/1/sugestoes-agrupamento', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
+  { caminho: '/condominios/1/sugestoes-agrupamento/analisar', metodos: 'POST, OPTIONS', recusados: ['GET', 'PUT', 'DELETE'] },
+  { caminho: '/condominios/1/sugestoes-agrupamento/7/confirmacao', metodos: 'POST, OPTIONS', recusados: ['GET', 'PUT', 'DELETE'] },
+  { caminho: '/condominios/1/sugestoes-agrupamento/7/rejeicao', metodos: 'POST, OPTIONS', recusados: ['GET', 'PUT', 'DELETE'] },
+  { caminho: '/condominios/1/incidentes', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
   { caminho: '/areas', metodos: 'GET, OPTIONS', recusados: ['POST', 'PUT', 'DELETE'] },
   { caminho: '/ocorrencias', metodos: 'GET, POST, OPTIONS', recusados: ['PUT', 'PATCH', 'DELETE'] },
   { caminho: '/ocorrencias/sugestao-perguntas', metodos: 'POST, OPTIONS', recusados: ['GET', 'PUT', 'PATCH', 'DELETE'] },
@@ -114,6 +119,11 @@ describe('pedido sem token', () => {
     ['GET', '/ocorrencias/AC-0001/encaminhamento', consulta],
     ['PUT', '/ocorrencias/AC-0001/encaminhamento', consulta],
     ['POST', '/ocorrencias/AC-0001/conclusao', consulta],
+    ['GET', '/condominios/1/sugestoes-agrupamento', consulta],
+    ['POST', '/condominios/1/sugestoes-agrupamento/analisar', consulta],
+    ['POST', '/condominios/1/sugestoes-agrupamento/7/confirmacao', consulta],
+    ['POST', '/condominios/1/sugestoes-agrupamento/7/rejeicao', consulta],
+    ['GET', '/condominios/1/incidentes', consulta],
   ]) {
     for (const [nome, headers] of [
       ['sem Authorization', {}],
