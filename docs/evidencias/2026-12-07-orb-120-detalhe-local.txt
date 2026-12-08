@@ -37,3 +37,5 @@ Log da API: sem a chave, a senha ou os tokens.
 
 Não executado
 - Tela, produção, e no banco real: prestador, conta bloqueada e 503 (cobertos nos testes da API e, os dois primeiros, no pgTAP).
+
+Depois desta conferência, na revisão do #77, a migração 20261207161653_registro_da_ocorrencia foi renomeada para 20261208005232_registro_da_ocorrencia, para ficar depois da 20261207204357 do #71.

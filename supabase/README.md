@@ -377,7 +377,7 @@ Definido em `migrations/20261207204357_peso_prioridade.sql`. Cada categoria do c
 
 ## Quem registrou a ocorrência (ORB-120)
 
-Definido em `migrations/20261207161653_registro_da_ocorrencia.sql`: a função `registro_da_ocorrencia(p_id)`, `SECURITY DEFINER`, só para `authenticated`. Devolve `registrado_por` (`usuario_id` e `nome_completo`, sem telefone) ao síndico do condomínio com a conta ativa; para os outros, nenhuma linha. Sem `criado_por`, vem nulo. O contrato está em [CONTRATOS.md](../api/CONTRATOS.md#get-ocorrenciasnumero).
+Definido em `migrations/20261208005232_registro_da_ocorrencia.sql`: a função `registro_da_ocorrencia(p_id)`, `SECURITY DEFINER`, só para `authenticated`. Devolve `registrado_por` (`usuario_id` e `nome_completo`, sem telefone) ao síndico do condomínio com a conta ativa; para os outros, nenhuma linha. Sem `criado_por`, vem nulo. O contrato está em [CONTRATOS.md](../api/CONTRATOS.md#get-ocorrenciasnumero).
 
 ### O que os testes cobrem
 
