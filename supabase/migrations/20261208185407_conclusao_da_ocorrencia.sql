@@ -60,7 +60,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
              || CASE WHEN e.tipo = 'encaminhamento'
                      THEN jsonb_build_object('responsavel',
                             jsonb_build_object('usuario_id', e.responsavel_id, 'nome_completo', rp.nome_completo))
-                     ELSE jsonb_build_object('nota', e.nota) END AS item
+                     WHEN e.tipo = 'conclusao' THEN jsonb_build_object('nota', e.nota)
+                     ELSE '{}'::jsonb END AS item
       FROM public.eventos_ocorrencia e
       LEFT JOIN public.perfis a ON a.id = e.autor_id
       LEFT JOIN public.perfis rp ON rp.id = e.responsavel_id
@@ -118,7 +119,9 @@ BEGIN
     RAISE EXCEPTION 'Use no máximo 1000 caracteres.' USING ERRCODE = 'invalid_parameter_value';
   END IF;
 
-  -- dois pedidos ao mesmo tempo: o segundo espera aqui e já lê a conclusão do primeiro
+  -- dois pedidos ao mesmo tempo: o segundo espera aqui e já lê a conclusão do primeiro.
+  -- O responsável foi lido antes da trava porque hoje ele não muda (ORB-116: encaminhar não tem volta).
+  -- Quando existir a troca de responsável, reler o responsável aqui, depois do FOR UPDATE.
   SELECT o.status INTO v_status FROM public.ocorrencias o WHERE o.id = v_id FOR UPDATE;
   SELECT * INTO v_conclusao FROM public.eventos_ocorrencia e WHERE e.ocorrencia_id = v_id AND e.tipo = 'conclusao';
 
