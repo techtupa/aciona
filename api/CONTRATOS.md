@@ -712,7 +712,7 @@ Erros comuns:
 - 400 `dados_invalidos`, com `campos`;
 - 403 `sem_acesso`: não é síndico do condomínio (inclui morador, prestador, conta bloqueada e condomínio inexistente);
 - 404 `nao_encontrada`, com a mensagem "Sugestão não encontrada.": a sugestão não existe ou é de outro condomínio;
-- 503 `falha_consulta`.
+- 503 `falha_consulta` nas leituras e no `analisar`, e `falha_gravacao` na confirmação e na rejeição, como no encaminhamento e na conclusão.
 
 Formato de cada relato: `{ numero, local, resumo, status, criado_em }`, em ordem de `criado_em` crescente.
 
@@ -738,9 +738,10 @@ Formato de cada relato: `{ numero, local, resumo, status, criado_em }`, em ordem
 | 404 | `nao_encontrada` | a sugestão não existe, é de outro condomínio ou tem o `sugestao_id` fora do formato | `{"error":"nao_encontrada","mensagem":"Sugestão não encontrada."}` |
 | 405 | `method_not_allowed` | método que a rota não aceita. Traz `Allow` com os métodos dela e `OPTIONS` | `{"error":"method_not_allowed"}` |
 | 409 | `sugestao_alterada` | confirmação ou rejeição com a base diferente, ou de uma sugestão já decidida de outro jeito | `{"error":"sugestao_alterada"}` |
-| 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro desconhecido do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
+| 503 | `falha_consulta` | leituras e `analisar`: Supabase fora do ar ou sem resposta, erro desconhecido do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
+| 503 | `falha_gravacao` | confirmação e rejeição: Supabase fora do ar ou sem resposta, erro desconhecido do banco, API sem a configuração dele, ou sucesso do banco sem a linha esperada | `{"error":"falha_gravacao","mensagem":"Não foi possível salvar agora. Tente de novo.","recuperavel":true}` |
 
-Do erro do banco ao HTTP: `42501` vira 403 `sem_acesso`; `P0002`, 404 `nao_encontrada`; `22023`, 400 `dados_invalidos` (`campos.base`); `23505`, 409 `sugestao_alterada`; outro código, 503 `falha_consulta`.
+Do erro do banco ao HTTP: `42501` vira 403 `sem_acesso`; `P0002`, 404 `nao_encontrada`; `22023`, 400 `dados_invalidos` (`campos.base`); `23505`, 409 `sugestao_alterada`; outro código, 503 `falha_consulta` nas leituras e `falha_gravacao` na confirmação e na rejeição.
 
 ### GET /condominios/{condominio_id}/sugestoes-agrupamento
 
