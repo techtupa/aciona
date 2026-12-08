@@ -1,7 +1,7 @@
 // Textos da tela de responsáveis. Os do protótipo do ORB-58 ficam como estão; os outros foram combinados com o PO.
 export const TEXTOS = {
   carregando: 'Carregando…',
-  falhaConsulta: 'Não foi possível carregar os responsáveis. Tente de novo.',
+  falhaConsulta: 'Não foi possível carregar os responsáveis.',
   semResponsavel: 'Nenhum responsável configurado',
   semNome: 'Responsável sem nome cadastrado',
   semElegivel: 'Nenhuma pessoa elegível neste condomínio.',

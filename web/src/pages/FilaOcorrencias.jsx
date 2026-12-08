@@ -12,8 +12,8 @@ import {
     classificarOcorrencia,
 } from '../services/api'
 import { categoriasDasAreas } from '../ocorrencias/categorias'
-import { focoDepoisDeMostrarMais } from '../ocorrencias/fila'
-import { ACAO, leituraInicial, reducerDaLeitura } from '../responsaveis/estado'
+import { FALHA_AO_CARREGAR_A_FILA, focoDepoisDeMostrarMais } from '../ocorrencias/fila'
+import { ACAO_DA_LEITURA, leituraInicial, reducerDaLeitura } from '../leitura/estado'
 import './FilaOcorrencias.css'
 
 function toOccurrence(item) {
@@ -36,11 +36,9 @@ const loadingMessage = (
     </p>
 )
 
-const FALHA_DA_FILA = 'Não foi possível carregar a fila. Tente de novo.'
-
 const errorMessage = (
     <p className="occurrence-queue__empty" role="alert">
-        {FALHA_DA_FILA}
+        {FALHA_AO_CARREGAR_A_FILA}
     </p>
 )
 
@@ -54,7 +52,7 @@ function renderFalha(texto, { falhaId, tentando }, dispatch) {
             </p>
             <Button
                 variant="secondary"
-                onClick={() => dispatch({ tipo: ACAO.TENTAR_DE_NOVO })}
+                onClick={() => dispatch({ tipo: ACAO_DA_LEITURA.TENTAR_DE_NOVO })}
                 aria-disabled={tentando || undefined}
             >
                 Tentar novamente
@@ -155,7 +153,7 @@ function CondominiumQueue({ condominium, categories, titulo }) {
         fetchPage(condominium.id, 1).then((result) => {
             if (!active) return
             if (result.items) setQueue({ ...result, page: 1 })
-            dispatchFirstPage({ tipo: ACAO.LEITURA_RESPONDEU, resposta: result })
+            dispatchFirstPage({ tipo: ACAO_DA_LEITURA.RESPONDEU, resposta: result })
         })
         return () => {
             active = false
@@ -191,7 +189,7 @@ function CondominiumQueue({ condominium, categories, titulo }) {
     function renderOccurrences() {
         if (!queue) {
             return firstPage.resposta
-                ? renderFalha(FALHA_DA_FILA, firstPage, dispatchFirstPage)
+                ? renderFalha(FALHA_AO_CARREGAR_A_FILA, firstPage, dispatchFirstPage)
                 : loadingMessage
         }
 
@@ -270,12 +268,12 @@ function FilaOcorrencias() {
                 })
 
                 if (active) {
-                    dispatchCondominiums({ tipo: ACAO.LEITURA_RESPONDEU, resposta: response })
+                    dispatchCondominiums({ tipo: ACAO_DA_LEITURA.RESPONDEU, resposta: response })
                 }
             } catch {
                 if (active) {
                     dispatchCondominiums({
-                        tipo: ACAO.LEITURA_RESPONDEU,
+                        tipo: ACAO_DA_LEITURA.RESPONDEU,
                         resposta: { ok: false, status: 0, dados: null },
                     })
                 }
@@ -298,12 +296,12 @@ function FilaOcorrencias() {
                 const response = await buscarAreas(token)
 
                 if (active) {
-                    dispatchAreas({ tipo: ACAO.LEITURA_RESPONDEU, resposta: response })
+                    dispatchAreas({ tipo: ACAO_DA_LEITURA.RESPONDEU, resposta: response })
                 }
             } catch {
                 if (active) {
                     dispatchAreas({
-                        tipo: ACAO.LEITURA_RESPONDEU,
+                        tipo: ACAO_DA_LEITURA.RESPONDEU,
                         resposta: { ok: false, status: 0, dados: null },
                     })
                 }
@@ -388,7 +386,7 @@ function FilaOcorrencias() {
                             />
                         </>
                     ) : condominiumsResponse ? (
-                        renderFalha(FALHA_DA_FILA, condominiumsReading, dispatchCondominiums)
+                        renderFalha(FALHA_AO_CARREGAR_A_FILA, condominiumsReading, dispatchCondominiums)
                     ) : (
                         loadingMessage
                     )}

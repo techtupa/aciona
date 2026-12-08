@@ -17,10 +17,9 @@ import {
     ACAO,
     derivar,
     estadoInicial,
-    leituraInicial,
     reducer,
-    reducerDaLeitura,
 } from '../responsaveis/estado'
+import { ACAO_DA_LEITURA, leituraInicial, reducerDaLeitura } from '../leitura/estado'
 import { acaoDaCarga, acaoDasPessoas, acaoDoEnvio } from '../responsaveis/resultado'
 import { TEXTOS } from '../responsaveis/textos'
 import './Responsaveis.css'
@@ -181,7 +180,7 @@ function Responsaveis() {
             .then((token) => buscarMeusCondominios(token, { papel: 'sindico', porPagina: 100 }))
             .catch(() => ({ ok: false, status: 0, dados: null }))
             .then((resposta) => {
-                if (active) dispatch({ tipo: ACAO.LEITURA_RESPONDEU, resposta })
+                if (active) dispatch({ tipo: ACAO_DA_LEITURA.RESPONDEU, resposta })
             })
         return () => {
             active = false
@@ -245,7 +244,7 @@ function Responsaveis() {
                 <p key={falhaId} role="alert">{TEXTOS.falhaConsulta}</p>
                 <Button
                     variant="secondary"
-                    onClick={() => dispatch({ tipo: ACAO.TENTAR_DE_NOVO })}
+                    onClick={() => dispatch({ tipo: ACAO_DA_LEITURA.TENTAR_DE_NOVO })}
                     aria-disabled={tentando || undefined}
                 >
                     {TEXTOS.tentarNovamente}

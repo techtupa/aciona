@@ -22,7 +22,6 @@ export const ACAO = {
   ENVIAR: 'enviar',
   ENVIO_OK: 'envio_ok',
   ENVIO_FALHA: 'envio_falha',
-  LEITURA_RESPONDEU: 'leitura_respondeu',
 }
 
 export function estadoInicial(condominioId) {
@@ -319,19 +318,4 @@ export function derivar(estado) {
     salvarDesabilitado: ocupado || !escolhida,
     removerDesabilitado: ocupado || !areaDe(estado)?.responsavel,
   }
-}
-
-// Uma leitura com "Tentar novamente": os condomínios daqui e, na fila, também a primeira página e as
-// categorias. Na nova tentativa a resposta com falha continua, para o botão não sair da tela com o foco.
-// `falhaId` é a tentativa que respondeu por último.
-export function leituraInicial() {
-  return { resposta: null, tentativa: 0, tentando: false, falhaId: 0 }
-}
-
-export function reducerDaLeitura(estado, acao) {
-  if (acao.tipo === ACAO.TENTAR_DE_NOVO) {
-    if (estado.tentando) return estado
-    return { ...estado, tentativa: estado.tentativa + 1, tentando: true }
-  }
-  return { ...estado, resposta: acao.resposta, tentando: false, falhaId: estado.tentativa }
 }

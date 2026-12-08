@@ -4,10 +4,9 @@ import {
   ACAO,
   derivar,
   estadoInicial,
-  leituraInicial,
   reducer,
-  reducerDaLeitura,
 } from '../src/responsaveis/estado.js'
+import { TEXTOS } from '../src/responsaveis/textos.js'
 
 const JOAO = {
   designacao_id: 7,
@@ -913,24 +912,6 @@ describe('botões da lista de pessoas e o foco', () => {
   })
 })
 
-describe('leitura com nova tentativa', () => {
-  const FALHA = { ok: false, status: 503, dados: null }
-  const responder = (estado) => reducerDaLeitura(estado, { tipo: ACAO.LEITURA_RESPONDEU, resposta: FALHA })
-  const falhou = () => responder(leituraInicial())
-  const tentar = (estado) => reducerDaLeitura(estado, { tipo: ACAO.TENTAR_DE_NOVO })
-
-  test('na nova tentativa a falha continua na tela, e o segundo pedido não sai', () => {
-    const outra = tentar(falhou())
-    assert.equal(outra.resposta, FALHA)
-    assert.equal(outra.tentando, true)
-    assert.equal(outra.tentativa, 1)
-    assert.equal(tentar(outra), outra)
-  })
-
-  test('a resposta encerra a tentativa, e só uma nova falha muda o id do alerta', () => {
-    assert.equal(falhou().falhaId, 0)
-    const denovo = responder(tentar(falhou()))
-    assert.equal(denovo.tentando, false)
-    assert.equal(denovo.falhaId, 1)
-  })
+test('a falha de consulta é só a frase, porque o botão já convida a tentar', () => {
+  assert.equal(TEXTOS.falhaConsulta, 'Não foi possível carregar os responsáveis.')
 })

@@ -1,3 +1,5 @@
+export const FALHA_AO_CARREGAR_A_FILA = 'Não foi possível carregar a fila.'
+
 // Para onde vai o foco quando "Mostrar mais ocorrências" sai da tela. Com mais páginas o botão continua,
 // e o resultado é null; na última, é a primeira ocorrência que entrou ou, sem nenhuma, a última de antes.
 export function focoDepoisDeMostrarMais({ anteriores, novas, haMais }) {
