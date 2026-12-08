@@ -114,7 +114,7 @@ SELECT results_eq(
   'a conclusão vem também à parte, sem o tipo'
 );
 SELECT results_eq(
-  $$ SELECT historico -> 3 - 'tipo' = conclusao FROM historico_da_ocorrencia(current_setting('teste.completa')::int) $$,
+  $$ SELECT (historico -> 3) - 'tipo' = conclusao FROM historico_da_ocorrencia(current_setting('teste.completa')::int) $$,
   $$ VALUES (TRUE) $$,
   'a conclusão à parte é a mesma do histórico'
 );

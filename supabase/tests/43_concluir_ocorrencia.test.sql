@@ -162,7 +162,7 @@ SELECT throws_ok(
 
 -- a conclusão não muda o responsável, e encaminhar a resolvida continua recusado
 SELECT results_eq(
-  $$ SELECT responsavel ->> 'usuario_id' FROM encaminhamento_da_ocorrencia(id_do_numero(current_setting('teste.ana'))) $$,
+  $$ SELECT responsavel ->> 'usuario_id' FROM encaminhamento_da_ocorrencia((SELECT id FROM ocorrencias WHERE formatar_numero(id) = current_setting('teste.ana'))) $$,
   $$ VALUES ('00000000-0000-0000-0000-000000004305') $$,
   'a responsável continua a mesma depois da conclusão'
 );
@@ -184,6 +184,7 @@ SELECT throws_ok($$ SELECT * FROM concluir_ocorrencia(current_setting('teste.liv
   '22023', 'Descreva o que foi feito.', 'nota nula');
 SELECT throws_ok($$ SELECT * FROM concluir_ocorrencia(current_setting('teste.livre'), repeat('a', 1001)) $$,
   '22023', 'Use no máximo 1000 caracteres.', 'nota com 1001 caracteres');
+SET LOCAL request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000004307","role":"authenticated"}';
 SELECT results_eq(
   $$ SELECT char_length(conclusao ->> 'nota'), alterado
      FROM concluir_ocorrencia(current_setting('teste.carla'), '  ' || repeat('a', 1000) || E'\n') $$,
