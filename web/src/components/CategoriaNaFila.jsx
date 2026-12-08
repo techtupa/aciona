@@ -4,7 +4,7 @@ import { categoriaNaFila, categoriaVigente } from '../ocorrencias/categorias'
 import './CategoriaNaFila.css'
 
 // ORB-94: a categoria compacta da fila, na tabela e no cartão. O chip mostra a categoria em texto;
-// "Revisar categoria" abre o CategoriaEditor. Ao salvar, o editor fecha e o foco volta para o chip.
+// o botão ("Classificar categoria" ou "Revisar categoria") abre o CategoriaEditor. Ao salvar, o editor fecha e o foco volta para o chip.
 function CategoriaNaFila({ id, classificacao, categorias, onSalvar, complemento }) {
     const [aberto, setAberto] = useState(false)
     const chip = useRef(null)
@@ -38,7 +38,7 @@ function CategoriaNaFila({ id, classificacao, categorias, onSalvar, complemento 
                         aria-controls={aberto ? id : undefined}
                         onClick={() => setAberto(!aberto)}
                     >
-                        Revisar categoria
+                        {tela.acao}
                     </button>
                 )}
             </div>
