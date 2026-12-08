@@ -6,6 +6,7 @@ const INDISPONIVEL = {
   estado: 'indisponivel',
   rotulo: 'Prioridade sugerida pela IA',
   titulo: 'Prioridade indisponível',
+  curto: 'Prioridade indisponível',
   texto: null,
   urgente: false,
 }
@@ -17,6 +18,7 @@ test('sugerida mostra o nome e o motivo, sem destaque fora do urgente', () => {
       estado: 'sugerida',
       rotulo: 'Prioridade sugerida pela IA',
       titulo: 'Alta',
+      curto: 'IA · Alta',
       texto: 'A água continua espalhando pelo piso.',
       urgente: false,
     },
@@ -41,6 +43,7 @@ test('revisão humana mostra o que esclarecer', () => {
       estado: 'revisao_humana',
       rotulo: 'Prioridade sugerida pela IA',
       titulo: 'Revisão humana',
+      curto: 'Revisão humana',
       texto: 'Diga se há outro elevador funcionando.',
       urgente: false,
     },
@@ -54,6 +57,7 @@ test('desatualizada tem frase fixa e ignora um motivo que venha junto', () => {
       estado: 'desatualizada',
       rotulo: 'Prioridade sugerida pela IA',
       titulo: 'Sugestão desatualizada',
+      curto: 'Sugestão desatualizada',
       texto: 'O relato foi atualizado após a análise.',
       urgente: false,
     },
@@ -80,5 +84,21 @@ test('sugerida sem nome aparece como indisponível', () => {
 test('o urgente só vale para sugerida', () => {
   for (const estado of ['revisao_humana', 'desatualizada', 'indisponivel']) {
     assert.equal(prioridadeNaFila({ estado, nivel: 'urgente', nome: 'Urgente', motivo: 'x' }).urgente, false, estado)
+  }
+})
+
+// Etapa 2: o cartão do mobile mostra a forma curta, como no protótipo ("IA · Alta").
+test('a forma curta do cartão diz que o nível é da IA', () => {
+  assert.equal(prioridadeNaFila({ estado: 'sugerida', nivel: 'urgente', nome: 'Urgente', motivo: 'x' }).curto, 'IA · Urgente')
+  assert.equal(prioridadeNaFila({ estado: 'sugerida', nivel: 'media', nome: 'Média', motivo: 'x' }).curto, 'IA · Média')
+})
+
+test('sem nível, a forma curta é o próprio estado', () => {
+  for (const [estado, curto] of [
+    ['revisao_humana', 'Revisão humana'],
+    ['desatualizada', 'Sugestão desatualizada'],
+    ['indisponivel', 'Prioridade indisponível'],
+  ]) {
+    assert.equal(prioridadeNaFila({ estado, nivel: null, nome: null, motivo: 'x' }).curto, curto, estado)
   }
 })
