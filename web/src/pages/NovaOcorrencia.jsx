@@ -9,7 +9,7 @@ import Textarea from '../components/Textarea'
 import PerguntasComplementares from '../components/PerguntasComplementares'
 import { lerToken, supabase } from '../lib/supabase'
 import { LIMITE_DESCRICAO, LIMITE_LOCAL } from '../ocorrencias/perguntas'
-import { condominiosDeOcorrencia } from '../ocorrencias/papeis'
+import { PAPEIS_DE_OCORRENCIA } from '../ocorrencias/papeis'
 import { ACAO, derivar, estadoInicial, reducer } from '../ocorrencias/fluxo'
 import {
     buscarMeusCondominios,
@@ -115,7 +115,10 @@ function NovaOcorrencia() {
                 return
             }
 
-            const resposta = await buscarMeusCondominios(token)
+            const resposta = await buscarMeusCondominios(token, {
+                papel: PAPEIS_DE_OCORRENCIA.join(','),
+                porPagina: 100,
+            })
             if (!ativo) return
 
             if (resposta.status === 401) {
@@ -125,8 +128,8 @@ function NovaOcorrencia() {
                 return
             }
 
-            const lista = resposta.dados?.condominios
-            if (!resposta.ok || !Array.isArray(lista)) {
+            const condominios = resposta.dados?.condominios
+            if (!resposta.ok || !Array.isArray(condominios)) {
                 setEstadoCondominio({
                     param: condominioParam,
                     carregando: false,
@@ -137,7 +140,6 @@ function NovaOcorrencia() {
                 return
             }
 
-            const condominios = condominiosDeOcorrencia(lista)
             if (condominios.length === 0) {
                 await supabase.auth.signOut({ scope: 'local' })
                 if (!ativo) return

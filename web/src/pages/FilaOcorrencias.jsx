@@ -11,14 +11,8 @@ import {
     buscarAreas,
     classificarOcorrencia,
 } from '../services/api'
+import { categoriasDasAreas } from '../ocorrencias/categorias'
 import './FilaOcorrencias.css'
-
-// Situação como a API devolve → situação como o OccurrenceItem espera.
-const STATUS_BY_API = {
-    registrada: 'registered',
-    em_andamento: 'progress',
-    resolvida: 'resolved',
-}
 
 function toOccurrence(item) {
     return {
@@ -26,9 +20,10 @@ function toOccurrence(item) {
         number: item.numero,
         summary: item.resumo,
         location: item.local,
-        status: STATUS_BY_API[item.status],
+        status: item.status,
         createdAt: item.criado_em,
         classification: item.classificacao,
+        responsible: item.responsavel,
     }
 }
 
@@ -213,7 +208,10 @@ function FilaOcorrencias() {
         async function loadCondominiums() {
             try {
                 const token = await lerToken()
-                const response = await buscarMeusCondominios(token)
+                const response = await buscarMeusCondominios(token, {
+                    papel: 'sindico',
+                    porPagina: 100,
+                })
 
                 if (active) {
                     setCondominiumsResponse(response)
@@ -267,25 +265,15 @@ function FilaOcorrencias() {
     const list = condominiumsResponse?.dados?.condominios
     const condominiums =
         condominiumsResponse?.ok && Array.isArray(list)
-            ? list
-                .filter((condominium) => condominium.papel === 'sindico')
-                .map((condominium) => ({
-                    id: String(condominium.id),
-                    name: condominium.nome,
-                }))
+            ? list.map((condominium) => ({
+                id: String(condominium.id),
+                name: condominium.nome,
+            }))
             : null
 
-    const categories =
-        areasResponse?.ok && Array.isArray(areasResponse.dados?.areas)
-            ? areasResponse.dados.areas.flatMap((area) =>
-                (Array.isArray(area.categorias) ? area.categorias : []).map(
-                    (category) => ({
-                        ...category,
-                        areaNome: area.nome,
-                    }),
-                ),
-            )
-            : []
+    const categories = areasResponse?.ok
+        ? categoriasDasAreas(areasResponse.dados?.areas)
+        : []
     const requestedId = searchParams.get('condominio')
     const selectedCondominium =
         condominiums?.find((condominium) => condominium.id === requestedId) ??

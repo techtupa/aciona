@@ -13,25 +13,37 @@ import {
     definirResponsavel,
     removerResponsavel,
 } from '../services/api'
-import { buscarTodasElegiveis } from '../responsaveis/elegiveis'
 import { ACAO, derivar, estadoInicial, reducer } from '../responsaveis/estado'
-import { acaoDaCarga, acaoDoEnvio } from '../responsaveis/resultado'
+import { acaoDaCarga, acaoDasPessoas, acaoDoEnvio } from '../responsaveis/resultado'
 import { TEXTOS } from '../responsaveis/textos'
 import './Responsaveis.css'
 
-// Lê responsáveis e pessoas elegíveis do condomínio e devolve a ação para o reducer.
+// Lê os responsáveis e o total de pessoas elegíveis do condomínio e devolve a ação para o reducer.
 async function carregar(condominioId, cargaId) {
     try {
         const token = await lerToken()
         const [responsaveis, elegiveis] = await Promise.all([
             buscarResponsaveis(token, condominioId),
-            buscarTodasElegiveis((pagina) =>
-                buscarPessoasElegiveis(token, condominioId, pagina),
-            ),
+            buscarPessoasElegiveis(token, condominioId, { porPagina: 1 }),
         ])
         return acaoDaCarga(cargaId, responsaveis, elegiveis)
     } catch {
         return { tipo: ACAO.CARREGAR_FALHA, cargaId, status: 0 }
+    }
+}
+
+// Lê a página pedida das pessoas que atendem a área e devolve a ação para o reducer.
+async function carregarPessoas(condominioId, pedido) {
+    try {
+        const token = await lerToken()
+        const resposta = await buscarPessoasElegiveis(token, condominioId, {
+            areaId: pedido.areaId,
+            pagina: pedido.pagina,
+            porPagina: 100,
+        })
+        return acaoDasPessoas(pedido, resposta)
+    } catch {
+        return acaoDasPessoas(pedido, { ok: false, status: 0, dados: null })
     }
 }
 
@@ -73,6 +85,17 @@ function ResponsaveisDoCondominio({ condominium }) {
         }
     }, [condominium.id, estado.cargaId])
 
+    useEffect(() => {
+        if (!estado.pedidoDaLista) return undefined
+        let active = true
+        carregarPessoas(condominium.id, estado.pedidoDaLista).then((acao) => {
+            if (active) dispatch(acao)
+        })
+        return () => {
+            active = false
+        }
+    }, [condominium.id, estado.pedidoDaLista])
+
     // O pedido sai daqui, e não de um efeito, para não ir duas vezes no StrictMode.
     function enviar(envio) {
         const acao = { tipo: ACAO.ENVIAR, envio }
@@ -104,7 +127,7 @@ function ResponsaveisDoCondominio({ condominium }) {
                         variant="secondary"
                         onClick={() => dispatch({ tipo: ACAO.TENTAR_DE_NOVO })}
                     >
-                        Tentar de novo
+                        {TEXTOS.tentarDeNovo}
                     </Button>
                 </div>
             )}
@@ -117,6 +140,7 @@ function ResponsaveisDoCondominio({ condominium }) {
                         onPessoa={(pessoaId) =>
                             dispatch({ tipo: ACAO.SELECIONAR_PESSOA, pessoaId })
                         }
+                        onPedirPessoas={() => dispatch({ tipo: ACAO.PEDIR_PESSOAS })}
                         onSalvar={() => enviar('salvar')}
                         onRemover={() => enviar('remover')}
                     />
@@ -135,7 +159,7 @@ function Responsaveis() {
     useEffect(() => {
         let active = true
         lerToken()
-            .then((token) => buscarMeusCondominios(token))
+            .then((token) => buscarMeusCondominios(token, { papel: 'sindico', porPagina: 100 }))
             .catch(() => ({ ok: false, status: 0, dados: null }))
             .then((resposta) => {
                 if (active) setCondominiumsResponse(resposta)
@@ -153,12 +177,10 @@ function Responsaveis() {
     const list = condominiumsResponse?.dados?.condominios
     const condominiums =
         condominiumsResponse?.ok && Array.isArray(list)
-            ? list
-                .filter((condominium) => condominium.papel === 'sindico')
-                .map((condominium) => ({
-                    id: String(condominium.id),
-                    name: condominium.nome,
-                }))
+            ? list.map((condominium) => ({
+                id: String(condominium.id),
+                name: condominium.nome,
+            }))
             : null
 
     const requestedId = searchParams.get('condominio')
@@ -204,7 +226,7 @@ function Responsaveis() {
             <div className="responsaveis__estado">
                 <p role="alert">{TEXTOS.falhaConsulta}</p>
                 <Button variant="secondary" onClick={tentarDeNovo}>
-                    Tentar de novo
+                    {TEXTOS.tentarDeNovo}
                 </Button>
             </div>
         )

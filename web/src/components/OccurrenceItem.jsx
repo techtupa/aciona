@@ -1,29 +1,21 @@
 
-import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import StatusBadge from './StatusBadge'
+import CategoriaEditor from './CategoriaEditor'
 import './OccurrenceItem.css'
-import { MapPin } from 'lucide-react'
+import { ChevronRight, MapPin } from 'lucide-react'
+import { STATUS } from '../ocorrencias/status'
+import { textoDoResponsavelNaFila } from '../encaminhamento/textos'
+import { categoriaVigente, rotuloDaClassificacao } from '../ocorrencias/categorias'
 
 function OccurrenceItem({
     occurrence,
     categories = [],
     onClassify,
 }) {
-    const statusLabels = {
-        registered: 'Registrada',
-        progress: 'Em atendimento',
-        resolved: 'Resolvida',
-    }
+    const status = STATUS[occurrence.status]
 
     const classification = occurrence.classification
-
-    const [selectedCategory, setSelectedCategory] = useState(
-        classification?.categoria?.slug ??
-        classification?.sugestao?.slug ??
-        '',
-    )
-    const [saving, setSaving] = useState(false)
-    const [classificationError, setClassificationError] = useState('')
 
     const formattedDate = new Intl.DateTimeFormat('pt-BR', {
         day: '2-digit',
@@ -31,83 +23,11 @@ function OccurrenceItem({
         year: 'numeric',
     }).format(new Date(occurrence.createdAt))
 
-    async function handleClassification() {
-        if (!selectedCategory || saving) return
-
-        setSaving(true)
-        setClassificationError('')
-
-        try {
-            const result = await onClassify(
-                occurrence.number,
-                selectedCategory,
-            )
-
-            if (!result?.ok) {
-                setClassificationError(
-                    'Não foi possível salvar a categoria. Tente novamente.',
-                )
-            }
-        } catch {
-            setClassificationError(
-                'Não foi possível salvar a categoria. Tente novamente.',
-            )
-        } finally {
-            setSaving(false)
-        }
-    }
-
-    function renderCategoryEditor() {
-        return (
-            <div className="occurrence-item__category-editor">
-                <label htmlFor={`category-${occurrence.id}`}>
-                    Escolha a categoria
-                </label>
-
-                <select
-                    id={`category-${occurrence.id}`}
-                    value={selectedCategory}
-                    onChange={(event) => {
-                        setSelectedCategory(event.target.value)
-                        setClassificationError('')
-                    }}
-                    disabled={saving || categories.length === 0}
-                >
-                    <option value="">Selecione uma categoria</option>
-
-                    {categories.map((category) => (
-                        <option key={category.slug} value={category.slug}>
-                            {category.areaNome} — {category.nome}
-                        </option>
-                    ))}
-                </select>
-
-                <button
-                    type="button"
-                    onClick={handleClassification}
-                    disabled={saving || !selectedCategory}
-                >
-                    {saving ? 'Salvando…' : 'Salvar categoria'}
-                </button>
-
-                {classificationError && (
-                    <p role="alert">{classificationError}</p>
-                )}
-
-                {categories.length === 0 && (
-                    <p role="status">
-                        Não foi possível carregar as categorias.
-                    </p>
-                )}
-            </div>
-        )
-    }
-
     function renderClassification() {
         if (classification?.estado === 'a_classificar') {
             return (
                 <div className="occurrence-item__classification">
-                    <strong>A classificar</strong>
+                    <strong>{rotuloDaClassificacao(classification.estado)}</strong>
                 </div>
             )
         }
@@ -118,7 +38,7 @@ function OccurrenceItem({
         ) {
             return (
                 <div className="occurrence-item__classification">
-                    <span>Categoria sugerida pela IA</span>
+                    <span>{rotuloDaClassificacao(classification.estado)}</span>
                     <strong>{classification.sugestao.nome}</strong>
                     {classification.sugestao.motivo && (
                         <p>{classification.sugestao.motivo}</p>
@@ -133,11 +53,7 @@ function OccurrenceItem({
         ) {
             return (
                 <div className="occurrence-item__classification">
-                    <span>
-                        {classification.estado === 'confirmada'
-                            ? 'Categoria confirmada'
-                            : 'Categoria corrigida pelo síndico'}
-                    </span>
+                    <span>{rotuloDaClassificacao(classification.estado)}</span>
                     <strong>{classification.categoria.nome}</strong>
                 </div>
             )
@@ -145,7 +61,7 @@ function OccurrenceItem({
 
         return (
             <div className="occurrence-item__classification">
-                <span>Classificação indisponível</span>
+                <span>{rotuloDaClassificacao()}</span>
             </div>
         )
     }
@@ -158,7 +74,14 @@ function OccurrenceItem({
             return null
         }
 
-        return renderCategoryEditor()
+        return (
+            <CategoriaEditor
+                id={`category-${occurrence.id}`}
+                categorias={categories}
+                inicial={categoriaVigente(classification)?.slug ?? ''}
+                onSalvar={(slug) => onClassify(occurrence.number, slug)}
+            />
+        )
     }
 
     return (
@@ -174,7 +97,11 @@ function OccurrenceItem({
 
                 <div className="occurrence-item__location">
                     <MapPin size={16} aria-hidden="true" />
-                    <span>{occurrence.location}</span>
+                    <span>
+                        {[occurrence.location, textoDoResponsavelNaFila(occurrence.responsible)]
+                            .filter(Boolean)
+                            .join(' · ')}
+                    </span>
                 </div>
 
                 {renderClassification()}
@@ -182,14 +109,22 @@ function OccurrenceItem({
             </div>
 
             <div className="occurrence-item__details">
-                <StatusBadge status={occurrence.status}>
-                    {statusLabels[occurrence.status]}
+                <StatusBadge status={status?.variante}>
+                    {status?.rotulo}
                 </StatusBadge>
 
                 <time dateTime={occurrence.createdAt}>
                     {formattedDate}
                 </time>
             </div>
+
+            <Link
+                className="occurrence-item__open"
+                to={`/ocorrencias/${occurrence.number}`}
+                aria-label={`Abrir ocorrência ${occurrence.number}`}
+            >
+                <ChevronRight size={20} aria-hidden="true" />
+            </Link>
         </article>
     )
 }
