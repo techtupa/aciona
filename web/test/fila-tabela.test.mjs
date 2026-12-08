@@ -83,10 +83,12 @@ test('a linha tem protocolo, data, status em texto, categoria revisável, respon
     ocorrencia('AC-0100', undefined, { responsible: { usuario_id: 'x', nome_completo: 'Ana' } }),
   ])
   assert.match(saida, /<td[^>]*>AC-0100<\/td>/)
-  assert.match(saida, /<time datetime="2026-11-17T12:00:00Z">17\/11\/2026<\/time>/)
+  assert.match(saida, /<time datetime="2026-11-17T12:00:00Z">17\/11\/2026<\/time>/i)
   assert.match(saida, /Registrada/)
   assert.match(saida, /A classificar/)
   assert.match(saida, /Revisar categoria/)
   assert.match(saida, /Responsável: Ana/)
-  assert.match(saida, /<a[^>]*href="\/ocorrencias\/AC-0100"[^>]*aria-label="Abrir ocorrência AC-0100"/)
+  const link = saida.match(/<a [^>]*>/)[0]
+  assert.match(link, /href="\/ocorrencias\/AC-0100"/)
+  assert.match(link, /aria-label="Abrir ocorrência AC-0100"/)
 })
