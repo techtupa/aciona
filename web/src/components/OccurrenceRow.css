@@ -15,6 +15,10 @@
     padding-left: var(--spacing-24);
 }
 
+.occurrence-row td:last-child {
+    padding-right: var(--spacing-8);
+}
+
 .occurrence-row__occurrence {
     display: flex;
     flex-direction: column;

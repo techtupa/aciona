@@ -51,12 +51,13 @@
     padding-left: var(--spacing-24);
 }
 
-.occurrence-table__col-occurrence { width: 32%; }
+/* A Ocorrência fica com o que sobra. O "›" tem largura fixa: o link de 44 px e o anel de foco cabem
+   inteiros na célula, sem o overflow: hidden da tabela cortar o anel. */
 .occurrence-table__col-priority { width: 28%; }
 .occurrence-table__col-number { width: 10%; }
 .occurrence-table__col-date { width: 10%; }
 .occurrence-table__col-status { width: 15%; }
-.occurrence-table__col-open { width: 5%; }
+.occurrence-table__col-open { width: 64px; }
 
 .occurrence-table__hidden {
     position: absolute;
