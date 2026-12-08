@@ -22,6 +22,8 @@ const {
 } = process.env;
 const condominioId = Number(process.env.TESTE_CONDOMINIO_ID ?? '1');
 const SERVIDOR = fileURLToPath(new URL('./server.mjs', import.meta.url));
+// A API sobe sem nenhuma variável OPENAI_*: ao abrir a fila, o lote chamaria a IA.
+const SEM_IA = Object.fromEntries(Object.entries(process.env).filter(([nome]) => !nome.startsWith('OPENAI_')));
 
 // Só banco local: não há rota para apagar o que o roteiro registra.
 assert.ok(SUPABASE_URL, 'Informe SUPABASE_URL (veja o api/.env.example).');
@@ -55,7 +57,7 @@ async function portaLivre() {
 async function subirApi() {
   const porta = await portaLivre();
   const processo = spawn(process.execPath, [SERVIDOR], {
-    env: { ...process.env, OPENAI_BASE_URL: '', OPENAI_API_KEY: '', PORT: String(porta) },
+    env: { ...SEM_IA, PORT: String(porta) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   process.on('exit', () => processo.kill());
