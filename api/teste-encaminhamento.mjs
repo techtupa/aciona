@@ -33,6 +33,8 @@ const {
 const condominioId = Number(process.env.TESTE_CONDOMINIO_ID ?? '1');
 const SERVIDOR = fileURLToPath(new URL('./server.mjs', import.meta.url));
 const temIa = Boolean(process.env.OPENAI_BASE_URL && process.env.OPENAI_API_KEY && process.env.OPENAI_MODEL);
+// A API principal sobe sem nenhuma variável OPENAI_*: ao abrir a fila, o lote chamaria a IA.
+const SEM_IA = Object.fromEntries(Object.entries(process.env).filter(([nome]) => !nome.startsWith('OPENAI_')));
 
 // Só banco local: o roteiro grava o que não se desfaz.
 for (const [nome, endereco] of Object.entries({ SUPABASE_URL, TESTE_DB_URL })) {
@@ -60,10 +62,10 @@ async function portaLivre() {
   return port;
 }
 
-async function subirApi(nome, ambienteExtra) {
+async function subirApi(nome, ambiente) {
   const porta = await portaLivre();
   const processo = spawn(process.execPath, [SERVIDOR], {
-    env: { ...process.env, ...ambienteExtra, PORT: String(porta) },
+    env: { ...ambiente, PORT: String(porta) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   process.on('exit', () => processo.kill());
@@ -182,7 +184,7 @@ console.log(`Roteiro ORB-118 — ${new Date().toISOString()}`);
 console.log(`Supabase: ${SUPABASE_URL} | condomínio do Vista: ${condominioId}` +
   ` | modelo: ${temIa ? process.env.OPENAI_MODEL : '(sem IA)'}\n`);
 
-const api = await subirApi('sem IA', { OPENAI_BASE_URL: '', OPENAI_API_KEY: '' });
+const api = await subirApi('sem IA', SEM_IA);
 const tokens = {};
 const numeros = {};
 let areas = [];
@@ -370,7 +372,7 @@ await caso('6c. escolha manual: sem categoria decidida nem sugerida', async () =
 
 const NOME_IA = '7. só com a sugestão da IA: a sugestão de responsável sai da categoria sugerida';
 if (temIa) {
-  const comIa = await subirApi('com IA', {});
+  const comIa = await subirApi('com IA', process.env);
   await caso(NOME_IA, async () => {
     const numero = await registrar('H', 'a lâmpada do corredor está queimada e fica escuro à noite.', comIa);
     const { status, corpo } = await json(await comIa.pedir(`/ocorrencias/${numero}/sugestao-categoria`, {
