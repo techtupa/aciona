@@ -61,6 +61,7 @@ test('a sugerida mostra o motivo da IA abaixo do chip', () => {
   const saida = html({ estado: 'sugerida', sugestao: { slug: 'eletrica', nome: 'Elétrica', motivo: 'Lâmpada queimada no hall.' }, categoria: null })
   assert.match(saida, /<p class="categoria-na-fila__motivo">Lâmpada queimada no hall\.<\/p>/)
   assert.ok(saida.indexOf('categoria-na-fila__chip') < saida.indexOf('categoria-na-fila__motivo'))
+  assert.ok(saida.indexOf('categoria-na-fila__motivo') < saida.indexOf('Revisar categoria'), 'o motivo vem logo abaixo do chip, antes do botão')
 })
 
 test('sem motivo, não há o parágrafo', () => {
