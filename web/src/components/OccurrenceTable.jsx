@@ -4,12 +4,15 @@ import './OccurrenceTable.css'
 // ORB-94: a fila em tabela no desktop, como no protótipo. A ordem é a que a API devolve.
 function OccurrenceTable({ condominiumName, total, occurrences, categories, onClassify }) {
     return (
-        <table className="occurrence-table">
+        <div className="occurrence-table">
+        <table className="occurrence-table__table">
             <caption>
-                <span className="occurrence-table__condominium">{condominiumName}</span>
-                <span className="occurrence-table__total" role="status">
-                    {total === 1 ? '1 ocorrência' : `${total} ocorrências`}
-                </span>
+                <div className="occurrence-table__caption">
+                    <span className="occurrence-table__condominium">{condominiumName}</span>
+                    <span className="occurrence-table__total" role="status">
+                        {total === 1 ? '1 ocorrência' : `${total} ocorrências`}
+                    </span>
+                </div>
             </caption>
 
             <colgroup>
@@ -43,6 +46,7 @@ function OccurrenceTable({ condominiumName, total, occurrences, categories, onCl
                 ))}
             </tbody>
         </table>
+        </div>
     )
 }
 

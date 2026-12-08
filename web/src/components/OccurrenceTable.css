@@ -1,26 +1,29 @@
 /* ORB-94: a fila em tabela no desktop (a partir de 1024 px). */
 .occurrence-table {
-    width: 100%;
-    table-layout: fixed;
-    border-collapse: separate;
-    border-spacing: 0;
     overflow: hidden;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     background-color: var(--color-background);
 }
 
-.occurrence-table caption {
+.occurrence-table__table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+}
+
+/* A legenda fica no topo, como a primeira linha do protótipo: condomínio à esquerda, total à direita. */
+.occurrence-table__table caption {
+    caption-side: top;
+    padding: var(--spacing-20) var(--spacing-24) var(--spacing-8);
+    text-align: left;
+}
+
+.occurrence-table__caption {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--spacing-16);
-    padding: var(--spacing-20) var(--spacing-24) var(--spacing-8);
-    border: 1px solid var(--color-border);
-    border-bottom: none;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    background-color: var(--color-background);
-    text-align: left;
 }
 
 .occurrence-table__condominium {
@@ -35,7 +38,7 @@
 }
 
 /* O cabeçalho das colunas fica discreto: o protótipo não o mostra, mas a tabela precisa dele. */
-.occurrence-table th {
+.occurrence-table__table th {
     padding: var(--spacing-8) var(--spacing-12) var(--spacing-12);
     border-bottom: 1px solid var(--color-border);
     color: var(--color-text-secondary);
@@ -44,15 +47,15 @@
     text-align: left;
 }
 
-.occurrence-table th:first-child {
+.occurrence-table__table th:first-child {
     padding-left: var(--spacing-24);
 }
 
 .occurrence-table__col-occurrence { width: 32%; }
 .occurrence-table__col-priority { width: 28%; }
-.occurrence-table__col-number { width: 11%; }
-.occurrence-table__col-date { width: 11%; }
-.occurrence-table__col-status { width: 13%; }
+.occurrence-table__col-number { width: 10%; }
+.occurrence-table__col-date { width: 10%; }
+.occurrence-table__col-status { width: 15%; }
 .occurrence-table__col-open { width: 5%; }
 
 .occurrence-table__hidden {

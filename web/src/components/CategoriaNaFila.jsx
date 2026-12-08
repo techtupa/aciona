@@ -28,6 +28,8 @@ function CategoriaNaFila({ id, classificacao, categorias, onSalvar, complemento 
             <div className="categoria-na-fila__linha">
                 <span ref={chip} tabIndex={-1} className={classeDoChip}>{tela.texto}</span>
 
+                {complemento && <span className="categoria-na-fila__complemento">{complemento}</span>}
+
                 {tela.revisavel && (
                     <button
                         type="button"
@@ -39,8 +41,6 @@ function CategoriaNaFila({ id, classificacao, categorias, onSalvar, complemento 
                         Revisar categoria
                     </button>
                 )}
-
-                {complemento && <span className="categoria-na-fila__complemento">{complemento}</span>}
             </div>
 
             {tela.revisavel && aberto && (
