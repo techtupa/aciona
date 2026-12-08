@@ -17,6 +17,10 @@ SELECT is(
   pg_get_function_result('public.registrar_sugestao_agrupamento(int, text[], text, text)'::regprocedure),
   'TABLE(sugestao_id integer, alterado boolean)', 'devolve a sugestão e se algo mudou');
 
+-- o seed traz uma sugestão pendente (ORB-91): o teste parte sem nenhuma, só dentro desta transação
+DELETE FROM sugestao_agrupamento_ocorrencias;
+DELETE FROM sugestoes_agrupamento;
+
 -- Vista: Sérgio (síndico), Sandra (síndica bloqueada), Marta (moradora), Paulo (prestador). Aurora: Tânia (síndica).
 INSERT INTO auth.users (id, banned_until) VALUES
   ('00000000-0000-0000-0000-000000004701', NULL),

@@ -57,6 +57,10 @@ SELECT table_privs_are('public', 'incidente_ocorrencias', 'authenticated', ARRAY
 SELECT table_privs_are('public', 'incidentes', 'anon', ARRAY[]::text[], 'anon não tem acesso nenhum');
 SELECT table_privs_are('public', 'sugestoes_agrupamento', 'anon', ARRAY[]::text[], 'nem às sugestões');
 
+-- o seed traz uma sugestão pendente (ORB-91): o teste parte sem nenhuma, só dentro desta transação
+DELETE FROM sugestao_agrupamento_ocorrencias;
+DELETE FROM sugestoes_agrupamento;
+
 -- Vista: Sérgio (síndico), Sandra (síndica bloqueada), Marta (moradora que registra), Paulo (prestador).
 -- Aurora: Tânia (síndica).
 INSERT INTO auth.users (id, banned_until) VALUES

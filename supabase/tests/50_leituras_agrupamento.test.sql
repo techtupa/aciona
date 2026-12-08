@@ -29,6 +29,10 @@ SELECT is(
   'TABLE(id integer, titulo text, motivo text, criado_em timestamp with time zone, confirmado_por jsonb, relatos jsonb)',
   'incidentes_ativos devolve o formato do contrato');
 
+-- o seed traz uma sugestão pendente (ORB-91): o teste parte sem nenhuma, só dentro desta transação
+DELETE FROM sugestao_agrupamento_ocorrencias;
+DELETE FROM sugestoes_agrupamento;
+
 -- Vista: Sérgio (síndico), Sandra (síndica bloqueada), Marta (moradora), Paulo (prestador), Otávio (síndico sem
 -- perfil), Ivo (síndico que sai do Auth). Aurora: Tânia (síndica).
 INSERT INTO auth.users (id, banned_until) VALUES
