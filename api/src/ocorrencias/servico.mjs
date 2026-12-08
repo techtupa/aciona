@@ -504,10 +504,12 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       const { linha, falha } = await lerComoSindico(token, id, repositorio.buscarCabecalho);
       if (falha) return { falha };
 
-      const relato = await repositorio.buscarRelatoCompleto(token, id);
+      const [relato, registro] = await Promise.all([
+        repositorio.buscarRelatoCompleto(token, id),
+        repositorio.buscarRegistro(token, id),
+      ]);
       if (relato.falha) return relato;
       if (relato.dados.length === 0) return { falha: 'nao_encontrada' };
-      const registro = await repositorio.buscarRegistro(token, id);
       if (registro.falha) return registro;
       const { registrado_por = null } = registro.dados[0] ?? {};
       return { resposta: { ...linha, ...relato.dados[0], registrado_por } };

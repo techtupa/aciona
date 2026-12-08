@@ -1,6 +1,7 @@
 // ORB-120: regras da consulta do relato completo, com repositório falso.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 import { criarServicoOcorrencias } from '../src/ocorrencias/servico.mjs';
 
 const LINHA = { numero: 'AC-0042', condominio_id: 7, status: 'registrada' };
@@ -39,12 +40,9 @@ describe('consultarDetalhe', () => {
   test('o síndico recebe o cabeçalho, o relato e quem registrou, com o papel conferido no condomínio da ocorrência', async () => {
     const { resultado, chamadas } = await consultar({});
     assert.deepEqual(resultado, { resposta: { ...LINHA, ...RELATO, registrado_por: AUTORA } });
-    assert.deepEqual(chamadas, [
-      ['buscarCabecalho', 'token', 42],
-      ['buscarVinculo', 'token', 7],
-      ['buscarRelatoCompleto', 'token', 42],
-      ['buscarRegistro', 'token', 42],
-    ]);
+    // O papel é conferido antes; o relato e o registro saem juntos, sem ordem entre si.
+    assert.deepEqual(chamadas.slice(0, 2), [['buscarCabecalho', 'token', 42], ['buscarVinculo', 'token', 7]]);
+    assert.deepEqual(chamadas.slice(2).sort(), [['buscarRegistro', 'token', 42], ['buscarRelatoCompleto', 'token', 42]]);
   });
 
   for (const [nome, linhas] of [['sem quem registrou', [{ registrado_por: null }]], ['sem linha do banco', []]]) {
@@ -76,11 +74,34 @@ describe('consultarDetalhe', () => {
     assert.equal(chamadas.length, 0);
   });
 
-  test('relato que some depois das conferências é nao_encontrada, sem ler quem registrou', async () => {
-    const { resultado, chamadas } = await consultar({ buscarRelatoCompleto: { dados: [] } });
-    assert.deepEqual(resultado, { falha: 'nao_encontrada' });
-    assert.equal(chamadas.at(-1)[0], 'buscarRelatoCompleto');
+  test('pede quem registrou sem esperar o relato', async () => {
+    const relato = Promise.withResolvers();
+    const repositorio = repositorioFalso({
+      buscarCabecalho: { dados: [LINHA] },
+      buscarVinculo: { dados: [{ papel: 'sindico' }] },
+      buscarRelatoCompleto: relato.promise,
+      buscarRegistro: { dados: [] },
+    });
+    const consulta = criarServicoOcorrencias(repositorio).consultarDetalhe('token', 'AC-0042');
+    await setImmediate();
+    const pedidas = repositorio.chamadas.map(([metodo]) => metodo);
+    relato.resolve({ dados: [RELATO] });
+    await consulta;
+    assert.ok(pedidas.includes('buscarRegistro'));
   });
+
+  for (const [nome, relato, esperado] of [
+    ['a falha do relato', { falha: 'sessao_invalida' }, 'sessao_invalida'],
+    ['o relato vazio', { dados: [] }, 'nao_encontrada'],
+  ]) {
+    test(`${nome} vale mais que a falha do registro, mesmo chegando depois`, async () => {
+      const { resultado } = await consultar({
+        buscarRelatoCompleto: setImmediate(relato),
+        buscarRegistro: { falha: 'falha_consulta' },
+      });
+      assert.deepEqual(resultado, { falha: esperado });
+    });
+  }
 
   for (const leitura of ['buscarCabecalho', 'buscarVinculo', 'buscarRelatoCompleto', 'buscarRegistro']) {
     test(`a falha de ${leitura} é devolvida como veio`, async () => {
