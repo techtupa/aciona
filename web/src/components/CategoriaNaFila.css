@@ -1,0 +1,61 @@
+.categoria-na-fila {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-8);
+    min-width: 0;
+}
+
+.categoria-na-fila__linha {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-4) var(--spacing-12);
+}
+
+/* A categoria vai sempre escrita; o "a classificar" só muda a cor. */
+.categoria-na-fila__chip {
+    padding: var(--spacing-4) var(--spacing-10);
+    border-radius: var(--radius-md);
+    background-color: var(--color-primary-light);
+    color: var(--color-primary);
+    font-size: 12px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.categoria-na-fila__chip--a-classificar {
+    background-color: var(--color-status-progress-background);
+    color: var(--color-status-progress);
+}
+
+.categoria-na-fila__chip:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+.categoria-na-fila__revisar {
+    min-height: 44px;
+    padding: 0 var(--spacing-4);
+    border: none;
+    background: none;
+    color: var(--color-primary);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.categoria-na-fila__revisar:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+.categoria-na-fila__complemento {
+    color: var(--color-text-secondary);
+    font-size: 13px;
+}
+
+.categoria-na-fila .categoria-editor {
+    margin-top: 0;
+}
