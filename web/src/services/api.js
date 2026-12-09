@@ -104,6 +104,14 @@ export function encaminharOcorrencia(token, numero, corpo) {
   })
 }
 
+// POST /ocorrencias/{numero}/conclusao: { nota }. Marca como resolvida e devolve a solução e o histórico.
+export function concluirOcorrencia(token, numero, corpo) {
+  return chamarApi(`/ocorrencias/${encodeURIComponent(numero)}/conclusao`, token, {
+    method: 'POST',
+    body: JSON.stringify(corpo),
+  })
+}
+
 // GET /meu-perfil: o nome de quem está logado.
 export function buscarMeuPerfil(token) {
   return chamarApi('/meu-perfil', token)

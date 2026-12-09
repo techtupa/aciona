@@ -112,3 +112,48 @@
 .encaminhamento__aviso .feedback-message {
     margin: 0;
 }
+
+.encaminhamento__conclusao,
+.encaminhamento__solucao,
+.encaminhamento__historico,
+.encaminhamento__historico li {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-8);
+}
+
+.encaminhamento__historico {
+    gap: var(--spacing-12);
+    margin: var(--spacing-8) 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.encaminhamento__historico li {
+    gap: var(--spacing-4);
+    overflow-wrap: anywhere;
+}
+
+/* A nota pode ter várias linhas e palavras longas. */
+.encaminhamento__nota {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* Com menos de 16px, o iOS dá zoom ao abrir o teclado. */
+.encaminhamento__conclusao textarea {
+    font-size: 16px;
+}
+
+.encaminhamento__falha {
+    color: var(--color-error);
+    font-size: 14px;
+}
+
+@media (min-width: 761px) {
+    .encaminhamento__conclusao > .button {
+        align-self: flex-start;
+        width: auto;
+        min-width: 240px;
+    }
+}
