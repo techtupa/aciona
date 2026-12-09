@@ -153,7 +153,7 @@ async function registrar(letra, token, descricao, complementos) {
 async function conferirDetalhe({ numero, descricao, local, complementos }, autor) {
   const { status, corpo } = await consultar(numero);
   assert.equal(status, 200);
-  const { criado_em: criadoEm, ...resto } = corpo;
+  const { criado_em: criadoEm, historico, ...resto } = corpo;
   assert.ok(!Number.isNaN(Date.parse(criadoEm)), 'O detalhe precisa ter a data do registro.');
   assert.deepEqual(resto, {
     numero,
@@ -165,7 +165,9 @@ async function conferirDetalhe({ numero, descricao, local, complementos }, autor
     descricao,
     complementos: complementos.map((par, indice) => ({ ordem: indice + 1, ...par })),
     registrado_por: autor,
+    conclusao: null,
   });
+  assert.deepEqual(historico, [{ tipo: 'registro', autor, criado_em: criadoEm }]);
   detalhe(`GET ${numero}: 200, descrição com ${corpo.descricao.length} caracteres, ordem dos pares ` +
     `[${corpo.complementos.map((c) => c.ordem).join(', ')}], registrado por ${corpo.registrado_por.nome_completo}`);
 }
