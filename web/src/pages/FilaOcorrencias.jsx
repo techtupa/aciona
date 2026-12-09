@@ -4,6 +4,8 @@ import PageHeader from '../components/PageHeader'
 import CondominiumSelector from '../components/CondominiumSelector'
 import OccurrenceItem from '../components/OccurrenceItem'
 import OccurrenceTable from '../components/OccurrenceTable'
+import Agrupamento from '../components/Agrupamento'
+import { TEXTOS as AGRUPAMENTO } from '../agrupamento/estado'
 import { useTelaLarga } from '../hooks/useTelaLarga'
 import Button from '../components/Button'
 import Carregando from '../components/Carregando'
@@ -112,6 +114,9 @@ function CondominiumQueue({ condominium, categories, titulo }) {
     const [focusId, setFocusId] = useState(null)
     const list = useRef(null)
     const wide = useTelaLarga()
+    // Os relatos agrupados saem da fila: ela é relida quando o agrupamento avisa.
+    const [version, setVersion] = useState(0)
+    const [grouped, setGrouped] = useState(false)
 
     // O botão "Mostrar mais ocorrências" saiu com o foco: ele vai para o link da ocorrência indicada.
     useEffect(() => {
@@ -162,13 +167,16 @@ function CondominiumQueue({ condominium, categories, titulo }) {
         let active = true
         fetchPage(condominium.id, 1).then((result) => {
             if (!active) return
-            if (result.items) setQueue({ ...result, page: 1 })
+            if (result.items) {
+                setQueue({ ...result, page: 1 })
+                setFailure(null)
+            } else setFailure(result)
             dispatchFirstPage({ tipo: ACAO_DA_LEITURA.RESPONDEU, resposta: result })
         })
         return () => {
             active = false
         }
-    }, [condominium.id, firstPage.tentativa])
+    }, [condominium.id, firstPage.tentativa, version])
 
     useFocoNoTitulo(titulo, firstPage.falhaId > 0 && Boolean(queue))
 
@@ -211,7 +219,7 @@ function CondominiumQueue({ condominium, categories, titulo }) {
             return (
                 <div className="occurrence-queue__list">
                     <p className="occurrence-queue__empty">
-                        Nenhuma ocorrência registrada
+                        {grouped ? AGRUPAMENTO.semOutrosRelatos : 'Nenhuma ocorrência registrada'}
                         <br />
                         Os novos relatos deste condomínio vão aparecer aqui.
                     </p>
@@ -267,6 +275,13 @@ function CondominiumQueue({ condominium, categories, titulo }) {
                     Responsáveis
                 </Link>
             </div>
+
+            <Agrupamento
+                condominio={condominium}
+                filaCarregada={Boolean(queue)}
+                onFilaMudou={setVersion}
+                onTemGrupos={setGrouped}
+            />
 
             <div ref={list}>{renderOccurrences()}</div>
 

@@ -179,3 +179,27 @@ export function removerResponsavel(token, condominioId, areaId, designacaoId) {
     { method: 'DELETE' },
   )
 }
+
+// GET /condominios/{id}/sugestoes-agrupamento: as sugestões de agrupamento pendentes (ORB-91).
+export function buscarSugestoesDeAgrupamento(token, condominioId) {
+  return chamarApi(`/condominios/${condominioId}/sugestoes-agrupamento`, token)
+}
+
+// POST /condominios/{id}/sugestoes-agrupamento/analisar: procura relatos para agrupar e devolve as pendentes.
+export function analisarAgrupamento(token, condominioId) {
+  return chamarApi(`/condominios/${condominioId}/sugestoes-agrupamento/analisar`, token, { method: 'POST' })
+}
+
+// POST /condominios/{id}/sugestoes-agrupamento/{sugestao}/confirmacao ou /rejeicao, com a base vista na tela.
+// Se o conjunto mudou nesse meio tempo, a API responde 409 sugestao_alterada.
+export function decidirAgrupamento(token, condominioId, sugestaoId, decisao, base) {
+  return chamarApi(`/condominios/${condominioId}/sugestoes-agrupamento/${sugestaoId}/${decisao}`, token, {
+    method: 'POST',
+    body: JSON.stringify({ base }),
+  })
+}
+
+// GET /condominios/{id}/incidentes: os incidentes ativos com os relatos vinculados.
+export function buscarIncidentes(token, condominioId) {
+  return chamarApi(`/condominios/${condominioId}/incidentes`, token)
+}

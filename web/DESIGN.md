@@ -104,6 +104,7 @@ Reaproveite o que existe antes de criar. Componente novo vai em `src/components`
 | Aviso de erro ou de sucesso no topo do card | `FeedbackMessage` |
 | Carregando de um bloco (tela, lista ou card) | `Carregando`. Dentro de botão ou de seletor, só o texto "Carregando…" |
 | Item da fila | `OccurrenceItem` |
+| Sugestão de agrupamento e incidente na fila | `Agrupamento` (com `SugestaoAgrupamento` e `Incidente`) |
 | Perguntas opcionais do relato | `PerguntasComplementares` |
 | Escolha de condomínio | `CondominiumSelector`, `CondominiumCard` |
 | Responsáveis | `ResponsavelForm`, `ResponsaveisLista` |
