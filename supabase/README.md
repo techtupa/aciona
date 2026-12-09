@@ -171,7 +171,7 @@ Migrações `20261202164935_criar_perfis.sql`, `20261202170500_conta_ativa.sql`,
 
 ### Decisões de modelagem
 
-- **Perfil (`perfis`)**: uma linha por conta do Supabase Auth (`id` é a chave de `auth.users`, apagada junto com ela), com `nome_completo` e `telefone` opcional. Cada pessoa lê só o próprio perfil; ninguém grava pela API (a equipe grava por SQL). Não há `atualizado_em`, de propósito. O nome de outra pessoa chega ao síndico só por função (`pessoas_elegiveis`, `listar_responsaveis`, `encaminhamento_da_ocorrencia` e `registro_da_ocorrencia`). O telefone sai só em `pessoas_elegiveis` (ORB-65), e o e-mail não sai em nenhuma.
+- **Perfil (`perfis`)**: uma linha por conta do Supabase Auth (`id` é a chave de `auth.users`, apagada junto com ela), com `nome_completo` e `telefone` opcional. Cada pessoa lê só o próprio perfil; ninguém grava pela API (a equipe grava por SQL). Não há `atualizado_em`, de propósito. O nome de outra pessoa chega ao síndico só por função (`pessoas_elegiveis`, `listar_responsaveis`, `encaminhamento_da_ocorrencia`, `registro_da_ocorrencia`, `historico_da_ocorrencia` e `incidentes_ativos`). A conclusão devolve o nome de quem concluiu também ao responsável que concluiu (`concluir_ocorrencia`), porque é o próprio nome dele. O telefone sai só em `pessoas_elegiveis` (ORB-65), e o e-mail não sai em nenhuma.
 - **Um papel de acesso por pessoa em cada condomínio**: `morador`, `sindico` ou `prestador` (`vinculos.papel`). Quem mora e presta serviço no mesmo condomínio fica como `morador`; a habilidade de prestar serviço é a área (abaixo), não o papel.
 - **Papel `prestador`**: não lê nem registra ocorrências, no banco (as políticas de `ocorrencias` aceitam só `morador` e `sindico`, e `registrar_sugestao_categoria` recusa o prestador) e na API (`GET /ocorrencias` responde 403 `sem_acesso`). As políticas do síndico não mudaram. O prestador continua lendo o próprio vínculo e o próprio condomínio, porque a API precisa do papel; o front ainda não trata esse papel (a jornada é do ORB-99).
 - **Áreas do vínculo (`vinculos_areas`)**: associam áreas do catálogo (ORB-55) ao vínculo, pela chave `(usuario_id, condominio_id, area_id)`. Chave composta para `vinculos` com `ON DELETE CASCADE` (apagar o vínculo apaga as áreas) e para `areas_atendimento` com `RESTRICT` (área em uso não se apaga). Uma pessoa pode ter várias áreas num vínculo e áreas diferentes em condomínios diferentes. A associação vale para qualquer papel e não muda o papel de acesso. RLS ligada e sem nenhum acesso direto para `authenticated`: a leitura é pela função `pessoas_elegiveis`, e a escrita é da equipe, por SQL.
@@ -182,7 +182,7 @@ Migrações `20261202164935_criar_perfis.sql`, `20261202170500_conta_ativa.sql`,
 ### Conta bloqueada
 
 - **Login**: bloquear uma conta é preencher `auth.users.banned_until`. O Supabase recusa o login (`user_banned`) e a renovação da sessão.
-- **Dados**: o `banned_until` não derruba o token que já foi emitido, que continua valendo no PostgREST até expirar. Por isso o banco confere por conta própria: `conta_ativa()` (`SECURITY DEFINER`, `STABLE`, `search_path` vazio, só `authenticated`) diz se `banned_until` é nulo ou já passou, e uma política `RESTRICTIVE` em `vinculos` (`"vinculos: conta ativa"`) esconde os vínculos de quem está bloqueado. As políticas que consultam `vinculos` herdam o bloqueio. As funções `SECURITY DEFINER` não herdam, então cada uma chama `public.conta_ativa()` depois de conferir o vínculo (`registrar_sugestao_categoria`, `classificar_ocorrencia`, `reservar_sugestoes_pendentes`, `pessoas_elegiveis`, `definir_responsavel`, `desassociar_responsavel`, `listar_responsaveis`, `registrar_sugestao_prioridade`, `encaminhar_ocorrencia`, `encaminhamento_da_ocorrencia` e `registro_da_ocorrencia`; as duas últimas, que complementam uma consulta já autorizada, não devolvem linha em vez de recusar). A regra está na decisão 0001.
+- **Dados**: o `banned_until` não derruba o token que já foi emitido, que continua valendo no PostgREST até expirar. Por isso o banco confere por conta própria: `conta_ativa()` (`SECURITY DEFINER`, `STABLE`, `search_path` vazio, só `authenticated`) diz se `banned_until` é nulo ou já passou, e uma política `RESTRICTIVE` em `vinculos` (`"vinculos: conta ativa"`) esconde os vínculos de quem está bloqueado. As políticas que consultam `vinculos` herdam o bloqueio. As funções `SECURITY DEFINER` não herdam, então cada uma chama `public.conta_ativa()` depois de conferir o vínculo (`registrar_sugestao_categoria`, `classificar_ocorrencia`, `reservar_sugestoes_pendentes`, `pessoas_elegiveis`, `definir_responsavel`, `desassociar_responsavel`, `listar_responsaveis`, `registrar_sugestao_prioridade`, `encaminhar_ocorrencia`, `encaminhamento_da_ocorrencia`, `registro_da_ocorrencia`, `historico_da_ocorrencia` e `concluir_ocorrencia`; `encaminhamento_da_ocorrencia`, `registro_da_ocorrencia` e `historico_da_ocorrencia`, que complementam uma consulta já autorizada, não devolvem linha em vez de recusar, e `concluir_ocorrencia` recusa a conta bloqueada com `P0002`, como um número que não existe; e, do agrupamento, `registrar_sugestao_agrupamento`, `confirmar_sugestao_agrupamento`, `rejeitar_sugestao_agrupamento` e `incidentes_ativos`, que recusam com `42501`). A regra está na decisão 0001.
 - **Cadastro público desligado** (`enable_signup = false` em `config.toml`): só a equipe cria contas. Isso vale para o banco local; na nuvem o ajuste é do painel (Authentication, Sign In / Providers), e o teste de acesso se repete depois de publicar.
 
 ### Procedimento da equipe
@@ -422,3 +422,61 @@ Definido em `migrations/20261208005232_registro_da_ocorrencia.sql`: a função `
 | Arquivo em `tests/` | Cobertura |
 | --- | --- |
 | `41_registro_da_ocorrencia` | Assinatura, `SECURITY DEFINER`, `STABLE`, `search_path` vazio e `anon` sem execução; o síndico recebe o nome, sem telefone; sem `criado_por` e quem registrou sem perfil; a moradora que registrou, o síndico de outro condomínio, o prestador e o síndico bloqueado não recebem linha, sem erro |
+
+## Conclusão e histórico da ocorrência (ORB-133)
+
+Definido em `migrations/20261208185407_conclusao_da_ocorrencia.sql`:
+- **Em `eventos_ocorrencia`:** o tipo `conclusao`, a coluna `nota`, o `responsavel_id` aceitando nulo, o `CHECK` dos campos de cada tipo, o índice único `idx_eventos_ocorrencia_uma_conclusao` e o gatilho `proteger_historico_ocorrencia` protegendo também a `nota`.
+- **`concluir_ocorrencia(p_numero, p_nota)`:** `SECURITY DEFINER`, só para `authenticated`. Concluem o síndico do condomínio e o responsável do último encaminhamento com vínculo no condomínio, os dois com a conta ativa. Grava `resolvida` e o evento juntos, com `FOR UPDATE`.
+- **`historico_da_ocorrencia(p_id)`:** `SECURITY DEFINER`, `STABLE`, só para `authenticated`. Devolve o histórico e a conclusão ao síndico do condomínio com a conta ativa; para os outros, nenhuma linha. Reaproveita a `registro_da_ocorrencia`.
+
+As regras e o porquê estão na [decisão 0004](../docs/decisoes/0004-encaminhamento-da-ocorrencia.md) (item 11); o contrato, em [CONTRATOS.md](../api/CONTRATOS.md#post-ocorrenciasnumeroconclusao). A corrida entre duas sessões está em `docs/evidencias/2026-12-08-orb-133-corrida-conclusao.txt`.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `36_eventos_ocorrencia` | Ajustado: a lista de colunas tem a `nota` |
+| `42_conclusao_no_historico` | A `nota` e o `responsavel_id` nulo; o índice único só da conclusão; o `CHECK` de cada tipo (encaminhamento sem responsável ou com nota, conclusão sem nota ou com responsável, espaço ou quebra de linha nas pontas, 1001 caracteres); a segunda conclusão recusada pelo banco; encaminhamentos sem limite; a nota imutável, inclusive junto com o autor virando nulo |
+| `43_concluir_ocorrencia` | Assinatura, `SECURITY DEFINER`, `search_path` vazio e `anon` sem execução; a responsável prestadora (sem enxergar a ocorrência pela RLS) e a moradora concluem; quem conclui sem perfil recebe o autor com o nome nulo; o síndico conclui uma registrada e a de uma responsável sem vínculo, em seu próprio nome; a repetição sem segundo evento; outra nota, outra pessoa e a resolvida antiga (`23505`); a conclusão não muda o responsável e a concluída não é encaminhada; a nota vazia, só com espaços, nula ou com 1001 caracteres (`22023`) e os 1000 caracteres com espaços nas pontas; quem registrou (`42501`); morador sem atribuição, prestador sem atribuição, responsável de outra ocorrência, responsável sem vínculo, contas bloqueadas, outro condomínio, quem registrou e virou prestador e números inexistentes (`P0002`, sem dizer se o número existe); autor e data do servidor |
+| `44_historico_da_ocorrencia` | Assinatura, `SECURITY DEFINER`, `STABLE`, `search_path` vazio e `anon` sem execução; o registro primeiro e os eventos por data e id; autor que saiu do Auth e responsável sem perfil; a conclusão à parte, igual à do histórico; a resolvida antiga só com o registro e sem quem registrou; quem registrou, a prestadora que concluiu, outro condomínio e a síndica bloqueada sem linha e sem erro |
+
+## Agrupamento de relatos (ORB-91)
+
+Definido em `migrations/20261208211420_agrupamento_de_relatos.sql`. É o PR 1 do ORB-91: o banco e as rotas, sem a IA.
+
+### Decisões de modelagem
+
+- **Quatro tabelas, só de leitura para o síndico do condomínio** (RLS, e a política `"vinculos: conta ativa"` esconde quem está bloqueado), sem escrita direta para ninguém: `sugestoes_agrupamento`, `sugestao_agrupamento_ocorrencias`, `incidentes` e `incidente_ocorrencias`.
+- **Chaves compostas com `condominio_id`** em todos os vínculos, com `ocorrencias (id, condominio_id)` único: o banco recusa um relato do Aurora numa sugestão ou num incidente do Vista.
+- **Um incidente por relato** (`UNIQUE (ocorrencia_id)` em `incidente_ocorrencias`), em vez de uma coluna `ocorrencias.incidente_id`, que o morador leria pelo PostgREST (o mesmo motivo da decisão 0004).
+- **Uma sugestão pendente por relato:** índice único parcial `idx_sugestao_agrupamento_uma_pendente`, sobre a coluna `pendente` do vínculo, que as funções mantêm igual ao estado da sugestão.
+- **O incidente não tem estado:** desfazer não faz parte desta entrega, então todo incidente é ativo.
+- **A base** (`base_da_sugestao`) é calculada na hora: o `md5` do id, do status, do incidente e do `base_do_relato` de cada relato. A sugestão decidida guarda a base usada (`base_decidida`), porque depois de confirmar a base atual muda (o vínculo ao incidente entra nela), e é a base guardada que reconhece a repetição.
+- **A fila ganha `incidente_id`** no fim de `fila_ocorrencias`, por `LEFT JOIN`. O filtro dos relatos agrupados fica no `GET /ocorrencias` do síndico, não na view, que o detalhe, a categoria e a prioridade também leem. Para o morador, a coluna vem sempre nula pela RLS.
+
+### Funções
+
+- `registrar_sugestao_agrupamento(condominio_id, numeros, titulo, motivo)`, `SECURITY DEFINER`: pelo menos 2 relatos do condomínio, abertos e fora de incidente (os números repetidos contam uma vez), título de 1 a 80 e motivo de 1 a 500 caracteres, sem os espaços das pontas. Se o grupo não toca nenhuma sugestão pendente, nasce uma; se toca uma, ela cresce (entram os relatos novos, e o título e o motivo mudam; sem relato novo, nada muda); se toca duas ou mais, nada muda. Trava as pendentes tocadas e depois os relatos, em ordem de id, e confere de novo: se algo mudou no meio, `23505` sem gravar. A IA vai chamá-la no PR 2.
+- `confirmar_sugestao_agrupamento(condominio_id, sugestao_id, base)` e `rejeitar_sugestao_agrupamento(...)`, `SECURITY DEFINER`: travam a sugestão e depois os relatos, em ordem de id. Base diferente, ou sugestão já decidida de outro jeito, é `23505`; a mesma base numa sugestão já decidida do mesmo jeito devolve `alterado: false`. Confirmar cria o incidente com quem confirmou, tirado do token.
+- `sugestoes_pendentes(condominio_id)` (lê pela RLS) e `incidentes_ativos(condominio_id)` (`SECURITY DEFINER`, pelo nome de quem confirmou, sem telefone): no máximo 20, as mais recentes.
+- Todas recusam com `42501` quem não é síndico do condomínio com a conta ativa, inclusive condomínio que não existe, e sugestão de outro condomínio é `P0002`. As de apoio (`sindico_ativo_do_condominio`, `relatos_agrupados` e `base_da_sugestao`) não são `SECURITY DEFINER`.
+
+As rotas estão em [CONTRATOS.md](../api/CONTRATOS.md#agrupamento-de-relatos-orb-91). A corrida entre duas sessões está em `docs/evidencias/2026-12-08-orb-91-corrida-agrupamento.txt`.
+
+### Seed
+
+Seis relatos recentes, com deslocamentos fixos a partir de agora (o resto do seed sorteia de 0 a 60 dias, e a janela de comparação é de 48 h): no Vista, 3 de alagamento na garagem, 1 parecido sem relação (vazamento numa pia) e 1 de alagamento já resolvido; no Aurora, 1 de alagamento. E uma sugestão pendente com os 3 de alagamento do Vista. Rodar o seed de novo não duplica nada.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `33_sugestao_prioridade` | Ajustado: a fila tem o `incidente_id` no fim |
+| `45_agrupamento_estrutura` | As 4 tabelas, as chaves compostas, um incidente por relato, uma sugestão pendente por relato, os `CHECK`s de estado, título e motivo; RLS e privilégios (só `SELECT`); o síndico lê só o próprio condomínio, e a moradora, o prestador e a síndica bloqueada não leem nada; o `incidente_id` na fila do síndico e nulo para a moradora |
+| `46_base_da_sugestao` | A base igual para os mesmos relatos em qualquer ordem; muda com o status, a edição, o complemento, o relato novo e o incidente; não muda com um relato de fora |
+| `47_registrar_sugestao_agrupamento` | Assinatura e `SECURITY DEFINER`; nasce, cresce, não muda sem relato novo e não junta duas pendentes; relatos de uma rejeitada ficam livres; repetidos, um só, resolvido, agrupado, do Aurora, inexistente e fora do formato (`22023`); título e motivo; moradora, prestador, síndica bloqueada, síndica do Aurora e condomínio inexistente (`42501`) |
+| `48_confirmar_sugestao_agrupamento` | Base diferente e sem base; o incidente com os relatos no formato do contrato, quem confirmou e a base guardada; repetir (`alterado` false), repetir com outra base e rejeitar depois (`23505`); o relato resolvido na pendente; outro condomínio e inexistente (`P0002`); quem não confirma (`42501`); relato agrupado não volta a ser sugerido |
+| `49_rejeitar_sugestao_agrupamento` | Base diferente e vazia; rejeitar, repetir e repetir com outra base; confirmar depois de rejeitar e rejeitar depois de confirmar (`23505`); outro condomínio e inexistente (`P0002`); quem não rejeita (`42501`) |
+| `50_leituras_agrupamento` | As 20 pendentes mais recentes com a base atual e os relatos; os incidentes com quem confirmou (sem perfil, sem nome; fora do Auth, nulo) e no máximo 20; moradora, prestador, síndica bloqueada, outro condomínio e condomínio inexistente (`42501`) |
+
