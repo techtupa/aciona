@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { formatoResposta, montarMensagens, validarResposta } from './sugestao-agrupamento.mjs';
+
 const FORMATO_ID = /^[1-9][0-9]{0,8}$/;
 const FORMATO_BASE = /^[0-9a-f]{32}$/;
 const SEM_BASE = 'Informe a base da sugestão.';
@@ -47,12 +50,92 @@ function interpretarErroDaDecisao({ status, corpo }) {
   return { falha: 'falha_gravacao' };
 }
 
-export function criarServicoAgrupamento(repositorio) {
+// Telemetria da IA: uma linha JSON por chamada, no formato da categoria e da prioridade (src/ocorrencias/servico.mjs),
+// nunca com o texto, os protocolos ou o título.
+function registrarTelemetria({ condominioId, candidatos, relatos, modelo, chamada, motivoInvalido, resultado }) {
+  console.log(JSON.stringify({
+    evento: 'sugestao_agrupamento',
+    condominio_id: condominioId,
+    candidatos,
+    relatos,
+    modelo,
+    status: motivoInvalido ? 'resposta_invalida' : chamada.status,
+    motivo_invalido: motivoInvalido ?? null,
+    tokens_entrada: chamada.usage?.prompt_tokens ?? null,
+    tokens_saida: chamada.usage?.completion_tokens ?? null,
+    duracao_ms: chamada.duracaoMs,
+    resultado,
+  }));
+}
+
+// Os candidatos de uma análise, sem a ordem: a mesma lista em outra ordem não é relato novo.
+const assinatura = (candidatos) => createHash('md5').update(candidatos.map((c) => c.numero).sort().join(',')).digest('hex');
+
+// A gravação do grupo. 23505 (um relato mudou no meio), 22023 (um relato deixou de servir), sugestão nula (o grupo
+// toca duas pendentes ou é igual a um rejeitado) e qualquer falha do banco viram "não gravou": a análise vale, e a
+// resposta segue com as pendentes. Só o 42501 muda a resposta, como nas leituras.
+function interpretarGravacao(gravacao) {
+  if (gravacao.erro?.corpo?.code === '42501') return { falha: 'sem_acesso' };
+  if (gravacao.erro || gravacao.falha) {
+    if (!['23505', '22023'].includes(gravacao.erro?.corpo?.code)) {
+      console.error('Erro do banco ao registrar a sugestão de agrupamento:', gravacao.erro?.status ?? gravacao.falha,
+        gravacao.erro?.corpo?.code ?? null);
+    }
+    return { resultado: 'nao_gravou' };
+  }
+  const linha = Array.isArray(gravacao.dados) ? gravacao.dados[0] : null;
+  if (!linha?.sugestao_id) return { resultado: 'nao_gravou' };
+  return { resultado: linha.alterado ? 'gravada' : 'sem_mudanca' };
+}
+
+// ia: a integração de src/integracoes/ia.mjs. Sem ela (ou desligada), o analisar só devolve as pendentes.
+export function criarServicoAgrupamento(repositorio, ia = { ativa: false }) {
+  // A última análise de cada condomínio neste processo (a assinatura dos candidatos), e as análises em andamento.
+  // Perder isso ao reiniciar custa no máximo uma chamada a mais: o banco não grava de novo um grupo rejeitado.
+  const ultimaAnalise = new Map();
+  const emAnalise = new Set();
+
   async function ler(metodo, token, condominioId) {
     const leitura = await repositorio[metodo](token, condominioId);
     if (leitura.falha) return { falha: leitura.falha };
     if (leitura.erro) return interpretarErroDaLeitura(leitura.erro);
     return { linhas: leitura.dados };
+  }
+
+  // Os candidatos, a IA e a gravação. A IA só é chamada com pelo menos 2 candidatos, pelo menos 1 fora de sugestão
+  // pendente e algum relato novo desde a última análise. Falha da IA não grava nem guarda a análise: a próxima
+  // abertura da fila tenta de novo.
+  async function analisarComIa(token, condominioId) {
+    const leitura = await ler('listarCandidatos', token, condominioId);
+    if (leitura.falha) return leitura;
+    const candidatos = leitura.linhas;
+    if (candidatos.length < 2 || candidatos.every((c) => c.em_sugestao_pendente)) return { analisada: false };
+    const chave = assinatura(candidatos);
+    if (ultimaAnalise.get(condominioId) === chave) return { analisada: false };
+
+    const numeros = candidatos.map((c) => c.numero);
+    const chamada = await ia.completar({ mensagens: montarMensagens(candidatos), formato: formatoResposta(numeros) });
+    const telemetria = { condominioId, candidatos: candidatos.length, relatos: 0, modelo: ia.modelo, chamada };
+    if (chamada.status !== 'ok') {
+      registrarTelemetria({ ...telemetria, resultado: 'indisponivel' });
+      return { analisada: false };
+    }
+    const validada = validarResposta(chamada.conteudo, numeros);
+    if (!validada.ok) {
+      registrarTelemetria({ ...telemetria, motivoInvalido: validada.motivo_invalido, resultado: 'indisponivel' });
+      return { analisada: false };
+    }
+
+    ultimaAnalise.set(condominioId, chave);
+    if (!validada.agrupar) {
+      registrarTelemetria({ ...telemetria, resultado: 'sem_grupo' });
+      return { analisada: true };
+    }
+    const gravacao = interpretarGravacao(
+      await repositorio.registrar(token, condominioId, validada.relatos, validada.titulo, validada.motivo));
+    if (gravacao.falha) return gravacao;
+    registrarTelemetria({ ...telemetria, relatos: validada.relatos.length, resultado: gravacao.resultado });
+    return { analisada: true };
   }
 
   async function decidir(metodo, token, condominioId, sugestaoId, base) {
@@ -71,11 +154,22 @@ export function criarServicoAgrupamento(repositorio) {
       return { sugestoes: leitura.linhas.map(montarSugestao) };
     },
 
-    // PR 1 do ORB-91: a IA ainda não existe, então só devolve as pendentes. O PR 2 analisa os relatos novos.
+    // A análise com a IA, e depois as pendentes. analisada é true só quando a IA respondeu, com grupo ou sem.
     async analisar(token, condominioId) {
+      let analisada = false;
+      if (ia.ativa && !emAnalise.has(condominioId)) {
+        emAnalise.add(condominioId);
+        try {
+          const analise = await analisarComIa(token, condominioId);
+          if (analise.falha) return analise;
+          analisada = analise.analisada;
+        } finally {
+          emAnalise.delete(condominioId);
+        }
+      }
       const leitura = await ler('listarSugestoes', token, condominioId);
       if (leitura.falha) return leitura;
-      return { analisada: false, sugestoes: leitura.linhas.map(montarSugestao) };
+      return { analisada, sugestoes: leitura.linhas.map(montarSugestao) };
     },
 
     async listarIncidentes(token, condominioId) {

@@ -6,6 +6,15 @@ export const repositorioAgrupamento = {
   listarSugestoes: (token, condominioId) => consultar(
     `rpc/sugestoes_pendentes?p_condominio_id=${condominioId}`, token, { devolverRecusa: true }),
 
+  // PR 2: os relatos que a IA compara (abertos, das últimas 48 h, fora de incidente, os 10 mais recentes).
+  listarCandidatos: (token, condominioId) => consultar(
+    `rpc/candidatos_agrupamento?p_condominio_id=${condominioId}`, token, { devolverRecusa: true }),
+
+  // PR 2: grava o grupo da IA. Nasce uma sugestão, cresce a pendente tocada, ou nada muda (sugestao_id nulo).
+  registrar: (token, condominioId, numeros, titulo, motivo) => gravarPorRpc('registrar_sugestao_agrupamento', {
+    p_condominio_id: condominioId, p_numeros: numeros, p_titulo: titulo, p_motivo: motivo,
+  }, token),
+
   listarIncidentes: (token, condominioId) => consultar(
     `rpc/incidentes_ativos?p_condominio_id=${condominioId}`, token, { devolverRecusa: true }),
 
