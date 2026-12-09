@@ -1,0 +1,62 @@
+ORB-130 — foco, cores, prazo e carregando, em ambiente local com API falsa — 2026-12-08
+
+Objetivo: conferir na tela, por teclado, que os botões não perdem o foco, que as chamadas têm prazo, que o carregando tem progresso e que as cores
+do editor de categoria não mudaram.
+
+Resultado: 66 casos PASSARAM e as cores são iguais antes e depois. Leitor de tela: NÃO EXECUTADO.
+
+Revisões
+- Front: feat/ORB-130-foco-cores-prazo em b4971d2.
+- API e banco: não usados.
+
+Ambiente
+- API falsa em localhost:5198, escrita em cada roteiro; sem banco, sem Supabase e sem IA. A sessão é um token falso gravado no navegador.
+- Front: Vite em localhost:5199, apontando para essa API.
+- Node 24.16.0. Navegador: Google Chrome 158.0.8127.107 sem interface, em 390 e 1280 px, impedido de resolver endereço que não fosse local.
+  Nenhuma exceção no navegador.
+- Testes do front: 347 de 347; lint e build sem erro.
+
+Roteiros (fora do repositório, em ~/aciona-pr/orb-130/)
+- foco-botoes.mjs, foco-categoria.mjs, prazo.mjs, carregando.mjs e cores.mjs.
+
+Intervenções dos roteiros, na API falsa
+- Respostas atrasadas, para olhar a tela durante o envio.
+- Falha: 503, ou 409 responsavel_alterado ao salvar um responsável.
+- Sem resposta: o pedido nunca é respondido, para estourar o prazo ou deixar a tela carregando.
+
+Casos
+
+Foco por teclado, foco-botoes.mjs: 22 de 22 (11 em cada largura)
+1. Salvar um responsável — PASSOU: o foco fica no botão durante e depois, e sai um só PUT mesmo com Enter repetido.
+2. Remover a associação — PASSOU: o foco fica no botão, agora indisponível, e Enter não repete.
+3. Responsáveis, falha na leitura — PASSOU: depois do 409 o foco vai para o botão de tentar; na nova falha fica nele, com alerta em nó novo e um
+   pedido; quando dá certo, vai para a caixa de área. Na falha dos condomínios, o mesmo, e no fim o foco vai para o título.
+4. "Mostrar mais ocorrências" — PASSOU: na falha e enquanto há páginas o foco fica no botão, com um pedido por vez; na última página vai para a
+   ocorrência que entrou.
+5. Entrar, com credencial recusada — PASSOU: o foco fica no botão durante e depois, com um pedido.
+
+Botão de categoria, foco-categoria.mjs: 12 de 12
+6. No detalhe e na fila — PASSOU: na falha e na segunda falha o foco fica no botão, com um alerta; no detalhe, sem categoria Enter não envia, e no
+   sucesso o foco fica no botão.
+
+Prazo de 15 s, prazo.mjs: 20 de 20 (10 em cada largura)
+7. Fila sem resposta nos condomínios, na página 1 e nas categorias — PASSOU: perto dos 15 s aparece um aviso com um "Tentar novamente"; na nova
+   falha o foco fica no botão; quando dá certo, vai para o título.
+8. Salvar um responsável sem resposta — PASSOU: aviso, pessoa escolhida mantida, foco no botão e um envio.
+
+Carregando, carregando.mjs: 12 de 12 (6 em cada largura)
+9. Fila (condomínios e página 1), Responsáveis (condomínios e responsáveis), detalhe e encaminhamento — PASSOU: na árvore de acessibilidade, um
+   progresso com o texto como nome, fora de região viva e sem foco; o texto igual ao da caixa e sem rolagem lateral.
+
+Cores, cores.mjs
+10. Editor de categoria na fila, antes e depois da troca por variáveis — IGUAIS: texto do botão rgb(255, 255, 255) e do erro rgb(180, 35, 24).
+
+Observações
+- Na primeira rodada do foco, 8 casos falharam por erro do roteiro, que agia antes de a tela carregar e salvava sem escolher uma pessoa.
+- A primeira versão do carregando usava <label>, e o texto saía em negrito no encaminhamento. Corrigido antes desta rodada.
+
+Não executado
+- Leitor de tela real, outros navegadores, aparelho móvel real, API real, banco e produção.
+- NovaOcorrencia.jsx, que ficou fora do card por enquanto (ORB-113).
+- O editor de categoria da fila que some depois de salvar, que fica com o ORB-94 (#80).
+- Prazo estourado na tela do detalhe, do encaminhamento, do login, da categoria e do "Mostrar mais": só o teste do chamarApi cobre.

@@ -1,0 +1,39 @@
+ORB-94: motivo da prioridade em até 2 linhas, com "Ver mais"/"Ver menos" (pedido do Hugo)
+Data: 08/12/2026. Supabase local, API sem as variáveis da IA e Vite, no Chrome sem interface, só com o teclado.
+Dados simulados no banco local: AC-0350 urgente com motivo de 200 caracteres; AC-0336 revisão humana (49
+caracteres, exatamente 2 linhas); AC-0281 e AC-0188 com motivo curto.
+Medida: o texto passa de 2 linhas quando scrollHeight > 2 × line-height + 1 px (line-height do getComputedStyle).
+"linhasVisiveis" e "linhasDoTexto" saem de clientHeight e scrollHeight divididos pelo line-height.
+A mudança de largura usa o cartão (a fila mostra cartões abaixo de 1024 px) e alarga a tela de 390 para 1000 px.
+
+== desktop 1280 (tabela)
+motivos: AC-0350: 200 caracteres, 5 linha(s), botão: Ver mais | AC-0336: 49 caracteres, 2 linha(s), botão: não | AC-0281: 39 caracteres, 1 linha(s), botão: não | AC-0188: 28 caracteres, 1 linha(s), botão: não
+AC-0350 recolhido: {"botao":"Ver mais","ariaExpanded":"false","controlaOParagrafo":true,"recolhido":true,"linhasVisiveis":2,"linhasDoTexto":5,"caracteresNoDom":200,"title":false,"foco":false}
+Tab do topo até a 1ª linha: button Sair → select VistaAurora → a Responsáveis → AC-0350 › button Revisar categoria → AC-0350 › button Ver mais → AC-0350 › a Abrir ocorrência AC-0350
+Tab chega em: AC-0350 › button Ver mais
+  captura: desktop-recolhido-foco-ver-mais.png
+Enter → expandido: {"botao":"Ver menos","ariaExpanded":"true","controlaOParagrafo":true,"recolhido":false,"linhasVisiveis":5,"linhasDoTexto":5,"caracteresNoDom":200,"title":false,"foco":true}
+  captura: desktop-expandido.png
+Tab depois do Ver menos: AC-0350 › a Abrir ocorrência AC-0350
+Shift+Tab volta para: AC-0350 › button Ver menos
+Enter de novo → recolhido: {"botao":"Ver mais","ariaExpanded":"false","controlaOParagrafo":true,"recolhido":true,"linhasVisiveis":2,"linhasDoTexto":5,"caracteresNoDom":200,"title":false,"foco":true}
+rolagem horizontal: false
+== mobile 390×844 (cartão)
+motivos: AC-0350: 200 caracteres, 5 linha(s), botão: Ver mais | AC-0336: 49 caracteres, 2 linha(s), botão: não | AC-0281: 39 caracteres, 1 linha(s), botão: não | AC-0188: 28 caracteres, 1 linha(s), botão: não
+AC-0350 recolhido: {"botao":"Ver mais","ariaExpanded":"false","controlaOParagrafo":true,"recolhido":true,"linhasVisiveis":2,"linhasDoTexto":5,"caracteresNoDom":200,"title":false,"foco":false}
+altura de toque do Ver mais: 44 px
+Tab do topo até o 1º cartão: button Sair → select VistaAurora → a Responsáveis → AC-0350 › button Ver mais → AC-0350 › button Revisar categoria → AC-0350 › a Abrir ocorrência AC-0350
+Tab chega em: AC-0350 › button Ver mais
+  captura: mobile-recolhido-foco-ver-mais.png
+Enter → expandido: {"botao":"Ver menos","ariaExpanded":"true","controlaOParagrafo":true,"recolhido":false,"linhasVisiveis":5,"linhasDoTexto":5,"caracteresNoDom":200,"title":false,"foco":true}
+  captura: mobile-expandido.png
+Enter de novo → recolhido: {"botao":"Ver mais","ariaExpanded":"false","controlaOParagrafo":true,"recolhido":true,"linhasVisiveis":2,"linhasDoTexto":5,"caracteresNoDom":200,"title":false,"foco":true}
+rolagem horizontal: false
+== mudança de largura (cartão, de 390 a 1000 px)
+expandido, 1000 px: {"botao":null,"ariaExpanded":null,"controlaOParagrafo":null,"recolhido":false,"linhasVisiveis":2,"linhasDoTexto":2,"caracteresNoDom":200,"title":false,"foco":false}
+expandido, volta a 390 px: {"botao":"Ver menos","ariaExpanded":"true","controlaOParagrafo":true,"recolhido":false,"linhasVisiveis":5,"linhasDoTexto":5,"caracteresNoDom":200,"title":false,"foco":false}
+recolhido, 390 px: {"botao":"Ver mais","ariaExpanded":"false","controlaOParagrafo":true,"recolhido":true,"linhasVisiveis":2,"linhasDoTexto":5,"caracteresNoDom":200,"title":false,"foco":false}
+recolhido, 1000 px: {"botao":null,"ariaExpanded":null,"controlaOParagrafo":null,"recolhido":false,"linhasVisiveis":2,"linhasDoTexto":2,"caracteresNoDom":200,"title":false,"foco":false}
+  captura: largura-1000-sem-botao.png
+rolagem horizontal em 1000 px: false
+erros e avisos no console: nenhum

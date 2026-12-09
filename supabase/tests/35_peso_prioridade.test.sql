@@ -59,9 +59,9 @@ SELECT is(has_column_privilege('authenticated', 'public.ocorrencias', 'prioridad
 -- 3. Privilégios das funções com a assinatura nova
 SELECT hasnt_function('public', 'registrar_sugestao_prioridade', ARRAY['text', 'text', 'text', 'text', 'text'],
   'a assinatura antiga, sem a categoria, não existe mais');
-SELECT is(has_function_privilege('anon', 'public.registrar_sugestao_prioridade(text,text,text,text,text,text)', 'EXECUTE'), FALSE,
+SELECT is(has_function_privilege('anon', 'public.registrar_sugestao_prioridade(text,text,text,text,text,text,text)', 'EXECUTE'), FALSE,
   'anon não executa registrar_sugestao_prioridade');
-SELECT is(has_function_privilege('authenticated', 'public.registrar_sugestao_prioridade(text,text,text,text,text,text)', 'EXECUTE'), TRUE,
+SELECT is(has_function_privilege('authenticated', 'public.registrar_sugestao_prioridade(text,text,text,text,text,text,text)', 'EXECUTE'), TRUE,
   'quem está logado executa registrar_sugestao_prioridade');
 SELECT is(has_function_privilege('anon', 'public.relato_para_prioridade(integer)', 'EXECUTE'), FALSE,
   'anon não executa relato_para_prioridade');

@@ -1,0 +1,13 @@
+.carregando {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: inherit;
+    gap: var(--spacing-8);
+    max-width: 100%;
+}
+
+.carregando progress {
+    width: 160px;
+    max-width: 100%;
+    accent-color: var(--color-primary);
+}

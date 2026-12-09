@@ -83,7 +83,7 @@ describe('serviço: prioridade sugerida', () => {
     assert.deepEqual(repositorio.chamadas[1], ['buscarRelatoPrioridade', 'tk', 42]);
     assert.deepEqual(repositorio.chamadas[2], ['registrarPrioridade', 'tk', {
       numero: 'AC-0042', nivel: 'alta', motivo: 'Água espalhando pelo piso.', modelo: 'modelo-teste', base: BASE,
-      categoria: 'hidraulica',
+      categoria: 'hidraulica', falha: null,
     }]);
     assert.equal(log.length, 1);
   });
@@ -193,7 +193,7 @@ describe('serviço: prioridade sugerida', () => {
       const r = await criarServicoOcorrencias(repositorio, iaFalsa(retorno)).sugerirPrioridade('tk', 'AC-0042');
       assert.deepEqual(r.resposta.prioridade, INDISPONIVEL, motivoInvalido);
       assert.deepEqual(repositorio.chamadas[2], ['registrarPrioridade', 'tk', {
-        numero: 'AC-0042', nivel: null, motivo: null, modelo: 'modelo-teste', base: BASE, categoria: null,
+        numero: 'AC-0042', nivel: null, motivo: null, modelo: 'modelo-teste', base: BASE, categoria: null, falha: 'permanente',
       }], motivoInvalido);
       const telemetria = JSON.parse(log.at(-1));
       assert.equal(telemetria.status, 'resposta_invalida', motivoInvalido);
@@ -213,6 +213,7 @@ describe('serviço: prioridade sugerida', () => {
       const r = await criarServicoOcorrencias(repositorio, iaFalsa({ status, conteudo: null, usage: null, duracaoMs: 10000 }))
         .sugerirPrioridade('tk', 'AC-0042');
       assert.deepEqual(r.resposta.prioridade, INDISPONIVEL, status);
+      assert.equal(repositorio.chamadas[2][2].falha, 'temporaria', status);
       assert.equal(repositorio.chamadas[2][2].nivel, null, status);
       t.mock.restoreAll();
     }
@@ -297,6 +298,7 @@ describe('serviço: prioridade sugerida', () => {
       tokens_saida: 40,
       duracao_ms: 1100,
       resultado: 'sugerida',
+      falha: null,
     });
     for (const texto of ['cano', 'Garagem', 'risco', 'vazia', 'Água espalhando', 'hidráulica']) assert.equal(log[0].includes(texto), false, texto);
   });

@@ -66,6 +66,7 @@ As rotas ficam em [web/src/App.jsx](web/src/App.jsx). As marcadas com login usam
 | `/home` | Página inicial provisória | não | ninguém chega por link |
 | `/ocorrencias/nova` | Registro de ocorrência | sim | morador e síndico |
 | `/ocorrencias/fila` | Fila de ocorrências | sim | síndico. Quem não é síndico de nenhum condomínio volta para o registro |
+| `/ocorrencias/:numero` | Detalhe da ocorrência | sim | síndico do condomínio da ocorrência; para os outros, "Ocorrência não encontrada." |
 | `/responsaveis?condominio=ID` | Responsáveis do condomínio | sim | síndico. Quem não é síndico de nenhum condomínio volta para o registro |
 
 ## Validação do projeto

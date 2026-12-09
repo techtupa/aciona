@@ -5,8 +5,8 @@ SELECT plan(22);
 
 SELECT has_table('public', 'eventos_ocorrencia', 'a tabela eventos_ocorrencia existe');
 SELECT columns_are('public', 'eventos_ocorrencia',
-  ARRAY['id', 'ocorrencia_id', 'tipo', 'autor_id', 'responsavel_id', 'criado_em'],
-  'guarda a ocorrência, o tipo, o autor, o responsável e a data');
+  ARRAY['id', 'ocorrencia_id', 'tipo', 'autor_id', 'responsavel_id', 'criado_em', 'nota'],
+  'guarda a ocorrência, o tipo, o autor, o responsável, a data e a nota (ORB-133)');
 SELECT col_is_pk('public', 'eventos_ocorrencia', 'id', 'a chave é o id do evento');
 SELECT has_index('public', 'eventos_ocorrencia', 'idx_eventos_ocorrencia_data', ARRAY['ocorrencia_id', 'criado_em'],
   'há índice por ocorrência e data');

@@ -81,13 +81,14 @@ As telas que já existem não seguem os prints em tudo. **Não ajuste uma tela e
 | Cabeçalho | Borda embaixo; selo do papel à direita | Sem borda; papel em texto simples e o botão "Sair" (`PageHeader`) |
 | Marca | Texto em `--color-text-primary` | Texto em `--color-primary` (`PageHeader.css`) |
 | Fundo da tela | `--color-canvas` | `--color-canvas` no registro e nos responsáveis; `--color-primary-light` na fila |
-| Largura do conteúdo | Até 1080 px no desktop | 960 px na fila e nos responsáveis, 560 px no registro, 420 px no login |
+| Largura do conteúdo | Até 1080 px no desktop | 1080 px na fila a partir de 1024 px (ORB-94); 960 px nos responsáveis, 560 px no registro, 420 px no login |
 | Margem lateral | 20 px no mobile | 24 px na fila e nos responsáveis e 16 px no registro; cai para 12 a 16 px nas telas estreitas |
 | Uso de tokens | Tudo por variável | O `Login.css` ainda tem medidas soltas em px (ex.: `padding: 48px 32px`) |
-| Quebras de layout | Uma tela mobile e uma desktop | `max-width` em 480, 600, 680 e 760 px, conforme a tela |
+| Quebras de layout | Uma tela mobile e uma desktop | `max-width` em 480, 600, 680 e 760 px, conforme a tela; a fila vira tabela a partir de 1024 px (`useTelaLarga`, ORB-94) |
 | Número na fila | `--color-primary`, 700 | 12 px, 600, `--color-text-secondary` (`OccurrenceItem`) |
 | Texto do botão | 700 | 600 (`Button`) |
-| Data | "Hoje, 18:42" | `dd/mm/aaaa` |
+| Data | "Hoje, 18:42" | `dd/mm/aaaa` na fila e "Hoje, hh:mm" no detalhe (ORB-121), as duas no horário de Brasília |
+| Fila no desktop | Tabela: Ocorrência, Prioridade sugerida pela IA, Protocolo, Data, Status e "›" | Igual (ORB-94), com o nome das colunas em texto discreto e a categoria compacta ("Revisar categoria") abaixo do título |
 
 ## Componentes
 
@@ -101,10 +102,13 @@ Reaproveite o que existe antes de criar. Componente novo vai em `src/components`
 | Campo com rótulo | `Input`, `Textarea` |
 | Selo de status | `StatusBadge` (`registered`, `progress`, `resolved`) |
 | Aviso de erro ou de sucesso no topo do card | `FeedbackMessage` |
+| Carregando de um bloco (tela, lista ou card) | `Carregando`. Dentro de botão ou de seletor, só o texto "Carregando…" |
 | Item da fila | `OccurrenceItem` |
+| Sugestão de agrupamento e incidente na fila | `Agrupamento` (com `SugestaoAgrupamento` e `Incidente`) |
 | Perguntas opcionais do relato | `PerguntasComplementares` |
 | Escolha de condomínio | `CondominiumSelector`, `CondominiumCard` |
 | Responsáveis | `ResponsavelForm`, `ResponsaveisLista` |
+| Conclusão, solução e histórico no detalhe | `Conclusao`, `Solucao` (dentro do `Encaminhamento`) |
 | Barra de abas do síndico | ainda não existe |
 | Selo de papel no cabeçalho | ainda não existe; hoje o `PageHeader` mostra o papel em texto simples |
 
@@ -125,9 +129,9 @@ Os nomes vêm do [glossário](../docs/glossario.md). O texto da tela é este:
 | `classificacao` `corrigida` | Categoria corrigida pelo síndico |
 | classificação sem dados | Classificação indisponível |
 | número da ocorrência | `AC-0000` |
-| data | `dd/mm/aaaa`, com `Intl.DateTimeFormat('pt-BR')` |
+| data | `dd/mm/aaaa`, com `Intl.DateTimeFormat('pt-BR')`; no detalhe, "Hoje, hh:mm", "Ontem, hh:mm" ou `dd/mm/aaaa, hh:mm`, no horário de Brasília (`src/ocorrencias/data.js`) |
 
-Os textos acima são os do código hoje (`OccurrenceItem`). Os prints mostram outros formatos de data ("Hoje, 18:42"), e nenhum print do repositório mostra a classificação. Mudança nesses textos só entra com card que peça.
+Os textos acima são os do código hoje (`OccurrenceItem` e, no formato da data do detalhe, `src/ocorrencias/data.js`). Os prints mostram outros formatos de data ("Hoje, 18:42"), e nenhum print do repositório mostra a classificação. Mudança nesses textos só entra com card que peça.
 
 Toda tela com dados cobre estes estados, como nos prints:
 

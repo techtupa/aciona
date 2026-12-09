@@ -9,7 +9,7 @@ import Textarea from '../components/Textarea'
 import PerguntasComplementares from '../components/PerguntasComplementares'
 import { lerToken, supabase } from '../lib/supabase'
 import { LIMITE_DESCRICAO, LIMITE_LOCAL } from '../ocorrencias/perguntas'
-import { condominiosDeOcorrencia } from '../ocorrencias/papeis'
+import { PAPEIS_DE_OCORRENCIA } from '../ocorrencias/papeis'
 import { ACAO, ETAPA, derivar, estadoInicial, reducer } from '../ocorrencias/fluxo'
 import {
     buscarMeusCondominios,
@@ -75,18 +75,33 @@ function NovaOcorrencia() {
     const formRef = useRef(null)
     const perguntasTituloRef = useRef(null)
     const confirmacaoTituloRef = useRef(null)
+    const etapaAnteriorRef = useRef(estado.etapa)
     const avaliandoRef = useRef(false)
     const enviandoRef = useRef(false)
     const avaliacaoAbortRef = useRef(null)
     const avaliacaoSeqRef = useRef(0)
     const envioSeqRef = useRef(0)
     const montadoRef = useRef(true)
+    const focarErroServidorRef = useRef(false)
 
     useEffect(() => {
-        if (vista.mostrandoPerguntas && estado.etapa === ETAPA.PERGUNTAS) {
+        const entrouNasPerguntas =
+            etapaAnteriorRef.current === ETAPA.AVALIANDO &&
+            estado.etapa === ETAPA.PERGUNTAS
+
+        if (entrouNasPerguntas && vista.mostrandoPerguntas) {
             perguntasTituloRef.current?.focus()
         }
+
+        etapaAnteriorRef.current = estado.etapa
     }, [estado.etapa, vista.mostrandoPerguntas])
+
+    useEffect(() => {
+        if (!focarErroServidorRef.current) return
+
+        focarErroServidorRef.current = false
+        focarPrimeiroCampoInvalido(formRef.current, estado.errosCampos)
+    }, [estado.errosCampos])
 
     useEffect(() => {
         if (estado.numeroConfirmado) {
@@ -129,7 +144,10 @@ function NovaOcorrencia() {
                 return
             }
 
-            const resposta = await buscarMeusCondominios(token)
+            const resposta = await buscarMeusCondominios(token, {
+                papel: PAPEIS_DE_OCORRENCIA.join(','),
+                porPagina: 100,
+            })
             if (!ativo) return
 
             if (resposta.status === 401) {
@@ -139,8 +157,8 @@ function NovaOcorrencia() {
                 return
             }
 
-            const lista = resposta.dados?.condominios
-            if (!resposta.ok || !Array.isArray(lista)) {
+            const condominios = resposta.dados?.condominios
+            if (!resposta.ok || !Array.isArray(condominios)) {
                 setEstadoCondominio({
                     param: condominioParam,
                     carregando: false,
@@ -151,7 +169,6 @@ function NovaOcorrencia() {
                 return
             }
 
-            const condominios = condominiosDeOcorrencia(lista)
             if (condominios.length === 0) {
                 await supabase.auth.signOut({ scope: 'local' })
                 if (!ativo) return
@@ -277,8 +294,8 @@ function NovaOcorrencia() {
                 // a ocorrência fica "a classificar" e o síndico escolhe. Vale também para o reenvio (ja_existia),
                 // porque a primeira resposta pode ter se perdido antes deste pedido.
                 sugerirCategoria(token, numero)
-            } else if (resposta.status === 400 && resposta.dados?.campos) {
-                focarPrimeiroCampoInvalido(formRef.current, resposta.dados.campos)
+            } else if (resposta.status === 400) {
+                focarErroServidorRef.current = true
             }
 
             dispatch({
@@ -350,11 +367,11 @@ function NovaOcorrencia() {
             resposta,
         }
         const proximo = reducer(estadoAposSubmeter, acaoResultado)
-        dispatch(acaoResultado)
-
-        if (resposta.status === 400 && proximo.errosCampos) {
-            focarPrimeiroCampoInvalido(formRef.current, proximo.errosCampos)
+        if (resposta.status === 400) {
+            focarErroServidorRef.current = true
         }
+
+        dispatch(acaoResultado)
 
         if (proximo.pedidoEnvio) {
             await executarEnvio(condominioId, proximo.pedidoEnvio)

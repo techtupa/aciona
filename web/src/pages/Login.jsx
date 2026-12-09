@@ -8,7 +8,14 @@ import Brand from '../components/Brand'
 import { supabase } from '../lib/supabase'
 import { buscarMeusCondominios } from '../services/api'
 import { destinoDaEntrada } from '../login/entrada'
-import { BOTOES, ESTADO_LOGIN, MENSAGENS, estadoDoAviso, estadoDoErroDeLogin } from '../login/mensagens'
+import {
+  BOTOES,
+  ESTADO_LOGIN,
+  MENSAGENS,
+  botaoDeEntrar,
+  estadoDoAviso,
+  estadoDoErroDeLogin,
+} from '../login/mensagens'
 import hero from '../assets/hero.png'
 import './Login.css'
 import { UserRound, Building2, Eye, EyeOff } from 'lucide-react'
@@ -95,16 +102,15 @@ function Login() {
       return
     }
 
-    const resposta = await buscarMeusCondominios(data.session.access_token)
-    const condominios = resposta.dados?.condominios
-    if (!resposta.ok || !Array.isArray(condominios)) {
+    // O papel decide a primeira tela, e o condomínio vai na URL para a página saber qual abrir,
+    // mesmo depois de recarregar.
+    const destino = await destinoDaEntrada((papel) =>
+      buscarMeusCondominios(data.session.access_token, { papel, porPagina: 1 }),
+    )
+    if (destino.tipo === 'falha') {
       await falhar(ESTADO_LOGIN.FALHA)
       return
     }
-
-    // O papel decide a primeira tela, e o condomínio vai na URL para a página saber qual abrir,
-    // mesmo depois de recarregar.
-    const destino = destinoDaEntrada(condominios)
     if (destino.tipo === 'fila' || destino.tipo === 'formulario') {
       const rota = destino.tipo === 'fila' ? '/ocorrencias/fila' : '/ocorrencias/nova'
       navigate(`${rota}?condominio=${destino.condominioId}`)
@@ -115,6 +121,8 @@ function Login() {
     if (destino.tipo === 'sem-acesso') setEmail('')
     await falhar(destino.tipo === 'aviso-prestador' ? ESTADO_LOGIN.PRESTADOR : ESTADO_LOGIN.SEM_ACESSO)
   }
+
+  const entrar = botaoDeEntrar(estado, entrando)
 
   // Credenciais incorretas marcam os dois campos e os ligam à mensagem.
   const camposInvalidos = estado === ESTADO_LOGIN.CREDENCIAIS
@@ -197,10 +205,9 @@ function Login() {
                 {BOTOES.outraConta}
               </Button>
             ) : (
-              <Button key="entrar" type="submit" disabled={entrando}>
-                {entrando
-                  ? BOTOES.entrando
-                  : estado === ESTADO_LOGIN.FALHA ? BOTOES.tentarNovamente : BOTOES.entrar}
+              // Segue focável durante a entrada; quem impede a segunda é o handleSubmit.
+              <Button key="entrar" type="submit" aria-disabled={entrar.indisponivel || undefined}>
+                {entrar.texto}
               </Button>
             )}
           </form>

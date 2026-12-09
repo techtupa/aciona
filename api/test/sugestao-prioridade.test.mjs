@@ -17,6 +17,15 @@ test('a escala vai do mais ao menos urgente, cada nível com nome e definição'
   assert.equal(SLUGS.includes(REVISAO_HUMANA), false, 'revisão humana não é nível');
 });
 
+test('as definições seguem os critérios do ORB-14', () => {
+  assert.deepEqual(Object.fromEntries(NIVEIS.map((n) => [n.slug, n.definicao])), {
+    urgente: 'risco físico a alguém agora (ferimento, fogo, gás, pessoa presa), relatado, mesmo com outros detalhes faltando. Falha de segurança ou de acesso sem risco físico relatado é alta.',
+    alta: 'dano em andamento ou piora rápida, ou interrupção de serviço essencial sem alternativa adequada.',
+    media: 'dano ou perda de uso com impacto real, mesmo que antigo ou estável, sem sinais de alta ou urgente. Espaço que ficou escuro ou sem uso conta como perda de uso, e serviço parado com alternativa adequada continua media: houve perda de uso, mesmo que contornável.',
+    baixa: 'incômodo ou conservação, só quando nada deixou de funcionar.',
+  });
+});
+
 test('resposta válida devolve o nível e o motivo', () => {
   for (const prioridade of SLUGS) {
     const r = validarResposta(JSON.stringify({ prioridade, motivo: '  Água espalhando pelo piso.  ' }));
@@ -73,14 +82,40 @@ test('o prompt traz a escala, a revisão humana e o limite da IA', () => {
   const [sistema] = montarMensagens({ local: 'Hall', descricao: 'Lâmpada apagada.' });
   for (const nivel of NIVEIS) assert.ok(sistema.content.includes(`- ${nivel.slug}: ${nivel.definicao}`), nivel.slug);
   assert.match(sistema.content, /"revisao_humana"/);
-  // revisão só quando não dá para saber qual é o problema; falta de detalhe sobre o impacto não basta
-  assert.match(sistema.content, /não permite saber qual é o problema/);
-  assert.match(sistema.content, /sem pedir mais detalhes/);
   assert.match(sistema.content, /só fatos que estão no relato/);
   // a IA só sugere: não avisa ninguém nem despacha atendimento (ORB-16)
   assert.match(sistema.content, /não aciona ninguém/);
-  // regra geral: o prompt não cita os casos da avaliação
-  assert.doesNotMatch(sistema.content, /gás|elevador|lâmpada|vazamento|portão|infiltra|interfone|torneira|faísca/i);
+  // regra geral: o prompt não cita os casos da avaliação. Os exemplos (alternativa adequada e os riscos de urgente) são gerais.
+  assert.doesNotMatch(sistema.content, /lâmpada|vazamento|portão|infiltra|interfone|torneira|faísca|cadeira|reboco/i);
+});
+
+test('o prompt define alternativa adequada, com exemplos gerais', () => {
+  const [sistema] = montarMensagens({ local: 'Hall', descricao: 'Lâmpada apagada.' });
+  assert.match(sistema.content,
+    /outro meio já disponível que permite às mesmas pessoas usar o serviço ou o acesso sem prejuízo relevante/);
+  assert.match(sistema.content, /outro elevador funcionando/);
+  assert.match(sistema.content, /a portaria controlando a entrada/);
+});
+
+test('revisão humana (ORB-14): problema incerto ou falta um fato que pode levar a alta ou urgente', () => {
+  const [sistema] = montarMensagens({ local: 'Hall', descricao: 'Lâmpada apagada.' });
+  assert.match(sistema.content, /não permite saber qual é o problema, ou quando falta um fato que pode levar o caso a alta ou urgente/);
+  assert.match(sistema.content, /o motivo diz o que esclarecer/);
+  assert.match(sistema.content, /Nos outros casos, escolha o nível pelo que foi descrito, sem supor riscos/);
+  // a regra antiga (o que o relato não diz conta como ausente) saiu
+  assert.doesNotMatch(sistema.content, /conta como ausente|sem pedir mais detalhes|só quando o relato não permite saber/);
+});
+
+test('alternativa (ORB-14, 3ª rodada): esclarecer só para serviço essencial, quando o relato não diz e afeta parte das pessoas', () => {
+  const [sistema] = montarMensagens({ local: 'Hall', descricao: 'Lâmpada apagada.' });
+  assert.match(sistema.content,
+    /peça esclarecimento só quando o serviço parado é essencial \(água, energia, gás, elevador, acesso\), o relato não diz se há alternativa e ele afeta só parte das pessoas/);
+  assert.match(sistema.content, /Se o relato já mostra que todos foram afetados ou que não há outra opção, decida sem pedir revisão/);
+  // a opção que o relato cita funcionando conta como alternativa adequada, salvo se o relato disser que não atende alguém
+  assert.match(sistema.content,
+    /Quando o relato já cita outra opção funcionando, ela conta como alternativa adequada, a menos que o relato diga que ela não atende alguém/);
+  // o exemplo da 1ª rodada levava a pedir revisão para qualquer serviço parado
+  assert.doesNotMatch(sistema.content, /por exemplo, se há alternativa adequada a um serviço essencial parado/);
 });
 
 test('tentativa de injeção fica entre os delimitadores, como dado', () => {
@@ -178,7 +213,7 @@ test('peso fora de 0 a 2 vira o sinal neutro', () => {
   }
 });
 
-test('a dica diz que o nível vem dos fatos: a categoria não sobe nem baixa o nível, não tira urgente nem substitui a revisão humana', () => {
+test('a dica diz que o nível vem dos fatos: a categoria não sobe nem baixa o nível, não tira urgente nem decide a revisão humana', () => {
   const [sistema] = montarMensagens({ ...SEM_CATEGORIA, categoria: { nome: 'Elétrica', peso: 2 } });
   assert.match(sistema.content, /pode estar errada/);
   assert.match(sistema.content, /só para saber o que procurar/);
@@ -188,10 +223,11 @@ test('a dica diz que o nível vem dos fatos: a categoria não sobe nem baixa o n
   // ORB-119: sem isto, o sinal condicional ("sem alternativa") levava a IA a baixar um nível que os fatos sustentavam
   assert.match(sistema.content, /nunca baixa um nível que os fatos sustentam/);
   assert.match(sistema.content, /nunca tira um "urgente"/);
-  assert.match(sistema.content, /não substitui "revisao_humana"/);
+  // ORB-14: a revisão humana vem só do que o relato descreve ou deixa em aberto, nunca da categoria
+  assert.match(sistema.content, /não decide "revisao_humana": ela vem só do que o relato descreve ou deixa em aberto/);
   assert.match(sistema.content, /O motivo cita fatos do relato, não a categoria/);
   // regra geral: a dica não cita os casos da avaliação
-  assert.doesNotMatch(sistema.content, /gás|elevador|lâmpada|vazamento|portão|infiltra|interfone|torneira|faísca/i);
+  assert.doesNotMatch(sistema.content, /lâmpada|vazamento|portão|infiltra|interfone|torneira|faísca|cadeira|reboco/i);
 });
 
 test('o nome da categoria não consegue fechar o delimitador', () => {

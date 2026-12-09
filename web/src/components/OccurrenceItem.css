@@ -1,13 +1,12 @@
+/* O cartão da fila no mobile (ORB-94). No desktop, a fila é a OccurrenceTable. */
 .occurrence-item {
+    position: relative;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-16);
+    gap: var(--spacing-12);
     width: 100%;
-    padding: var(--spacing-20);
-    border: none;
+    padding: var(--spacing-16) var(--spacing-16) var(--spacing-16) var(--spacing-20);
     border-bottom: 1px solid var(--color-border);
-    border-radius: 0;
     background-color: var(--color-background);
 }
 
@@ -19,7 +18,15 @@
     display: flex;
     flex-direction: column;
     gap: var(--spacing-8);
+    flex: 1;
     min-width: 0;
+}
+
+.occurrence-item__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-8);
 }
 
 .occurrence-item__number {
@@ -36,19 +43,6 @@
     overflow-wrap: anywhere;
 }
 
-.occurrence-item__details {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: var(--spacing-8);
-    flex-shrink: 0;
-}
-
-.occurrence-item__details time {
-    font-size: 12px;
-    color: var(--color-text-secondary);
-}
-
 .occurrence-item__location {
     display: flex;
     align-items: center;
@@ -57,129 +51,56 @@
     font-size: 14px;
 }
 
-@media (max-width: 480px) {
-    .occurrence-item {
-        align-items: flex-start;
-        flex-direction: column;
-        padding: var(--spacing-16);
-    }
-
-    .occurrence-item__details {
-        align-items: flex-start;
-        flex-direction: row;
-        flex-wrap: wrap;
-    }
+.occurrence-item__location svg {
+    flex-shrink: 0;
 }
 
-
-.occurrence-item__classification {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--spacing-6);
-    width: fit-content;
-    max-width: 100%;
-    margin-top: var(--spacing-8);
-    padding: var(--spacing-10) var(--spacing-12);
-    border-left: 3px solid var(--color-primary);
-    border-radius: var(--radius-md);
-    background-color: var(--color-primary-light);
-    color: var(--color-text-primary);
+/* O motivo da prioridade (até 200 caracteres) mostra até 2 linhas, com "Ver mais"/"Ver menos" quando
+   passa disso (TextoRecolhivel). */
+.occurrence-item__reason {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: 14px;
+    line-height: 1.5;
     overflow-wrap: anywhere;
 }
 
-.occurrence-item__classification>span {
-    font-size: 12px;
-    color: var(--color-text-secondary);
-}
-
-.occurrence-item__classification>strong {
-    font-size: 14px;
-    font-weight: 600;
-}
-
-.occurrence-item__classification>p {
-    margin: 0;
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--color-text-secondary);
-}
-
-
-.occurrence-item__category-editor {
+.occurrence-item__footer {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
     gap: var(--spacing-8);
-    width: 100%;
-    max-width: 420px;
-    margin-top: var(--spacing-8);
 }
 
-.occurrence-item__category-editor label {
+/* O nível vai sempre escrito; o urgente ganha a cor de destaque. A ordem da fila não muda. */
+.occurrence-item__priority {
+    color: var(--color-text-primary);
     font-size: 13px;
     font-weight: 600;
-    color: var(--color-text-primary);
 }
 
-.occurrence-item__category-editor select {
-    width: 100%;
-    min-height: 42px;
-    padding: var(--spacing-8) var(--spacing-12);
-    border: 1px solid var(--color-control-border);
-    border-radius: var(--radius-md);
-    background-color: var(--color-background);
-    color: var(--color-text-primary);
-    font: inherit;
+.occurrence-item__priority--urgent {
+    color: var(--color-error);
 }
 
-.occurrence-item__category-editor select:focus-visible,
-.occurrence-item__category-editor button:focus-visible {
-    outline: 3px solid var(--color-focus);
-    outline-offset: 2px;
-}
-
-.occurrence-item__category-editor button {
-    min-height: 40px;
-    padding: var(--spacing-8) var(--spacing-16);
-    border: none;
-    border-radius: var(--radius-md);
-    background-color: var(--color-primary);
-    color: white;
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.occurrence-item__category-editor button:hover:not(:disabled) {
-    background-color: var(--color-primary-hover);
-}
-
-.occurrence-item__category-editor button:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-}
-
-.occurrence-item__category-editor p {
-    margin: 0;
-    font-size: 13px;
-    line-height: 1.5;
-}
-
-.occurrence-item__category-editor [role="alert"] {
-    color: #B42318;
-}
-
-.occurrence-item__category-editor [role="status"] {
+.occurrence-item__footer time {
     color: var(--color-text-secondary);
+    font-size: 12px;
 }
 
-@media (max-width: 480px) {
-    .occurrence-item__category-editor {
-        max-width: 100%;
-    }
+.occurrence-item__open {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-sm);
+    color: var(--color-primary);
+}
 
-    .occurrence-item__category-editor button {
-        width: 100%;
-    }
+.occurrence-item__open:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
 }

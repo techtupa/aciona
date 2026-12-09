@@ -1,0 +1,49 @@
+// Estado da consulta de uma ocorrência. Tudo aqui é puro: a página chama a API e conta o que aconteceu
+// por ações. `cargaId` identifica a leitura, e a resposta de uma leitura antiga é descartada.
+export const FALHA_AO_CARREGAR = 'Não foi possível carregar a ocorrência.'
+
+export const ACAO = {
+  CARREGAR_OK: 'carregar_ok',
+  CARREGAR_FALHA: 'carregar_falha',
+  TENTAR_DE_NOVO: 'tentar_de_novo',
+  // Vêm do encaminhamento, que lê a mesma ocorrência depois.
+  ATUALIZAR_STATUS: 'atualizar_status',
+  NAO_ENCONTRADA: 'nao_encontrada',
+}
+
+// Sem acesso aparece igual a não encontrada (DESIGN.md). O que não está aqui é falha.
+const CARGA_POR_STATUS = { 401: 'sem_sessao', 403: 'nao_encontrada', 404: 'nao_encontrada' }
+
+export function estadoInicial() {
+  // `tentando`: outra leitura depois da falha, com o botão ainda na tela.
+  // `falhaId`: a leitura que falhou por último; acima de zero, veio de uma nova tentativa.
+  return { carga: 'carregando', cargaId: 0, ocorrencia: null, tentando: false, falhaId: 0 }
+}
+
+// Traduz o que a API respondeu na ação que o reducer entende.
+export function acaoDaCarga(cargaId, { ok, status, dados }) {
+  if (ok && typeof dados?.descricao === 'string' && Array.isArray(dados.complementos)) {
+    return { tipo: ACAO.CARREGAR_OK, cargaId, ocorrencia: dados }
+  }
+  return { tipo: ACAO.CARREGAR_FALHA, cargaId, status }
+}
+
+export function reducer(estado, acao) {
+  if (acao.tipo === ACAO.TENTAR_DE_NOVO) {
+    if (estado.tentando) return estado
+    return { ...estado, cargaId: estado.cargaId + 1, tentando: true }
+  }
+  if (acao.tipo === ACAO.NAO_ENCONTRADA) {
+    return { ...estado, carga: 'nao_encontrada' }
+  }
+  if (acao.tipo === ACAO.ATUALIZAR_STATUS) {
+    if (estado.carga !== 'pronta' || estado.ocorrencia.status === acao.status) return estado
+    return { ...estado, ocorrencia: { ...estado.ocorrencia, status: acao.status } }
+  }
+  if (acao.cargaId !== estado.cargaId) return estado
+  if (acao.tipo === ACAO.CARREGAR_OK) {
+    return { ...estado, carga: 'pronta', ocorrencia: acao.ocorrencia, tentando: false }
+  }
+  const carga = CARGA_POR_STATUS[acao.status] ?? 'falha'
+  return { ...estado, carga, tentando: false, falhaId: acao.cargaId }
+}

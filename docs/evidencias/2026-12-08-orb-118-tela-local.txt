@@ -1,0 +1,30 @@
+ORB-118 — Assumir e Delegar pela tela e caso 7 com IA, rodada local — 2026-12-08
+
+Resultado: tela 14 de 14 casos PASSARAM (7 em cada largura). Roteiro da API: 14 de 14, agora com o caso 7. pgTAP: 51 arquivos, 1068 testes, PASS.
+Produção: NÃO EXECUTADO.
+
+Revisão
+- feat/ORB-118-integracao-encaminhamento em 837b41c (develop 65f9810).
+
+Ambiente
+- Supabase local descartável, CLI 2.122.0, project_id "aciona-hoje-desc" (API 57321, banco 57322), cópia de supabase/ fora do repositório,
+  com db reset antes desta rodada.
+- Roteiro da API: api/teste-encaminhamento.mjs. A IA real só na segunda API, do caso 7, com a chave do api/.env.
+- Tela: API sem variáveis OPENAI_*, Vite do próprio checkout e Chrome sem interface, em 1280 e 390 px, com playwright-core fora do
+  repositório (~/aciona-pr/orb-118/tela.mjs). Contas do seed; senha, tokens e chave não aparecem aqui.
+
+Caso 7 da API (AC-0627)
+- PASSOU: a IA sugeriu "eletrica" para a lâmpada do corredor; a sugestão de responsável saiu dessa categoria (Paulo) e nada foi encaminhado.
+- 2 chamadas ao modelo gpt-6-luna (categoria: 3685 ms; prioridade: 1111 ms).
+
+Tela, em cada largura
+1. Abrir pela fila e alternar Assumir e Delegar sem mudar a rolagem nem a altura — PASSOU.
+2. Falha ao salvar (503 interceptado no navegador): a pessoa escolhida fica, e a nova tentativa grava — PASSOU.
+3. "Voltar para a fila": o responsável e "Em atendimento" aparecem no item — PASSOU.
+4. Por teclado, assumir: o foco vai para o título do resultado — PASSOU.
+5. Duplo clique em "Salvar encaminhamento": um PUT só — PASSOU.
+6. Duas abas: a segunda recebe o aviso de que outra pessoa alterou e mostra o responsável atual — PASSOU.
+7. Ocorrência resolvida (concluída pela API): sem Delegar, Assumir e Confirmar categoria — PASSOU.
+
+Não executado
+- Aparelho móvel real, outros navegadores, leitor de tela e produção.

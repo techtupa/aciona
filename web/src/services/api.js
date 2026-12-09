@@ -3,27 +3,46 @@
 const API_URL = import.meta.env?.VITE_API_URL
 
 // Chama a API do Aciona com o token da pessoa.
-// Nunca lança erro: devolve { ok, status, dados }, e status 0 quando nem chegou no servidor.
-export async function chamarApi(caminho, token, opcoes = {}) {
+// Nunca lança erro: devolve { ok, status, dados }, e status 0 quando a resposta não chegou, por falha de
+// rede, cancelamento ou prazo estourado. Estourar o prazo não desfaz o que a API já fez: um PUT repetido
+// depois disso pode voltar 409.
+export async function chamarApi(caminho, token, opcoes = {}, prazoMs = 15_000) {
+  const prazo = AbortSignal.timeout(prazoMs)
+  const signal = opcoes.signal ? AbortSignal.any([opcoes.signal, prazo]) : prazo
+  const semResposta = { ok: false, status: 0, dados: null }
   let resposta
   try {
     resposta = await fetch(`${API_URL}${caminho}`, {
       ...opcoes,
+      signal,
       headers: {
         Authorization: `Bearer ${token}`,
         ...(opcoes.body ? { 'Content-Type': 'application/json' } : {}),
       },
     })
   } catch {
-    return { ok: false, status: 0, dados: null }
+    return semResposta
   }
-  const dados = await resposta.json().catch(() => null)
+  let dados = null
+  try {
+    dados = await resposta.json()
+  } catch {
+    if (signal.aborted) return semResposta
+  }
   return { ok: resposta.ok, status: resposta.status, dados }
 }
 
+// Junta ao caminho só os parâmetros que vieram: os ausentes ficam com o padrão da API.
+function comParametros(caminho, parametros) {
+  const informados = Object.entries(parametros).filter(([, valor]) => valor !== undefined)
+  const consulta = new URLSearchParams(informados).toString()
+  return consulta ? `${caminho}?${consulta}` : caminho
+}
+
 // GET /meus-condominios: os condomínios da pessoa e o papel dela em cada um.
-export function buscarMeusCondominios(token) {
-  return chamarApi('/meus-condominios', token)
+// `papel` aceita mais de um, separados por vírgula.
+export function buscarMeusCondominios(token, { papel, porPagina } = {}) {
+  return chamarApi(comParametros('/meus-condominios', { papel, por_pagina: porPagina }), token)
 }
 
 // POST /ocorrencias/sugestao-perguntas: avalia local e descrição antes do registro
@@ -67,6 +86,38 @@ export function buscarOcorrencias(token, condominioId, pagina = 1) {
   return chamarApi(`/ocorrencias?condominio_id=${condominioId}&pagina=${pagina}`, token)
 }
 
+// GET /ocorrencias/{numero}: o relato completo e os complementos de uma ocorrência, só para o síndico.
+export function buscarDetalheDaOcorrencia(token, numero) {
+  return chamarApi(`/ocorrencias/${encodeURIComponent(numero)}`, token)
+}
+
+// GET /ocorrencias/{numero}/encaminhamento: status, classificação, responsável e quem encaminhou.
+export function buscarEncaminhamento(token, numero) {
+  return chamarApi(`/ocorrencias/${encodeURIComponent(numero)}/encaminhamento`, token)
+}
+
+// PUT /ocorrencias/{numero}/encaminhamento: { acao: 'assumir' } ou { acao: 'delegar', usuario_id }.
+// Ao assumir, usuario_id não pode ir, nem como null.
+export function encaminharOcorrencia(token, numero, corpo) {
+  return chamarApi(`/ocorrencias/${encodeURIComponent(numero)}/encaminhamento`, token, {
+    method: 'PUT',
+    body: JSON.stringify(corpo),
+  })
+}
+
+// POST /ocorrencias/{numero}/conclusao: { nota }. Marca como resolvida e devolve a solução e o histórico.
+export function concluirOcorrencia(token, numero, corpo) {
+  return chamarApi(`/ocorrencias/${encodeURIComponent(numero)}/conclusao`, token, {
+    method: 'POST',
+    body: JSON.stringify(corpo),
+  })
+}
+
+// GET /meu-perfil: o nome de quem está logado.
+export function buscarMeuPerfil(token) {
+  return chamarApi('/meu-perfil', token)
+}
+
 // GET /areas: consulta o catálogo oficial de áreas e categorias.
 export function buscarAreas(token) {
   return chamarApi('/areas', token)
@@ -100,12 +151,15 @@ export function buscarResponsaveis(token, condominioId) {
   return chamarApi(`/condominios/${condominioId}/responsaveis`, token)
 }
 
-// GET /condominios/{id}/pessoas-elegiveis: uma página (até 100) das pessoas elegíveis, com as áreas de cada uma.
-export function buscarPessoasElegiveis(token, condominioId, pagina = 1) {
-  return chamarApi(
-    `/condominios/${condominioId}/pessoas-elegiveis?pagina=${pagina}&por_pagina=100`,
-    token,
-  )
+// GET /condominios/{id}/pessoas-elegiveis: uma página das pessoas elegíveis, com as áreas de cada uma.
+// Com `areaId`, só quem atende a área; com `areaPrimeiro`, todos, e quem a atende vem antes.
+export function buscarPessoasElegiveis(
+  token,
+  condominioId,
+  { pagina, porPagina, areaId, areaPrimeiro } = {},
+) {
+  const parametros = { pagina, por_pagina: porPagina, area_id: areaId, area_primeiro: areaPrimeiro }
+  return chamarApi(comParametros(`/condominios/${condominioId}/pessoas-elegiveis`, parametros), token)
 }
 
 // PUT /condominios/{id}/areas/{area}/responsavel: associa ou substitui o responsável da área.
@@ -125,4 +179,28 @@ export function removerResponsavel(token, condominioId, areaId, designacaoId) {
     token,
     { method: 'DELETE' },
   )
+}
+
+// GET /condominios/{id}/sugestoes-agrupamento: as sugestões de agrupamento pendentes (ORB-91).
+export function buscarSugestoesDeAgrupamento(token, condominioId) {
+  return chamarApi(`/condominios/${condominioId}/sugestoes-agrupamento`, token)
+}
+
+// POST /condominios/{id}/sugestoes-agrupamento/analisar: procura relatos para agrupar e devolve as pendentes.
+export function analisarAgrupamento(token, condominioId) {
+  return chamarApi(`/condominios/${condominioId}/sugestoes-agrupamento/analisar`, token, { method: 'POST' })
+}
+
+// POST /condominios/{id}/sugestoes-agrupamento/{sugestao}/confirmacao ou /rejeicao, com a base vista na tela.
+// Se o conjunto mudou nesse meio tempo, a API responde 409 sugestao_alterada.
+export function decidirAgrupamento(token, condominioId, sugestaoId, decisao, base) {
+  return chamarApi(`/condominios/${condominioId}/sugestoes-agrupamento/${sugestaoId}/${decisao}`, token, {
+    method: 'POST',
+    body: JSON.stringify({ base }),
+  })
+}
+
+// GET /condominios/{id}/incidentes: os incidentes ativos com os relatos vinculados.
+export function buscarIncidentes(token, condominioId) {
+  return chamarApi(`/condominios/${condominioId}/incidentes`, token)
 }
