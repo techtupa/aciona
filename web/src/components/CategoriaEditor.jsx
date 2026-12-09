@@ -14,6 +14,7 @@ function CategoriaEditor({
     textoDoBotao = 'Salvar categoria',
     rotuloDaOpcao = (categoria) => `${categoria.areaNome} — ${categoria.nome}`,
     className = '',
+    avisarSemCategorias = true,
 }) {
     const [selecionada, setSelecionada] = useState(inicial)
     const [salvando, setSalvando] = useState(false)
@@ -67,7 +68,7 @@ function CategoriaEditor({
 
             {erro && <p role="alert">{erro}</p>}
 
-            {categorias.length === 0 && (
+            {avisarSemCategorias && categorias.length === 0 && (
                 <p role="status">Não foi possível carregar as categorias.</p>
             )}
         </div>

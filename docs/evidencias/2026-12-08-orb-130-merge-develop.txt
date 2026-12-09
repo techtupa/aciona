@@ -1,0 +1,22 @@
+ORB-130 — roteiros de tela repetidos depois do merge da develop, com API falsa — 2026-12-08
+
+Revisões
+- Front: feat/ORB-130-foco-cores-prazo em cc13fae (develop 65f9810, com o ORB-94 em tabela).
+- API e banco: não usados.
+
+Ambiente
+- Mesmo da rodada anterior (2026-12-08-orb-130-foco-prazo-local.txt): API falsa, Vite local e Chrome sem interface, em 390 e 1280 px.
+- Testes do front: 384 de 384; lint e build sem erro.
+
+Resultados
+1. foco-botoes.mjs — PASSOU, 22 de 22.
+2. foco-categoria.mjs — PASSOU, 12 de 12. O roteiro agora abre o editor da fila por "Revisar categoria".
+3. prazo.mjs — PASSOU, 20 de 20.
+4. carregando.mjs — PASSOU, 12 de 12.
+5. cores.mjs — IGUAIS: texto do botão rgb(255, 255, 255) e do erro rgb(180, 35, 24).
+6. aviso-unico.mjs — PASSOU: sem categorias, com o editor da fila aberto, o aviso aparece uma vez. Sem o avisarSemCategorias={false} no
+   CategoriaNaFila, aparece duas.
+
+Não executado
+- Leitor de tela, outros navegadores, aparelho móvel, API real, banco e produção.
+- NovaOcorrencia.jsx: o #81 foi fechado sem merge.

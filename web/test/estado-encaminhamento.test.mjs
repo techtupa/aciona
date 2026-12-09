@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { ACAO, derivar, estadoInicial, reducer } from '../src/encaminhamento/estado.js'
-import { acaoDaCarga, acaoDoEnvio } from '../src/encaminhamento/resultado.js'
-import { textoDoRegistro, textoDoResponsavelNaFila } from '../src/encaminhamento/textos.js'
+import { acaoDaCarga, acaoDaConclusao, acaoDoEnvio } from '../src/encaminhamento/resultado.js'
+import { TEXTOS, linhasDoHistorico, textoDoRegistro, textoDoResponsavelNaFila } from '../src/encaminhamento/textos.js'
 import { acaoDasPessoas } from '../src/responsaveis/resultado.js'
 
 const AGORA = new Date('2026-12-07T22:00:00Z')
@@ -541,4 +541,112 @@ describe('textos fora da seção de ações', () => {
       assert.equal(textoDoResponsavelNaFila(responsavel), texto)
     })
   }
+})
+
+// ORB-132: concluir pelo detalhe.
+const CONCLUSAO = { nota: 'Lâmpada trocada.', autor: { usuario_id: 'u-sergio', nome_completo: 'Sérgio' }, criado_em: '2026-12-07T21:55:00Z' }
+const HISTORICO = [
+  { tipo: 'registro', autor: { usuario_id: 'u-m', nome_completo: 'Marina' }, criado_em: '2026-12-07T21:00:00Z' },
+  { tipo: 'encaminhamento', autor: { usuario_id: 'u-sergio', nome_completo: 'Sérgio' }, responsavel: { usuario_id: 'u-paulo', nome_completo: 'Paulo' }, criado_em: '2026-12-07T21:42:00Z' },
+  { tipo: 'conclusao', ...CONCLUSAO },
+]
+
+describe('conclusão', () => {
+  const escrever = (estado, nota) => fazer(estado, ACAO.ESCREVER_NOTA, { nota })
+  const concluir = (estado) => fazer(estado, ACAO.CONCLUIR)
+  const voltou = (estado, resposta) => reducer(estado, acaoDaConclusao(estado.pedido, resposta))
+  const enviando = () => concluir(escrever(pronta(), '  Lâmpada trocada.  '))
+
+  test('pode concluir enquanto não estiver resolvida, com ou sem responsável', () => {
+    assert.equal(ver(pronta()).podeConcluir, true)
+    assert.equal(ver(carregar(estadoInicial(), respostas(ENCAMINHADA))).podeConcluir, true)
+    const resolvida = carregar(estadoInicial(), respostas({ ...ENCAMINHADA, status: 'resolvida' }))
+    assert.equal(ver(resolvida).podeConcluir, false)
+  })
+
+  test('nota vazia ou só com espaços não é enviada e avisa no campo', () => {
+    const estado = concluir(escrever(pronta(), '   '))
+    assert.equal(estado.pedido, null)
+    assert.equal(ver(estado).erroDaNota, TEXTOS.notaVazia)
+    assert.equal(ver(escrever(estado, 'a')).erroDaNota, '')
+  })
+
+  test('um clique envia a nota sem os espaços das pontas, e o segundo não repete', () => {
+    const estado = enviando()
+    assert.deepEqual(estado.pedido.corpo, { nota: 'Lâmpada trocada.' })
+    assert.equal(concluir(estado), estado)
+    assert.equal(enviar(estado), estado)
+    assert.equal(ver(estado).concluindo, true)
+    assert.equal(ver(estado).salvando, false)
+  })
+
+  test('confirmada pela API: resolvida, com a solução e o histórico, e o foco neles', () => {
+    const estado = voltou(enviando(), ok({ numero: 'AC-0017', status: 'resolvida', conclusao: CONCLUSAO, historico: HISTORICO }))
+    const vista = ver(estado)
+    assert.equal(vista.status, 'resolvida')
+    assert.equal(vista.podeConcluir, false)
+    assert.equal(vista.podeEncaminhar, false)
+    assert.deepEqual(estado.fim, { conclusao: CONCLUSAO, historico: HISTORICO })
+    assert.equal(vista.focarResultado, true)
+  })
+
+  test('falha mantém a nota para tentar de novo', () => {
+    for (const status of [0, 503]) {
+      const estado = voltou(enviando(), erro(status))
+      assert.equal(estado.nota, '  Lâmpada trocada.  ')
+      assert.equal(ver(estado).falhaDaConclusao, TEXTOS.falhaAoConcluir)
+      assert.notEqual(concluir(estado).pedido, null)
+    }
+  })
+
+  test('400 da nota aparece no campo', () => {
+    const estado = voltou(enviando(), erro(400, { error: 'dados_invalidos', campos: { nota: 'Use no máximo 1000 caracteres.' } }))
+    assert.equal(ver(estado).erroDaNota, 'Use no máximo 1000 caracteres.')
+  })
+
+  test('409: já concluída, relê e avisa', () => {
+    const estado = voltou(enviando(), erro(409, { error: 'ocorrencia_concluida' }))
+    assert.equal(estado.cargaId, 1)
+    assert.equal(estado.recarregando, true)
+    assert.equal(ver(estado).aviso.texto, TEXTOS.jaConcluida)
+  })
+
+  test('sem sessão leva ao login, e sem acesso é não encontrada', () => {
+    assert.equal(voltou(enviando(), erro(401)).carga, 'sem_sessao')
+    assert.equal(voltou(enviando(), erro(404)).carga, 'nao_encontrada')
+  })
+
+  test('a leitura de uma resolvida traz a solução e o histórico', () => {
+    const resposta = { ...respostas({ ...ENCAMINHADA, status: 'resolvida' }), detalhe: ok({ conclusao: CONCLUSAO, historico: HISTORICO }) }
+    assert.deepEqual(carregar(estadoInicial(), resposta).fim, { conclusao: CONCLUSAO, historico: HISTORICO })
+  })
+
+  test('se a releitura do detalhe falhar, a carga falha', () => {
+    const resposta = { ...respostas({ ...ENCAMINHADA, status: 'resolvida' }), detalhe: erro(503) }
+    assert.equal(carregar(estadoInicial(), resposta).carga, 'falha')
+  })
+})
+
+describe('histórico', () => {
+  test('do mais novo para o mais antigo, com autor e data', () => {
+    assert.deepEqual(linhasDoHistorico(HISTORICO, 'Hall', AGORA), [
+      { titulo: 'Concluída por Sérgio', detalhe: 'Hoje, 18:55' },
+      { titulo: 'Encaminhada para Paulo', detalhe: 'Hoje, 18:42 · por Sérgio' },
+      { titulo: 'Registrada por Marina', detalhe: 'Hoje, 18:00 · Hall' },
+    ])
+  })
+
+  test('quem assumiu, e eventos sem autor', () => {
+    const quem = { usuario_id: 'u-sergio', nome_completo: 'Sérgio' }
+    assert.deepEqual(
+      linhasDoHistorico([
+        { tipo: 'registro', autor: null, criado_em: '2026-12-07T21:00:00Z' },
+        { tipo: 'encaminhamento', autor: quem, responsavel: quem, criado_em: '2026-12-07T21:42:00Z' },
+      ], 'Hall', AGORA),
+      [
+        { titulo: 'Assumida por Sérgio', detalhe: 'Hoje, 18:42' },
+        { titulo: 'Registrada', detalhe: 'Hoje, 18:00 · Hall' },
+      ],
+    )
+  })
 })

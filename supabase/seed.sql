@@ -172,6 +172,7 @@ ON CONFLICT (id_solicitacao) DO NOTHING;
 -- ORB-60: uma conta provisionada que nasce banida (banned_until distante) e sem vínculo; a equipe a ativa zerando o campo;
 -- e um prestador do Vista, também com a conta bloqueada (elegível mesmo sem poder entrar)
 -- ORB-111: um prestador ativo só no Vista e a Ana, prestadora no Vista e moradora no Aurora, ambos sem área
+-- ORB-118: o João, prestador ativo só no Vista, com Elétrica, para o síndico delegar a quem consegue entrar
 WITH contas (id, email, banida_ate) AS (VALUES
   ('00000000-0000-0000-0000-0000000000a1'::uuid, 'morador.vista@teste.local', NULL::timestamptz),
   ('00000000-0000-0000-0000-0000000000a2'::uuid, 'sindico.vista@teste.local', NULL),
@@ -181,7 +182,8 @@ WITH contas (id, email, banida_ate) AS (VALUES
   ('00000000-0000-0000-0000-0000000000a6'::uuid, 'provisionada@teste.local', '2999-12-31 00:00:00+00'),
   ('00000000-0000-0000-0000-0000000000a7'::uuid, 'prestador.vista@teste.local', '2999-12-31 00:00:00+00'),
   ('00000000-0000-0000-0000-0000000000a8'::uuid, 'prestador.ativo@teste.local', NULL),
-  ('00000000-0000-0000-0000-0000000000a9'::uuid, 'ana.vista.aurora@teste.local', NULL)
+  ('00000000-0000-0000-0000-0000000000a9'::uuid, 'ana.vista.aurora@teste.local', NULL),
+  ('00000000-0000-0000-0000-0000000000aa'::uuid, 'prestador.eletrica@teste.local', NULL)
 )
 INSERT INTO auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -215,7 +217,8 @@ INSERT INTO perfis (id, nome_completo, telefone) VALUES
   ('00000000-0000-0000-0000-0000000000a6', 'Paulo Provisionado',        '11 90000-0006'),
   ('00000000-0000-0000-0000-0000000000a7', 'Paulo Prestador Vista',     '11 90000-0007'),
   ('00000000-0000-0000-0000-0000000000a8', 'Pedro Prestador Ativo',      '11 90000-0008'),
-  ('00000000-0000-0000-0000-0000000000a9', 'Ana Vista Aurora',           '11 90000-0009')
+  ('00000000-0000-0000-0000-0000000000a9', 'Ana Vista Aurora',           '11 90000-0009'),
+  ('00000000-0000-0000-0000-0000000000aa', 'João Lima',                  '11 90000-0010')
 ON CONFLICT (id) DO NOTHING;
 
 -- vínculos: quem é morador ou síndico de qual condomínio
@@ -230,19 +233,22 @@ FROM (VALUES
   ('00000000-0000-0000-0000-0000000000a7'::uuid, 'Vista',  'prestador'),
   ('00000000-0000-0000-0000-0000000000a8'::uuid, 'Vista',  'prestador'),
   ('00000000-0000-0000-0000-0000000000a9'::uuid, 'Vista',  'prestador'),
-  ('00000000-0000-0000-0000-0000000000a9'::uuid, 'Aurora', 'morador')
+  ('00000000-0000-0000-0000-0000000000a9'::uuid, 'Aurora', 'morador'),
+  ('00000000-0000-0000-0000-0000000000aa'::uuid, 'Vista',  'prestador')
 ) AS v (usuario_id, condominio, papel)
 JOIN condominios c ON c.nome = v.condominio
 ON CONFLICT DO NOTHING;
 
 -- ORB-60: áreas do vínculo. O prestador do Vista atende Elétrica e Hidráulica; a moradora do Vista, Jardinagem.
+-- ORB-118: o João atende Elétrica.
 -- Quem tem área é elegível a responsável, em qualquer papel; a área não muda o papel de acesso.
 INSERT INTO vinculos_areas (usuario_id, condominio_id, area_id)
 SELECT v.usuario_id, c.id, a.id
 FROM (VALUES
   ('00000000-0000-0000-0000-0000000000a7'::uuid, 'Vista', 'eletrica'),
   ('00000000-0000-0000-0000-0000000000a7'::uuid, 'Vista', 'hidraulica'),
-  ('00000000-0000-0000-0000-0000000000a1'::uuid, 'Vista', 'jardinagem-e-areas-externas')
+  ('00000000-0000-0000-0000-0000000000a1'::uuid, 'Vista', 'jardinagem-e-areas-externas'),
+  ('00000000-0000-0000-0000-0000000000aa'::uuid, 'Vista', 'eletrica')
 ) AS v (usuario_id, condominio, area)
 JOIN condominios c ON c.nome = v.condominio
 JOIN areas_atendimento a ON a.slug = v.area

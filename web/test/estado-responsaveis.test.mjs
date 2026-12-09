@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { ACAO, derivar, estadoInicial, reducer } from '../src/responsaveis/estado.js'
+import {
+  ACAO,
+  derivar,
+  estadoInicial,
+  reducer,
+} from '../src/responsaveis/estado.js'
+import { TEXTOS } from '../src/responsaveis/textos.js'
 
 const JOAO = {
   designacao_id: 7,
@@ -94,15 +100,49 @@ describe('carregamento', () => {
     assert.equal(depois, reiniciado)
   })
 
-  test('falha de consulta é um estado próprio, e tentar de novo volta a carregar com outra carga', () => {
+  test('na nova tentativa a falha continua na tela, com o botão indisponível', () => {
     const inicial = estadoInicial(1)
     const falhou = reducer(inicial, { tipo: ACAO.CARREGAR_FALHA, cargaId: inicial.cargaId, status: 503 })
-    assert.equal(falhou.carga, 'falha')
     assert.equal(derivar(falhou).falha, true)
     assert.equal(derivar(falhou).carregando, false)
+    assert.equal(derivar(falhou).tentando, false)
     const outra = reducer(falhou, { tipo: ACAO.TENTAR_DE_NOVO })
-    assert.equal(outra.carga, 'carregando')
+    assert.equal(derivar(outra).falha, true)
+    assert.equal(derivar(outra).tentando, true)
     assert.equal(outra.cargaId, inicial.cargaId + 1)
+    assert.equal(reducer(outra, { tipo: ACAO.TENTAR_DE_NOVO }), outra)
+  })
+
+  test('a nova falha tem outro id, para ser anunciada e receber o foco', () => {
+    const inicial = estadoInicial(1)
+    const falhou = reducer(inicial, { tipo: ACAO.CARREGAR_FALHA, cargaId: 0, status: 503 })
+    assert.equal(derivar(falhou).falhaId, 0)
+    const outra = reducer(falhou, { tipo: ACAO.TENTAR_DE_NOVO })
+    const denovo = reducer(outra, { tipo: ACAO.CARREGAR_FALHA, cargaId: 1, status: 503 })
+    assert.equal(derivar(denovo).falhaId, 1)
+    assert.equal(derivar(denovo).tentando, false)
+  })
+
+  test('a releitura do 409 que falha também recebe o foco, porque o formulário sai', () => {
+    const enviado = reducer(carregado(), { tipo: ACAO.ENVIAR, envio: 'salvar' })
+    const conflito = reducer(enviado, {
+      tipo: ACAO.ENVIO_FALHA,
+      pedidoId: enviado.pedido.id,
+      status: 409,
+      dados: { error: 'responsavel_alterado' },
+    })
+    const falhou = reducer(conflito, { tipo: ACAO.CARREGAR_FALHA, cargaId: conflito.cargaId, status: 503 })
+    assert.ok(derivar(falhou).falhaId > 0)
+  })
+
+  test('quando a nova tentativa carrega, o foco vai para a caixa de área', () => {
+    const inicial = estadoInicial(1)
+    const falhou = reducer(inicial, { tipo: ACAO.CARREGAR_FALHA, cargaId: 0, status: 503 })
+    const outra = reducer(falhou, { tipo: ACAO.TENTAR_DE_NOVO })
+    const lido = reducer(outra, { tipo: ACAO.CARREGAR_OK, cargaId: 1, areas: AREAS, temElegivel: true })
+    assert.equal(derivar(lido).focarLista.destino, 'area')
+    assert.equal(derivar(lido).tentando, false)
+    assert.equal(derivar(semLista()).focarLista, null)
   })
 
   test('falha com 401 pede a volta ao login', () => {
@@ -776,7 +816,7 @@ describe('mostrar mais pessoas', () => {
     assert.deepEqual(ids(pagina(outra, [CAIO], 3)), ['u-ana', 'u-bia', 'u-caio'])
   })
 
-  test('falha na primeira página oferece "Tentar de novo", não "mostrar mais"', () => {
+  test('falha na primeira página oferece "Tentar novamente", não "mostrar mais"', () => {
     const d = derivar(falhar(semLista()))
     assert.equal(d.tentarDaLista, true)
     assert.equal(d.temMais, false)
@@ -820,7 +860,7 @@ describe('botões da lista de pessoas e o foco', () => {
   const pedir = (estado) => reducer(estado, { tipo: ACAO.PEDIR_PESSOAS })
   const listaFalhou = () => falhar(semLista())
 
-  test('"Tentar de novo" continua na tela, indisponível, até a lista chegar', () => {
+  test('"Tentar novamente" continua na tela, indisponível, até a lista chegar', () => {
     const tentando = pedir(listaFalhou())
     assert.equal(derivar(tentando).tentarDaLista, true)
     assert.equal(derivar(tentando).buscandoDeNovo, true)
@@ -835,7 +875,7 @@ describe('botões da lista de pessoas e o foco', () => {
     assert.equal(vista.falhaDaLista, true)
   })
 
-  test('a primeira leitura da área não mostra "Tentar de novo"', () => {
+  test('a primeira leitura da área não mostra "Tentar novamente"', () => {
     assert.equal(derivar(semLista()).tentarDaLista, false)
   })
 
@@ -870,4 +910,8 @@ describe('botões da lista de pessoas e o foco', () => {
   test('uma lista que ninguém pediu pelo botão não move o foco', () => {
     assert.equal(derivar(pagina(semLista(), [ANA], 1)).focarLista, null)
   })
+})
+
+test('a falha de consulta é só a frase, porque o botão já convida a tentar', () => {
+  assert.equal(TEXTOS.falhaConsulta, 'Não foi possível carregar os responsáveis.')
 })

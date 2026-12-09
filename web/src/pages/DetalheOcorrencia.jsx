@@ -5,6 +5,7 @@ import PageHeader from '../components/PageHeader'
 import StatusBadge from '../components/StatusBadge'
 import FeedbackMessage from '../components/FeedbackMessage'
 import Button from '../components/Button'
+import Carregando from '../components/Carregando'
 import Encaminhamento from '../components/Encaminhamento'
 import { lerToken } from '../lib/supabase'
 import { buscarDetalheDaOcorrencia } from '../services/api'
@@ -57,9 +58,10 @@ function Ocorrencia({ numero }) {
     function renderConteudo() {
         if (carga === 'carregando') {
             return (
-                <p className="detalhe-ocorrencia__carregando">
-                    Carregando a ocorrência…
-                </p>
+                <Carregando
+                    className="detalhe-ocorrencia__carregando"
+                    texto="Carregando a ocorrência…"
+                />
             )
         }
 

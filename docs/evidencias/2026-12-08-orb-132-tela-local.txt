@@ -1,0 +1,24 @@
+ORB-132 — concluir pelo detalhe, rodada local — 2026-12-08
+
+Resultado: 16 de 16 casos de tela PASSARAM (8 em cada largura). Testes do front: 371 de 371; lint e build sem erro. Produção: NÃO EXECUTADO.
+
+Revisão
+- feat/ORB-132-concluir-ocorrencia em 7e6279b, a partir da develop 65f9810.
+
+Ambiente
+- Supabase local descartável, CLI 2.122.0, project_id "aciona-hoje-desc" (API 57321, banco 57322), db reset antes da rodada.
+- API real (server.mjs) sem variáveis OPENAI_*, Vite do próprio checkout e Chrome sem interface, em 1280 e 390 px.
+- Roteiro com playwright-core fora do repositório (~/aciona-pr/orb-132/tela.mjs). Contas do seed.
+
+Casos, em cada largura
+1. Entrar pela fila, voltar antes de concluir e reabrir — PASSOU.
+2. Nota só com espaços: aviso no campo, nada gravado — PASSOU.
+3. Falha ao salvar (503 interceptado): a nota fica e o foco continua no botão — PASSOU.
+4. Concluir por teclado, com um envio só: Resolvida, solução, histórico em ordem e foco na solução — PASSOU.
+5. Recarregar mantém; "Voltar para a fila" mostra Resolvida — PASSOU.
+6. Duas abas: a segunda recebe o aviso, vê a solução salva, e o histórico tem uma conclusão — PASSOU.
+7. Nota de 1000 caracteres sem espaços: sem rolagem lateral — PASSOU.
+8. Resolvida antiga: "Sem registro da solução." e só o registro no histórico — PASSOU.
+
+Não executado
+- Teclado virtual e aparelho móvel real, outros navegadores, leitor de tela e produção.

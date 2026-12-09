@@ -4,6 +4,7 @@ import {
   BOTOES,
   ESTADO_LOGIN,
   MENSAGENS,
+  botaoDeEntrar,
   estadoDoAviso,
   estadoDoErroDeLogin,
 } from '../src/login/mensagens.js'
@@ -94,5 +95,19 @@ describe('textos do protótipo', () => {
       tentarNovamente: 'Tentar novamente',
       outraConta: 'Usar outra conta',
     })
+  })
+})
+
+describe('botão de entrar', () => {
+  test('parado, convida a entrar e está disponível', () => {
+    assert.deepEqual(botaoDeEntrar(null, false), { texto: BOTOES.entrar, indisponivel: false })
+  })
+
+  test('durante a entrada fica indisponível', () => {
+    assert.deepEqual(botaoDeEntrar(null, true), { texto: BOTOES.entrando, indisponivel: true })
+  })
+
+  test('depois da falha convida a tentar novamente', () => {
+    assert.deepEqual(botaoDeEntrar(ESTADO_LOGIN.FALHA, false), { texto: BOTOES.tentarNovamente, indisponivel: false })
   })
 })

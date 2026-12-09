@@ -54,6 +54,8 @@ function CategoriaNaFila({ id, classificacao, categorias, onSalvar, complemento 
                     categorias={categorias}
                     inicial={categoriaVigente(classificacao)?.slug ?? ''}
                     onSalvar={salvar}
+                    // Quem avisa que as categorias não vieram é a fila, uma vez, com "Tentar novamente".
+                    avisarSemCategorias={false}
                 />
             )}
         </div>

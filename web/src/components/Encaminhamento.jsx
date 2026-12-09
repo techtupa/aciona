@@ -1,20 +1,25 @@
 import { useEffect, useReducer, useRef } from 'react'
 import { Navigate } from 'react-router-dom'
 import Button from './Button'
+import Carregando from './Carregando'
 import CategoriaEditor from './CategoriaEditor'
+import Conclusao from './Conclusao'
+import Solucao from './Solucao'
 import FeedbackMessage from './FeedbackMessage'
 import { lerToken } from '../lib/supabase'
 import {
     buscarAreas,
+    buscarDetalheDaOcorrencia,
     buscarEncaminhamento,
     buscarMeuPerfil,
     buscarPessoasElegiveis,
     buscarResponsaveis,
     classificarOcorrencia,
+    concluirOcorrencia,
     encaminharOcorrencia,
 } from '../services/api'
 import { ACAO, derivar, estadoInicial, reducer } from '../encaminhamento/estado'
-import { acaoDaCarga, acaoDoEnvio } from '../encaminhamento/resultado'
+import { acaoDaCarga, acaoDaConclusao, acaoDoEnvio } from '../encaminhamento/resultado'
 import { TEXTOS, textoDoRegistro } from '../encaminhamento/textos'
 import { FALHA_AO_CARREGAR } from '../ocorrencias/detalhe'
 import { acaoDasPessoas } from '../responsaveis/resultado'
@@ -23,7 +28,8 @@ import './Encaminhamento.css'
 const SEM_RESPOSTA = { ok: false, status: 0, dados: null }
 
 // Lê o encaminhamento e o que a sugestão precisa, e devolve a ação para o reducer.
-async function carregar(numero, condominioId, cargaId) {
+// Numa resolvida, a solução e o histórico vêm do detalhe; se a página já o leu concluída, usa o dela.
+async function carregar(numero, condominioId, cargaId, lido) {
     try {
         const token = await lerToken()
         const [encaminhamento, areas, responsaveis, perfil] = await Promise.all([
@@ -32,7 +38,13 @@ async function carregar(numero, condominioId, cargaId) {
             buscarResponsaveis(token, condominioId),
             buscarMeuPerfil(token),
         ])
-        return acaoDaCarga(cargaId, { encaminhamento, areas, responsaveis, perfil })
+        let detalhe = null
+        if (encaminhamento.dados?.status === 'resolvida') {
+            detalhe = lido.conclusao
+                ? { ok: true, status: 200, dados: lido }
+                : await buscarDetalheDaOcorrencia(token, numero)
+        }
+        return acaoDaCarga(cargaId, { encaminhamento, areas, responsaveis, perfil, detalhe })
     } catch {
         return { tipo: ACAO.CARREGAR_FALHA, cargaId, status: 0 }
     }
@@ -53,19 +65,23 @@ async function carregarPessoas(condominioId, pedido) {
     }
 }
 
+// Envia o encaminhamento ou a conclusão, conforme o pedido.
 async function executar(numero, pedido) {
+    const [chamar, traduzir] = pedido.conclusao
+        ? [concluirOcorrencia, acaoDaConclusao]
+        : [encaminharOcorrencia, acaoDoEnvio]
     try {
         const token = await lerToken()
-        return acaoDoEnvio(pedido, await encaminharOcorrencia(token, numero, pedido.corpo))
+        return traduzir(pedido, await chamar(token, numero, pedido.corpo))
     } catch {
-        return acaoDoEnvio(pedido, SEM_RESPOSTA)
+        return traduzir(pedido, SEM_RESPOSTA)
     }
 }
 
 // Categoria e Próxima ação do detalhe. `ocorrencia` é a que a página carregou: o condomínio vem dela.
 // A página remonta ao trocar de número. `onStatus` recebe o status mais recente.
 function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
-    const { numero, condominio, condominio_id: condominioId } = ocorrencia
+    const { numero, condominio, condominio_id: condominioId, conclusao, historico } = ocorrencia
     const [estado, dispatch] = useReducer(reducer, undefined, estadoInicial)
     const vista = derivar(estado, { condominio })
     const resultado = useRef(null)
@@ -76,13 +92,13 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
 
     useEffect(() => {
         let active = true
-        carregar(numero, condominioId, estado.cargaId).then((acao) => {
+        carregar(numero, condominioId, estado.cargaId, { conclusao, historico }).then((acao) => {
             if (active) dispatch(acao)
         })
         return () => {
             active = false
         }
-    }, [numero, condominioId, estado.cargaId])
+    }, [numero, condominioId, estado.cargaId, conclusao, historico])
 
     useEffect(() => {
         if (!estado.pedidoDaLista) return undefined
@@ -123,12 +139,12 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
     }, [estado.focarLista])
 
     // O pedido sai daqui, e não de um efeito, para não ir duas vezes no StrictMode.
-    function salvar() {
-        const acao = { tipo: ACAO.ENVIAR }
+    function salvar(tipo = ACAO.ENVIAR) {
+        const acao = { tipo }
         const proximo = reducer(estado, acao)
         if (proximo === estado) return
         dispatch(acao)
-        executar(numero, proximo.pedido).then(dispatch)
+        if (proximo.pedido) executar(numero, proximo.pedido).then(dispatch)
     }
 
     async function salvarCategoria(slug) {
@@ -172,7 +188,7 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
     function renderSalvar(rotulo) {
         return (
             <Button
-                onClick={salvar}
+                onClick={() => salvar()}
                 disabled={vista.salvarDesabilitado}
                 aria-disabled={vista.salvarIndisponivel || undefined}
             >
@@ -291,9 +307,7 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
 
     function renderConteudo() {
         if (vista.carregando) {
-            return (
-                <p className="encaminhamento__dica">{TEXTOS.carregando}</p>
-            )
+            return <Carregando className="encaminhamento__dica" texto={TEXTOS.carregando} />
         }
 
         if (vista.falha) {
@@ -323,7 +337,11 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
                     </div>
                 )}
 
-                {vista.encaminhamento && (
+                {estado.fim && (
+                    <Solucao fim={estado.fim} local={ocorrencia.local} titulo={resultado} />
+                )}
+
+                {!estado.fim && vista.encaminhamento && (
                     <div className="encaminhamento__resultado">
                         <h2 ref={resultado} tabIndex={-1} aria-describedby="encaminhamento-autoria">
                             {vista.encaminhamento.titulo ?? vista.responsavelAtual}
@@ -335,19 +353,35 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
                 )}
 
                 <dl
-                    ref={vista.encaminhamento ? undefined : resultado}
+                    ref={estado.fim || vista.encaminhamento ? undefined : resultado}
                     tabIndex={-1}
                     className="encaminhamento__dados"
                 >
                     <dt>{TEXTOS.responsavelAtual}</dt>
                     <dd>{vista.responsavelAtual}</dd>
-                    <dt>{TEXTOS.registro}</dt>
-                    <dd>{textoDoRegistro(ocorrencia)}</dd>
+                    {!estado.fim && (
+                        <>
+                            <dt>{TEXTOS.registro}</dt>
+                            <dd>{textoDoRegistro(ocorrencia)}</dd>
+                        </>
+                    )}
                 </dl>
 
                 {renderCategoria()}
 
                 {vista.podeEncaminhar && renderProximaAcao()}
+
+                {vista.podeConcluir && (
+                    <Conclusao
+                        nota={estado.nota}
+                        erro={vista.erroDaNota}
+                        falha={vista.falhaDaConclusao}
+                        concluindo={vista.concluindo}
+                        indisponivel={vista.concluirIndisponivel}
+                        onEscrever={(nota) => dispatch({ tipo: ACAO.ESCREVER_NOTA, nota })}
+                        onConcluir={() => salvar(ACAO.CONCLUIR)}
+                    />
+                )}
             </>
         )
     }

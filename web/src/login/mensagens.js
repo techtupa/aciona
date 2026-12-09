@@ -42,6 +42,12 @@ export const BOTOES = {
   outraConta: 'Usar outra conta',
 }
 
+export function botaoDeEntrar(estado, entrando) {
+  if (entrando) return { texto: BOTOES.entrando, indisponivel: true }
+  const texto = estado === ESTADO_LOGIN.FALHA ? BOTOES.tentarNovamente : BOTOES.entrar
+  return { texto, indisponivel: false }
+}
+
 // O código do Supabase Auth vence o status: conta bloqueada é bloqueio. Qualquer outro 400 é credencial
 // incorreta; o resto (rede, 5xx, limite de tentativas) é falha temporária.
 export function estadoDoErroDeLogin(error) {

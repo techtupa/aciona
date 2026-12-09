@@ -1,0 +1,48 @@
+ORB-122 — consulta ao relato e aos complementos pela API, rodada local — 2026-12-08
+
+Objetivo: conferir, na API real e contra um banco local, o GET /ocorrencias/{numero} (história ORB-110): texto integral, ordem das
+respostas complementares, quem registrou e quem não tem acesso.
+
+Resultado: os 9 casos PASSARAM, nenhum FALHOU. Roteiro com código de saída 0. pgTAP: 42 arquivos, 804 testes, PASS.
+
+As rodadas de tela e de produção NÃO foram feitas: ficam para depois do #77, do #78 e da publicação.
+
+Revisão
+- feat/ORB-122-integracao-detalhe em 242fb49, a partir da feat/ORB-120-detalhe-da-ocorrencia em 9ef7cb2, com a árvore limpa.
+
+Ambiente
+- Supabase local descartável, CLI 2.122.0, project_id "aciona-orb122-desc", numa cópia de supabase/ fora do repositório; no config.toml
+  da cópia mudam só o project_id e as portas (API 56421, banco 56422). supabase start sem os serviços que a rodada não usa.
+  30 migrações (com a 20261208005232_registro_da_ocorrencia) e o seed, sem erro. Parado no fim com stop --no-backup.
+- API: api/teste-detalhe.mjs sobe o server.mjs numa porta livre de 127.0.0.1, sem nenhuma variável OPENAI_*, com Node 24.16.0.
+  Chamada direta, sem navegador.
+- Contas do seed: morador.vista, sindico.vista, sindico.aurora e prestador.ativo, todas @teste.local. Senha e tokens não aparecem aqui.
+
+pgTAP, antes de qualquer dado novo: PASS, 42 arquivos, 804 testes.
+
+Estado de partida: seed recém-aplicado. Os complementos usados são os das ocorrências que o roteiro registra.
+
+Ocorrências de teste (no Vista, descrição "Teste ORB-122: …")
+- Este é outro banco, diferente do usado na rodada do ORB-118: números iguais aos de lá são outras ocorrências.
+- AC-0472: moradora, 2000 caracteres em duas linhas, 2 respostas.
+- AC-0473: moradora, 1 resposta.
+- AC-0474: moradora, sem respostas.
+- AC-0475: síndico, 2 respostas.
+
+Casos
+0. Logins do seed — PASSOU.
+1. Relato longo com duas respostas (AC-0472) — PASSOU: 200, texto igual ao enviado, pares na ordem 1 e 2, registrado por Marina
+   Moradora Vista.
+2. Uma resposta (AC-0473) — PASSOU.
+3. Sem respostas (AC-0474) — PASSOU: complementos [].
+4. Registrado pelo síndico, com respostas (AC-0475) — PASSOU: registrado por Sérgio Síndico Vista.
+5. As quatro na primeira página da fila do síndico — PASSOU: resumo com até 120 caracteres da descrição.
+6. Síndico do Aurora na AC-0472 — PASSOU: 404 nao_encontrada, igual a um número que não existe.
+7. Moradora — PASSOU: 403 sem_acesso na AC-0472, que ela registrou, e 404 na AC-0475, do síndico.
+8. Prestador de conta ativa na AC-0472 — PASSOU: 404 nao_encontrada.
+
+Não executado (depois do #77, do #78 e da publicação)
+- Tela: abrir, ler e voltar no desktop, no celular e por teclado; seção oculta no relato sem respostas; tentativa depois de uma falha.
+- O rótulo "Respostas de quem registrou" nos relatos da moradora e do síndico (aqui só se conferiu quem registrou).
+- Troca de ocorrência e de condomínio exibindo só o contexto atual.
+- Produção.
