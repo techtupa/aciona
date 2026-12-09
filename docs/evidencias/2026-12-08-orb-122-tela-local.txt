@@ -1,0 +1,29 @@
+ORB-122 — detalhe da ocorrência pela tela, rodada local — 2026-12-08
+
+Resultado: 18 de 18 casos PASSARAM (9 em cada largura). Roteiro da API repetido depois do merge: 9 de 9. pgTAP: 51 arquivos, 1065 testes, PASS.
+Produção: NÃO EXECUTADO.
+
+Revisão
+- feat/ORB-122-integracao-detalhe em 7c7f7cf (develop 65f9810), mais o ajuste do api/teste-detalhe.mjs deste card.
+
+Ambiente
+- Supabase local descartável, CLI 2.122.0, project_id "aciona-hoje-desc" (API 57321, banco 57322), cópia de supabase/ fora do repositório.
+- API real (server.mjs) sem variáveis OPENAI_*, Vite do próprio checkout e Chrome sem interface, em 1280 e 390 px.
+- Roteiro com playwright-core fora do repositório (~/aciona-pr/orb-122/tela.mjs). Contas do seed; senha e tokens não aparecem aqui.
+
+Casos, em cada largura
+1. Abrir pela fila e ler o relato longo e os dois pares, em ordem, sem rolagem lateral — PASSOU.
+2. "Voltar para a fila" volta ao mesmo condomínio — PASSOU.
+3. Por teclado: abrir, foco no título, Shift+Tab até o link e voltar — PASSOU.
+4. Relato sem respostas: a seção não aparece — PASSOU.
+5. "Respostas de quem registrou" no relato da moradora e no do síndico — PASSOU.
+6. Falha na carga (503 interceptado no navegador) e "Tentar novamente": carrega e o foco vai para o título — PASSOU.
+7. Resposta atrasada da ocorrência anterior não aparece na atual — PASSOU.
+8. Síndico do Aurora: "Ocorrência não encontrada." e a fila dele é a do Aurora, sem a ocorrência do Vista — PASSOU.
+9. O mesmo síndico troca para o Aurora pelo seletor: só a fila e o detalhe do Aurora, e a volta fica no Aurora — PASSOU.
+
+Observação
+- O ORB-133 acrescentou historico e conclusao ao GET /ocorrencias/{numero}; o roteiro da API passou a conferir os dois campos.
+
+Não executado
+- Aparelho móvel real, outros navegadores, leitor de tela e produção.
