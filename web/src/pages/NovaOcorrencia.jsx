@@ -82,6 +82,7 @@ function NovaOcorrencia() {
     const avaliacaoSeqRef = useRef(0)
     const envioSeqRef = useRef(0)
     const montadoRef = useRef(true)
+    const focarErroServidorRef = useRef(false)
 
     useEffect(() => {
         const entrouNasPerguntas =
@@ -94,6 +95,13 @@ function NovaOcorrencia() {
 
         etapaAnteriorRef.current = estado.etapa
     }, [estado.etapa, vista.mostrandoPerguntas])
+
+    useEffect(() => {
+        if (!focarErroServidorRef.current) return
+
+        focarErroServidorRef.current = false
+        focarPrimeiroCampoInvalido(formRef.current, estado.errosCampos)
+    }, [estado.errosCampos])
 
     useEffect(() => {
         if (estado.numeroConfirmado) {
@@ -286,8 +294,8 @@ function NovaOcorrencia() {
                 // a ocorrência fica "a classificar" e o síndico escolhe. Vale também para o reenvio (ja_existia),
                 // porque a primeira resposta pode ter se perdido antes deste pedido.
                 sugerirCategoria(token, numero)
-            } else if (resposta.status === 400 && resposta.dados?.campos) {
-                focarPrimeiroCampoInvalido(formRef.current, resposta.dados.campos)
+            } else if (resposta.status === 400) {
+                focarErroServidorRef.current = true
             }
 
             dispatch({
@@ -359,11 +367,11 @@ function NovaOcorrencia() {
             resposta,
         }
         const proximo = reducer(estadoAposSubmeter, acaoResultado)
-        dispatch(acaoResultado)
-
-        if (resposta.status === 400 && proximo.errosCampos) {
-            focarPrimeiroCampoInvalido(formRef.current, proximo.errosCampos)
+        if (resposta.status === 400) {
+            focarErroServidorRef.current = true
         }
+
+        dispatch(acaoResultado)
 
         if (proximo.pedidoEnvio) {
             await executarEnvio(condominioId, proximo.pedidoEnvio)
