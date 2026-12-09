@@ -170,8 +170,6 @@ function Responsaveis() {
     const [leitura, dispatch] = useReducer(reducerDaLeitura, undefined, leituraInicial)
     const { resposta: condominiumsResponse, tentativa, tentando, falhaId } = leitura
     const titulo = useRef(null)
-    // O botão da nova tentativa sai quando ela dá certo: o foco vai para o título.
-    const saiuOBotao = falhaId > 0 && condominiumsResponse?.ok
 
     useEffect(() => {
         let active = true
@@ -186,10 +184,6 @@ function Responsaveis() {
         }
     }, [tentativa])
 
-    useEffect(() => {
-        if (saiuOBotao && document.activeElement === document.body) titulo.current.focus()
-    }, [saiuOBotao])
-
     const list = condominiumsResponse?.dados?.condominios
     const condominiums =
         condominiumsResponse?.ok && Array.isArray(list)
@@ -198,6 +192,13 @@ function Responsaveis() {
                 name: condominium.nome,
             }))
             : null
+
+    // O botão da nova tentativa sai quando ela dá certo: o foco vai para o título. Com a lista vazia, a página
+    // troca de rota (<Navigate>) e o título não existe mais.
+    const saiuOBotao = falhaId > 0 && condominiums?.length > 0
+    useEffect(() => {
+        if (saiuOBotao && document.activeElement === document.body) titulo.current?.focus()
+    }, [saiuOBotao])
 
     const requestedId = searchParams.get('condominio')
     const selectedCondominium =

@@ -69,10 +69,11 @@ function renderFalha(texto, { falhaId, tentando }, dispatch) {
     )
 }
 
-// Quando a nova tentativa dá certo, o botão sai: o foco vai para o título.
+// Quando a nova tentativa dá certo, o botão sai: o foco vai para o título. Se a página trocou de rota
+// (<Navigate>), o título não existe mais e não há o que focar.
 function useFocoNoTitulo(titulo, recuperou) {
     useEffect(() => {
-        if (recuperou && document.activeElement === document.body) titulo.current.focus()
+        if (recuperou && document.activeElement === document.body) titulo.current?.focus()
     }, [titulo, recuperou])
 }
 
@@ -368,7 +369,7 @@ function FilaOcorrencias() {
     const selectedId = selectedCondominium?.id
     const areasFailed = Boolean(areasResponse) && !Array.isArray(areas)
 
-    useFocoNoTitulo(titulo, condominiumsReading.falhaId > 0 && Boolean(condominiums))
+    useFocoNoTitulo(titulo, condominiumsReading.falhaId > 0 && condominiums?.length > 0)
     useFocoNoTitulo(titulo, areasReading.falhaId > 0 && Array.isArray(areas))
 
     useEffect(() => {
