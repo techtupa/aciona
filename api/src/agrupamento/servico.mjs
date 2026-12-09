@@ -72,8 +72,9 @@ function registrarTelemetria({ condominioId, candidatos, relatos, modelo, chamad
 const semRelatoNovo = (numeros, anteriores) => anteriores !== undefined && numeros.every((n) => anteriores.has(n));
 
 // A gravação do grupo. 23505 (um relato mudou no meio), 22023 (um relato deixou de servir), sugestão nula (o grupo
-// toca duas pendentes ou é igual a um rejeitado) e qualquer falha do banco viram "não gravou": a análise vale, e a
-// resposta segue com as pendentes. Só o 42501 muda a resposta, como nas leituras.
+// toca duas pendentes ou é igual a um rejeitado) e qualquer falha do banco viram "não gravou", e a resposta segue com
+// as pendentes. A sugestão nula é inconclusiva: a IA ganha 1 nova tentativa. Só o 42501 muda a resposta, como nas
+// leituras.
 function interpretarGravacao(gravacao) {
   if (gravacao.erro?.corpo?.code === '42501') return { falha: 'sem_acesso' };
   if (gravacao.erro || gravacao.falha) {
