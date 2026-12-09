@@ -1,0 +1,30 @@
+ORB-134 — conclusão e histórico de ponta a ponta, rodada local — 2026-12-08
+
+Resultado: roteiro da API 9 de 9 e tela 16 de 16 casos PASSARAM. Produção: NÃO EXECUTADO.
+
+Revisões
+- API e banco: develop 65f9810, com o roteiro desta branch (2c5ebc6).
+- Front: feat/ORB-132-concluir-ocorrencia em 7e6279b (ainda não está na develop).
+
+Ambiente
+- Supabase local descartável, CLI 2.122.0, project_id "aciona-hoje-desc" (API 57321, banco 57322), db reset antes de cada rodada.
+- API real (server.mjs) sem variáveis OPENAI_*. Tela no Chrome sem interface, em 1280 e 390 px, com playwright-core fora do repositório.
+- Contas do seed. Responsáveis: a moradora do Vista (com área) e o prestador de conta bloqueada. Senha e tokens não aparecem aqui.
+
+API (api/teste-conclusao.mjs)
+0. Logins — PASSOU.
+1. Nota vazia, só com espaços ou com 1001 caracteres: 400 — PASSOU.
+2. Moradora 403; prestador sem atribuição e síndico só do Aurora 404 — PASSOU.
+3. Síndico conclui a encaminhada: Resolvida na fila e no detalhe, nota, autor, data, registro e encaminhamento preservados — PASSOU.
+4. Reenvio devolve alterado: false; outra nota, 409 — PASSOU.
+5. Responsável ativo conclui, sem receber o histórico — PASSOU.
+6. Duas conclusões em paralelo: 200 e 409, uma conclusão no histórico — PASSOU.
+7. Resolvida antiga: só o registro, conclusao null e 409 — PASSOU.
+8. Responsável sem vínculo: 404; o síndico conclui no próprio nome — PASSOU. O vínculo foi apagado por psql no banco descartável.
+
+Tela: a rodada de 2026-12-08-orb-132-tela-local.txt (na branch do ORB-132), com os 16 casos: voltar para a fila antes e depois, nota
+vazia, falha ao salvar, um envio, duas abas, teclado, texto longo e resolvida antiga, em desktop e 390 px.
+
+Não executado
+- Reenvio pela tela depois de resposta perdida, aparelho móvel e teclado virtual reais, outros navegadores, leitor de tela, produção e o
+  registro das evidências no card.
