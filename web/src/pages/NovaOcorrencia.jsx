@@ -10,7 +10,7 @@ import PerguntasComplementares from '../components/PerguntasComplementares'
 import { lerToken, supabase } from '../lib/supabase'
 import { LIMITE_DESCRICAO, LIMITE_LOCAL } from '../ocorrencias/perguntas'
 import { PAPEIS_DE_OCORRENCIA } from '../ocorrencias/papeis'
-import { ACAO, derivar, estadoInicial, reducer } from '../ocorrencias/fluxo'
+import { ACAO, ETAPA, derivar, estadoInicial, reducer } from '../ocorrencias/fluxo'
 import {
     buscarMeusCondominios,
     criarOcorrencia,
@@ -73,12 +73,41 @@ function NovaOcorrencia() {
     const vista = derivar(estado)
 
     const formRef = useRef(null)
+    const perguntasTituloRef = useRef(null)
+    const confirmacaoTituloRef = useRef(null)
+    const etapaAnteriorRef = useRef(estado.etapa)
     const avaliandoRef = useRef(false)
     const enviandoRef = useRef(false)
     const avaliacaoAbortRef = useRef(null)
     const avaliacaoSeqRef = useRef(0)
     const envioSeqRef = useRef(0)
     const montadoRef = useRef(true)
+    const focarErroServidorRef = useRef(false)
+
+    useEffect(() => {
+        const entrouNasPerguntas =
+            etapaAnteriorRef.current === ETAPA.AVALIANDO &&
+            estado.etapa === ETAPA.PERGUNTAS
+
+        if (entrouNasPerguntas && vista.mostrandoPerguntas) {
+            perguntasTituloRef.current?.focus()
+        }
+
+        etapaAnteriorRef.current = estado.etapa
+    }, [estado.etapa, vista.mostrandoPerguntas])
+
+    useEffect(() => {
+        if (!focarErroServidorRef.current) return
+
+        focarErroServidorRef.current = false
+        focarPrimeiroCampoInvalido(formRef.current, estado.errosCampos)
+    }, [estado.errosCampos])
+
+    useEffect(() => {
+        if (estado.numeroConfirmado) {
+            confirmacaoTituloRef.current?.focus()
+        }
+    }, [estado.numeroConfirmado])
 
     useEffect(() => {
         montadoRef.current = true
@@ -265,8 +294,8 @@ function NovaOcorrencia() {
                 // a ocorrência fica "a classificar" e o síndico escolhe. Vale também para o reenvio (ja_existia),
                 // porque a primeira resposta pode ter se perdido antes deste pedido.
                 sugerirCategoria(token, numero)
-            } else if (resposta.status === 400 && resposta.dados?.campos) {
-                focarPrimeiroCampoInvalido(formRef.current, resposta.dados.campos)
+            } else if (resposta.status === 400) {
+                focarErroServidorRef.current = true
             }
 
             dispatch({
@@ -338,11 +367,11 @@ function NovaOcorrencia() {
             resposta,
         }
         const proximo = reducer(estadoAposSubmeter, acaoResultado)
-        dispatch(acaoResultado)
-
-        if (resposta.status === 400 && proximo.errosCampos) {
-            focarPrimeiroCampoInvalido(formRef.current, proximo.errosCampos)
+        if (resposta.status === 400) {
+            focarErroServidorRef.current = true
         }
+
+        dispatch(acaoResultado)
 
         if (proximo.pedidoEnvio) {
             await executarEnvio(condominioId, proximo.pedidoEnvio)
@@ -447,6 +476,7 @@ function NovaOcorrencia() {
                     <FeedbackMessage
                         variant="success"
                         title="Ocorrência registrada"
+                        titleRef={confirmacaoTituloRef}
                     >
                         <p>
                             Seu relato para o Condomínio{' '}
@@ -525,6 +555,7 @@ function NovaOcorrencia() {
                                 erros={estado.errosCampos.respostas}
                                 erroGeral={estado.errosCampos.complementosGeral}
                                 readOnly={vista.enviando}
+                                titleRef={perguntasTituloRef}
                                 onRespostaChange={atualizarRespostaComplementar}
                             />
                         )}
