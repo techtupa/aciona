@@ -97,7 +97,7 @@ export function formatoResposta(numeros) {
 // Nunca lança: qualquer problema vira { ok: false, motivo_invalido }, e nada é gravado.
 // Sem grupo, os outros campos não importam. Com grupo: só protocolos da lista, sem repetidos, pelo menos 2.
 // pendentes: os protocolos que já estão numa sugestão pendente. Um grupo só com eles não traz nada novo e vira
-// sem grupo.
+// sem grupo, com so_pendentes (o serviço dá à IA uma nova tentativa).
 // Os limites contam caracteres, como o char_length do banco.
 export function validarResposta(texto, numeros, pendentes = []) {
   try {
@@ -120,7 +120,7 @@ export function validarResposta(texto, numeros, pendentes = []) {
     const relatos = [...new Set(dados.relatos)];
     if (relatos.length < 2) return { ok: false, motivo_invalido: 'relatos_insuficientes' };
     const jaPendentes = new Set(pendentes);
-    if (relatos.every((n) => jaPendentes.has(n))) return { ok: true, agrupar: false };
+    if (relatos.every((n) => jaPendentes.has(n))) return { ok: true, agrupar: false, so_pendentes: true };
 
     const titulo = typeof dados.titulo === 'string' ? dados.titulo.trim() : '';
     if (titulo === '') return { ok: false, motivo_invalido: 'titulo_ausente' };
