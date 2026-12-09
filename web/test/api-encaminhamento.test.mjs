@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, test } from 'node:test'
 import {
   buscarEncaminhamento,
+  concluirOcorrencia,
   buscarMeuPerfil,
   buscarPessoasElegiveis,
   encaminharOcorrencia,
@@ -65,4 +66,12 @@ describe('encaminhamento na API', () => {
     await buscarPessoasElegiveis(TOKEN, 1, { pagina: 1, porPagina: 100, areaPrimeiro: undefined })
     assert.match(chamadas[0].url, /pessoas-elegiveis\?pagina=1&por_pagina=100$/)
   })
+})
+
+test('concluir faz POST com a nota', async () => {
+  await concluirOcorrencia(TOKEN, 'AC-0017', { nota: 'Feito.' })
+  const { url, opcoes } = chamadas[0]
+  assert.match(url, /\/ocorrencias\/AC-0017\/conclusao$/)
+  assert.equal(opcoes.method, 'POST')
+  assert.deepEqual(JSON.parse(opcoes.body), { nota: 'Feito.' })
 })

@@ -29,6 +29,10 @@ export const ACAO = {
   ENVIAR: 'enviar',
   ENVIO_OK: 'envio_ok',
   ENVIO_FALHA: 'envio_falha',
+  ESCREVER_NOTA: 'escrever_nota',
+  CONCLUIR: 'concluir',
+  CONCLUSAO_OK: 'conclusao_ok',
+  CONCLUSAO_FALHA: 'conclusao_falha',
 }
 
 // Sem acesso aparece igual a não encontrada (DESIGN.md). O que não está aqui é falha.
@@ -64,6 +68,10 @@ export function estadoInicial() {
     focarResultado: false, // saiu da tela o botão que tinha o foco, e o conteúdo entrou no lugar
     focarLista: null, // o mesmo, para os botões da lista de pessoas: o id do pedido atendido
     falhaId: 0, // a leitura que falhou por último; acima de zero, é nova tentativa ou releitura
+    nota: '', // o que foi feito, enquanto a ocorrência não é concluída
+    erroDaNota: '',
+    falhaDaConclusao: '',
+    fim: null, // { conclusao, historico } de uma resolvida
   }
 }
 
@@ -79,6 +87,11 @@ function podeMexer(estado) {
     !estado.pedido &&
     podeEncaminhar(estado.dados)
   )
+}
+
+// Concluir não depende de haver responsável.
+function podeConcluir(dados) {
+  return Boolean(dados) && dados.status !== 'resolvida'
 }
 
 function listaSemNinguem(estado) {
@@ -97,7 +110,7 @@ function pedirPessoas(estado, pagina = estado.pagina + 1, peloBotao = false) {
   }
 }
 
-function aoCarregar(estado, { cargaId, dados, areas, designacoes, nome }) {
+function aoCarregar(estado, { cargaId, dados, areas, designacoes, nome, fim }) {
   if (cargaId !== estado.cargaId) return estado
   const lido = {
     ...estado,
@@ -110,6 +123,7 @@ function aoCarregar(estado, { cargaId, dados, areas, designacoes, nome }) {
     areas,
     designacoes,
     nome,
+    fim,
   }
   return podeEncaminhar(dados) ? pedirPessoas(lido, 1) : lido
 }
@@ -245,6 +259,53 @@ function aoFalharEnvio(estado, { pedidoId, status, dados }) {
   return { ...encerrado, aviso: erro(TEXTOS.falhaAoSalvar) }
 }
 
+function aoEscreverNota(estado, { nota }) {
+  return { ...estado, nota, erroDaNota: '' }
+}
+
+function aoConcluir(estado) {
+  const livre = estado.carga === 'pronta' && !estado.recarregando && !estado.pedido
+  if (!livre || !podeConcluir(estado.dados)) return estado
+  const nota = estado.nota.trim()
+  if (!nota) return { ...estado, erroDaNota: TEXTOS.notaVazia, falhaDaConclusao: '' }
+  const id = estado.ultimoPedido + 1
+  const pedido = { id, conclusao: true, corpo: { nota } }
+  return { ...estado, pedido, ultimoPedido: id, aviso: null, erroDaNota: '', falhaDaConclusao: '' }
+}
+
+function aoConfirmarConclusao(estado, { pedidoId, dados }) {
+  if (estado.pedido?.id !== pedidoId) return estado
+  const { status, conclusao, historico } = dados
+  return {
+    ...estado,
+    pedido: null,
+    pedidoDaLista: null,
+    dados: { ...estado.dados, status },
+    fim: { conclusao, historico },
+    nota: '',
+    focarResultado: true,
+  }
+}
+
+function aoFalharConclusao(estado, { pedidoId, status, dados }) {
+  if (estado.pedido?.id !== pedidoId) return estado
+  const encerrado = { ...estado, pedido: null }
+
+  if (CARGA_POR_STATUS[status]) return { ...encerrado, carga: CARGA_POR_STATUS[status] }
+  if (status === 409) {
+    return {
+      ...encerrado,
+      cargaId: estado.cargaId + 1,
+      recarregando: true,
+      pedidoDaLista: null,
+      aviso: erro(TEXTOS.jaConcluida),
+    }
+  }
+  const recusa = status === 400 && dados?.campos?.nota
+  if (recusa) return { ...encerrado, erroDaNota: recusa }
+  return { ...encerrado, falhaDaConclusao: TEXTOS.falhaAoConcluir }
+}
+
 const TRATAMENTO = {
   [ACAO.CARREGAR_OK]: aoCarregar,
   [ACAO.CARREGAR_FALHA]: aoFalharCarga,
@@ -258,6 +319,10 @@ const TRATAMENTO = {
   [ACAO.ENVIAR]: aoEnviar,
   [ACAO.ENVIO_OK]: aoConfirmar,
   [ACAO.ENVIO_FALHA]: aoFalharEnvio,
+  [ACAO.ESCREVER_NOTA]: aoEscreverNota,
+  [ACAO.CONCLUIR]: aoConcluir,
+  [ACAO.CONCLUSAO_OK]: aoConfirmarConclusao,
+  [ACAO.CONCLUSAO_FALHA]: aoFalharConclusao,
 }
 
 export function reducer(estado, acao) {
@@ -325,11 +390,16 @@ export function derivar(estado, { condominio, agora }) {
     buscandoMais: estado.temMais && pedidoDaLista?.pagina > 1,
     maisDesabilitado: ocupado || pedidoDaLista !== null,
     quemAssume: textoDeQuemAssume(estado.nome, condominio),
-    salvando: Boolean(estado.pedido),
+    salvando: Boolean(estado.pedido) && !estado.pedido.conclusao,
     salvarDesabilitado: semEscolha && !guardaFoco,
     salvarIndisponivel: guardaFoco && (ocupado || semEscolha),
     aviso: estado.aviso,
     focarResultado: estado.focarResultado,
     focarLista: estado.focarLista,
+    podeConcluir: podeConcluir(dados),
+    concluindo: Boolean(estado.pedido?.conclusao),
+    concluirIndisponivel: ocupado,
+    erroDaNota: estado.erroDaNota,
+    falhaDaConclusao: estado.falhaDaConclusao,
   }
 }

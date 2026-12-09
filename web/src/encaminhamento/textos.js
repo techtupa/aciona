@@ -25,6 +25,15 @@ export const TEXTOS = {
   voceSeraOResponsavel: 'Você será o responsável',
   avisoAoAssumir: 'A ocorrência passará para Em atendimento e a decisão ficará no histórico.',
   assumirOcorrencia: 'Assumir ocorrência',
+  solucao: 'Solução aplicada',
+  nota: 'O que foi feito? · Obrigatório',
+  concluir: 'Concluir ocorrência',
+  concluindo: 'Concluindo…',
+  notaVazia: 'Descreva o que foi feito.',
+  falhaAoConcluir: 'Não foi possível concluir. Sua nota foi mantida. Tente novamente.',
+  jaConcluida: 'Esta ocorrência já foi concluída. A tela foi atualizada.',
+  semSolucao: 'Sem registro da solução.',
+  historico: 'Histórico',
   conflito:
     'O responsável desta ocorrência foi alterado por outra pessoa. A tela foi atualizada; confira antes de continuar.',
 }
@@ -72,6 +81,27 @@ export function linhaDoEncaminhamento({ responsavel, encaminhamento }, agora) {
       dataEHora(encaminhamento.criado_em, agora),
     ),
   }
+}
+
+function linhaDoEvento(evento, local, agora) {
+  const autor = evento.autor?.nome_completo?.trim()
+  const quando = dataEHora(evento.criado_em, agora)
+  const comAutor = (verbo) => (autor ? `${verbo} por ${autor}` : verbo)
+
+  if (evento.tipo === 'registro') {
+    return { titulo: comAutor('Registrada'), detalhe: juntar(quando, local) }
+  }
+  if (evento.tipo === 'conclusao') return { titulo: comAutor('Concluída'), detalhe: quando }
+  if (evento.autor && evento.autor.usuario_id === evento.responsavel?.usuario_id) {
+    return { titulo: comAutor('Assumida'), detalhe: quando }
+  }
+  const nome = rotuloDoResponsavel(evento.responsavel)
+  return { titulo: `Encaminhada para ${nome}`, detalhe: juntar(quando, autor && `por ${autor}`) }
+}
+
+// O histórico na tela, do evento mais novo para o mais antigo (a API manda na ordem contrária).
+export function linhasDoHistorico(historico, local, agora) {
+  return historico.map((evento) => linhaDoEvento(evento, local, agora)).reverse()
 }
 
 // A linha do item da fila. Sem encaminhamento, ou para o morador, que não recebe o campo, nada.

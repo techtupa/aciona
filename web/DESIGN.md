@@ -106,6 +106,7 @@ Reaproveite o que existe antes de criar. Componente novo vai em `src/components`
 | Perguntas opcionais do relato | `PerguntasComplementares` |
 | Escolha de condomínio | `CondominiumSelector`, `CondominiumCard` |
 | Responsáveis | `ResponsavelForm`, `ResponsaveisLista` |
+| Conclusão, solução e histórico no detalhe | `Conclusao`, `Solucao` (dentro do `Encaminhamento`) |
 | Barra de abas do síndico | ainda não existe |
 | Selo de papel no cabeçalho | ainda não existe; hoje o `PageHeader` mostra o papel em texto simples |
 
