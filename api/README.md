@@ -26,6 +26,7 @@ api/
     saude/              GET /health
     ocorrencias/        rotas.mjs, servico.mjs, repositorio.mjs, sugestao-categoria.mjs e sugestao-perguntas.mjs (prompts da IA)
     integracoes/        ia.mjs: chamada ao provedor de IA
+    agrupamento/        rotas.mjs, servico.mjs, repositorio.mjs e sugestao-agrupamento.mjs (prompt da IA)
     condominios/        rotas.mjs, servico.mjs, repositorio.mjs
     areas/              rotas.mjs, repositorio.mjs
   test/                 testes com node --test
@@ -224,6 +225,26 @@ node --env-file=api/.env api/teste-perguntas.mjs
 ### Avaliação dos modelos
 
 O prompt, o schema e a validação ficam em [src/ocorrencias/sugestao-perguntas.mjs](src/ocorrencias/sugestao-perguntas.mjs). O script `ia/avaliar-perguntas.mjs`, na raiz, usa esse mesmo módulo e a mesma integração para avaliar os relatos fictícios de `docs/ia/casos-perguntas.json`. Os resultados ficam em `docs/ia/resultados/`.
+
+## Sugestão de agrupamento (ORB-91)
+
+O `POST /condominios/{condominio_id}/sugestoes-agrupamento/analisar` compara os relatos abertos do condomínio e sugere juntar os que tratam do mesmo problema num incidente. O síndico confirma ou rejeita. O contrato está em [CONTRATOS.md](CONTRATOS.md#agrupamento-de-relatos-orb-91), e as regras do banco no [README do banco](../supabase/README.md#agrupamento-de-relatos-orb-91).
+
+- **Onde roda:** com o token do síndico, quando o front abre a fila. O morador só lê os próprios relatos e nunca acharia candidatos.
+- **Candidatos:** vêm da `candidatos_agrupamento`, antes da IA (48 h, abertos, fora de incidente, no máximo 10).
+- **Última análise:** a API guarda, por condomínio, a assinatura dos candidatos da última resposta válida da IA. Sem relato novo, não chama de novo. Fica na memória do processo: reiniciar, ou ter mais de uma instância, custa no máximo uma chamada a mais, porque o banco não grava de novo um grupo já rejeitado.
+- **IA:** schema estrito com o `enum` dos protocolos candidatos, um título de até 80 caracteres e o motivo de até 500. Cada campo vai entre os delimitadores, com o `neutralizarDelimitadores`, e a descrição vai cortada em 400 caracteres. O servidor confere contra a lista fechada, tira os repetidos e exige pelo menos 2 relatos.
+- **Falhas:** timeout, 429, outro erro ou resposta fora do formato não gravam nada e não contam como análise. A rota responde 200 com `analisada: false`.
+
+### Telemetria
+
+Uma linha JSON no log por chamada à IA: `evento` (`"sugestao_agrupamento"`), `condominio_id`, `candidatos`, `relatos` (no grupo), `modelo`, `status`, `motivo_invalido`, `tokens_entrada`, `tokens_saida`, `duracao_ms` e `resultado` (`gravada`, `sem_mudanca`, `nao_gravou`, `sem_grupo` ou `indisponivel`). O texto dos relatos, os protocolos, o título e a chave nunca vão para o log.
+
+### Testes
+
+- `test/agrupamento-ia.test.mjs`: o prompt, o schema e a validação.
+- `test/agrupamento-analise.test.mjs`, com repositório e IA falsos: quando a IA não é chamada, a última análise por condomínio, a análise simultânea, timeout, 429, 500 e resposta inválida, cada resultado da gravação e a telemetria.
+- `test/agrupamento-analise-http.test.mjs`, pelo HTTP, com Supabase e IA falsos.
 
 ## Consulta de áreas (ORB-55)
 

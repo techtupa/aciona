@@ -703,7 +703,7 @@ Do erro do banco ao HTTP:
 
 ## Agrupamento de relatos (ORB-91)
 
-Sugestões de agrupar relatos parecidos num incidente, e a confirmação ou a rejeição do síndico (ORB-90). Neste PR a sugestão ainda não vem da IA: o `analisar` só devolve as pendentes, e a IA entra no PR 2 do ORB-91. As regras e o porquê estão nas funções do banco (`supabase/README.md`, "Agrupamento de relatos (ORB-91)").
+Sugestões de agrupar relatos parecidos num incidente, e a confirmação ou a rejeição do síndico (ORB-90). A sugestão vem da IA, pelo `analisar` (PR 2 do ORB-91), e o banco a grava pela `registrar_sugestao_agrupamento`. As regras e o porquê estão nas funções do banco (`supabase/README.md`, "Agrupamento de relatos (ORB-91)").
 
 Todas as rotas usam Bearer e são só do síndico do condomínio. A API não lê nada antes: cada rota faz um pedido só ao banco, e a função confere o vínculo de síndico e a conta ativa.
 
@@ -776,16 +776,20 @@ As sugestões pendentes, das mais recentes para as mais antigas, no máximo 20. 
 
 O front chama depois de carregar a fila, sem bloquear a lista. Responde sempre 200 com `{ analisada: true|false, sugestoes }`, no formato da rota 1. Se o relato novo tiver relação com uma sugestão pendente, ela cresce e a base muda.
 
-- **No PR 1, responde `analisada: false`**, com as pendentes de agora, e não chama a IA. A IA entra no PR 2.
 - **Entrada:** só o caminho. O corpo, se vier, é ignorado.
-- **Ordem das conferências:** token, `condominio_id` e, por último, o banco.
+- **Ordem das conferências:** token, `condominio_id` e, por último, o banco: os candidatos, a IA, a gravação do grupo e as pendentes.
+- **Candidatos:** os relatos do condomínio abertos (`registrada` ou `em_andamento`), das últimas 48 h e fora de incidente, os 10 mais recentes.
+- **Quando a IA é chamada:** só com a IA configurada, pelo menos 2 candidatos, pelo menos 1 fora de sugestão pendente e algum relato novo desde a última análise do condomínio. Três relatos registrados antes de o síndico abrir a fila viram uma chamada só. Duas análises ao mesmo tempo no mesmo condomínio também viram uma: a segunda responde com as pendentes, sem esperar a primeira.
+- **O que a IA faz:** escolhe no máximo um grupo, só entre os candidatos, com título e motivo. Se o grupo tocar uma sugestão pendente, ela cresce, e a base muda. O banco não grava o grupo que toca duas pendentes, nem um grupo exatamente igual ao de uma sugestão já rejeitada no condomínio. Com um relato a mais, ou só com uma parte do grupo rejeitado, a sugestão pode aparecer.
+- **`analisada`:** `true` quando a IA respondeu nesta chamada, com grupo ou sem, mesmo que o banco não tenha gravado nada. `false` quando a IA está desligada, não houve o que analisar, não houve relato novo, outra análise do condomínio estava em andamento, ou a IA falhou (timeout de 10 s, 429, outro erro ou resposta fora do formato). **Falha da IA nunca vira erro:** responde 200 com as pendentes, não grava nada, e a próxima abertura tenta de novo.
 - **Sucesso:** 200
 
   ```json
-  { "analisada": false, "sugestoes": [] }
+  { "analisada": true, "sugestoes": [] }
   ```
 
-- **Erros:** os comuns (401, 400 do `condominio_id`, 403 e 503).
+  - `sugestoes`: as pendentes depois da análise, no formato da rota 1.
+- **Erros:** os comuns (401, 400 do `condominio_id`, 403 e 503 `falha_consulta`). O 403 e o 503 vêm do banco, nunca da IA.
 
 ### POST /condominios/{condominio_id}/sugestoes-agrupamento/{sugestao_id}/confirmacao
 
@@ -815,7 +819,7 @@ Confirma a sugestão: nasce o incidente com os relatos, que mantêm os números 
 
 ### POST /condominios/{condominio_id}/sugestoes-agrupamento/{sugestao_id}/rejeicao
 
-Rejeita a sugestão: os relatos seguem separados e saem da pendência. Nesta entrega, nada impede que o mesmo grupo seja sugerido de novo depois.
+Rejeita a sugestão: os relatos seguem separados e saem da pendência. O mesmo conjunto de relatos não volta a ser sugerido; com um relato a mais, ou só com uma parte dele, pode voltar.
 
 - **Entrada e ordem das conferências:** as mesmas da confirmação.
 - **Sucesso:** 200
