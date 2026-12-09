@@ -201,6 +201,12 @@ export function criarServicoAgrupamento(repositorio, ia = { ativa: false }) {
     async confirmar(token, condominioId, sugestaoId, base) {
       const decisao = await decidir('confirmar', token, condominioId, sugestaoId, base);
       if (decisao.falha) return decisao;
+      // Os relatos confirmados saem dos candidatos: o próximo analisar olha os que sobraram, mesmo sem relato novo.
+      // A rejeição não apaga, porque os candidatos continuam os mesmos e a IA só repetiria o grupo rejeitado.
+      if (decisao.linha.alterado) {
+        ultimaAnalise.delete(condominioId);
+        tentativa.delete(condominioId);
+      }
       return { resposta: { alterado: decisao.linha.alterado, incidente: montarIncidente(decisao.linha.incidente) } };
     },
 
