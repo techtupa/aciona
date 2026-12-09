@@ -103,8 +103,9 @@ describe('agrupamento: validarResposta', () => {
       { ok: true, agrupar: false });
   });
 
-  test('um grupo só com relatos já em sugestão pendente vira sem grupo', () => {
-    assert.deepEqual(validarResposta(resposta(), NUMEROS, ['AC-0360', 'AC-0361']), { ok: true, agrupar: false });
+  test('um grupo só com relatos já em sugestão pendente vira sem grupo, marcado como só de pendentes', () => {
+    assert.deepEqual(validarResposta(resposta(), NUMEROS, ['AC-0360', 'AC-0361']),
+      { ok: true, agrupar: false, so_pendentes: true });
   });
 
   test('com 1 relato fora de pendente, o grupo vale', () => {

@@ -217,6 +217,92 @@ describe('analisar: com a IA', () => {
   });
 });
 
+// Revisão do #92: o grupo só de pendentes e o grupo que o banco não grava (sugestão nula: rejeitado ou tocando duas
+// pendentes) não contam como análise na primeira vez. Com o mesmo conjunto, a IA tem 1 nova tentativa; na segunda,
+// a análise conta. Relato novo é um número que não estava entre os candidatos da última análise.
+describe('analisar: nova tentativa e relato novo', () => {
+  const PENDENTES_E_NOVOS = [
+    candidato(60, { em_sugestao_pendente: true }), candidato(61, { em_sugestao_pendente: true }), candidato(63), candidato(64),
+  ];
+  const SO_PENDENTES = IA_OK(GRUPO);
+  const NOVOS = IA_OK({ ...GRUPO, relatos: ['AC-0363', 'AC-0364'], titulo: 'Interfone sem sinal' });
+
+  test('pendente mais dois novos: o grupo só de pendentes não conta, e a nova tentativa grava os dois novos', async () => {
+    const repositorio = repositorioFalso(padrao({ listarCandidatos: [{ dados: PENDENTES_E_NOVOS }] }));
+    const ia = iaFalsa(SO_PENDENTES, NOVOS);
+    const servico = criarServicoAgrupamento(repositorio, ia);
+    assert.deepEqual(await servico.analisar('tk', 1), { analisada: true, sugestoes: [SUGESTAO] });
+    assert.ok(!repositorio.nomes().includes('registrar'));
+    assert.deepEqual(await servico.analisar('tk', 1), { analisada: true, sugestoes: [SUGESTAO] });
+    assert.equal(ia.chamadas.length, 2);
+    assert.deepEqual(repositorio.chamadas.filter(([nome]) => nome === 'registrar'),
+      [['registrar', 'tk', 1, ['AC-0363', 'AC-0364'], 'Interfone sem sinal', 'Água no subsolo.']]);
+    await servico.analisar('tk', 1);
+    assert.equal(ia.chamadas.length, 2, 'depois da gravação, o mesmo conjunto não chama de novo');
+  });
+
+  test('pendente mais dois novos: só de pendentes duas vezes com o mesmo conjunto, a segunda conta e a terceira não chama', async () => {
+    const repositorio = repositorioFalso(padrao({ listarCandidatos: [{ dados: PENDENTES_E_NOVOS }] }));
+    const ia = iaFalsa(SO_PENDENTES);
+    const servico = criarServicoAgrupamento(repositorio, ia);
+    for (let vez = 0; vez < 3; vez += 1) await servico.analisar('tk', 1);
+    assert.equal(ia.chamadas.length, 2);
+    assert.ok(!repositorio.nomes().includes('registrar'));
+  });
+
+  test('grupo rejeitado (sugestão nula): 1 nova tentativa com o mesmo conjunto, depois para', async () => {
+    const repositorio = repositorioFalso(padrao({ registrar: [{ dados: [{ sugestao_id: null, alterado: false }] }] }));
+    const ia = iaFalsa(IA_OK());
+    const servico = criarServicoAgrupamento(repositorio, ia);
+    for (let vez = 0; vez < 4; vez += 1) {
+      assert.deepEqual(await servico.analisar('tk', 1), { analisada: vez < 2, sugestoes: [SUGESTAO] });
+    }
+    assert.equal(ia.chamadas.length, 2);
+    assert.deepEqual(telemetria().map(({ resultado }) => resultado), ['nao_gravou', 'nao_gravou']);
+  });
+
+  test('grupo rejeitado e, antes da nova tentativa, um relato novo: chama, e o conjunto novo ganha a sua nova tentativa', async () => {
+    const repositorio = repositorioFalso(padrao({
+      listarCandidatos: [{ dados: CANDIDATOS }, { dados: [...CANDIDATOS, candidato(64)] }],
+      registrar: [{ dados: [{ sugestao_id: null, alterado: false }] }],
+    }));
+    const ia = iaFalsa(IA_OK());
+    const servico = criarServicoAgrupamento(repositorio, ia);
+    for (let vez = 0; vez < 4; vez += 1) await servico.analisar('tk', 1);
+    assert.equal(ia.chamadas.length, 3);
+  });
+
+  test('outros resultados da gravação contam na primeira vez (23505, 22023, sem mudança)', async () => {
+    for (const gravacao of [recusa('23505'), recusa('22023'), { dados: [{ sugestao_id: 9, alterado: false }] }]) {
+      const ia = iaFalsa(IA_OK());
+      const servico = criarServicoAgrupamento(repositorioFalso(padrao({ registrar: [gravacao] })), ia);
+      await servico.analisar('tk', 1);
+      await servico.analisar('tk', 1);
+      assert.equal(ia.chamadas.length, 1);
+    }
+  });
+
+  test('um relato resolvido sai da lista: não chama a IA', async () => {
+    const ia = iaFalsa(IA_OK());
+    const servico = criarServicoAgrupamento(repositorioFalso(padrao({
+      listarCandidatos: [{ dados: [...CANDIDATOS, candidato(64)] }, { dados: CANDIDATOS }],
+    })), ia);
+    assert.equal((await servico.analisar('tk', 1)).analisada, true);
+    assert.deepEqual(await servico.analisar('tk', 1), { analisada: false, sugestoes: [SUGESTAO] });
+    assert.equal(ia.chamadas.length, 1);
+  });
+
+  test('um relato sai e outro entra: o que entrou é novo, chama a IA', async () => {
+    const ia = iaFalsa(IA_OK());
+    const servico = criarServicoAgrupamento(repositorioFalso(padrao({
+      listarCandidatos: [{ dados: CANDIDATOS }, { dados: [candidato(60), candidato(61), candidato(64)] }],
+    })), ia);
+    await servico.analisar('tk', 1);
+    await servico.analisar('tk', 1);
+    assert.equal(ia.chamadas.length, 2);
+  });
+});
+
 describe('analisar: recusas do banco', () => {
   for (const [nome, leitura, falha] of [
     ['quem não é síndico (42501) nos candidatos', recusa('42501'), 'sem_acesso'],
