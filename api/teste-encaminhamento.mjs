@@ -12,7 +12,9 @@
 // sem elas, o caso 7 fica NÃO EXECUTADO.
 //
 // Os eventos do histórico são contados por psql, em transação só de leitura, no endereço de TESTE_DB_URL
-// (o banco do mesmo Supabase de SUPABASE_URL).
+// (o banco do mesmo Supabase de SUPABASE_URL). O psql não vem com a CLI do Supabase: sem ele na máquina, o
+// roteiro usa o do contêiner do banco local (docker exec supabase_db_<project_id>, com o project_id de
+// supabase/config.toml).
 //
 // Uso (Supabase local ligado; a API não precisa estar rodando):
 //   TESTE_DB_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
@@ -22,6 +24,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 
@@ -120,16 +123,40 @@ async function subirApi(nome, ambiente) {
 
 // ---------- Banco, só leitura ----------
 
-function consultarBanco(sql) {
+const SO_LEITURA = '-c default_transaction_read_only=on';
+
+// Sem psql na máquina (ENOENT), o do contêiner do banco local. Dentro do contêiner, o banco é o local
+// (o TESTE_DB_URL já foi conferido como local no começo).
+function psqlDoConteiner(sql) {
+  const config = readFileSync(fileURLToPath(new URL('../supabase/config.toml', import.meta.url)), 'utf8');
+  const projeto = config.match(/^project_id\s*=\s*"([^"]+)"/m)?.[1];
+  if (!projeto) throw new Error('psql falhou: sem psql na máquina e sem project_id em supabase/config.toml');
+  const conteiner = `supabase_db_${projeto}`;
   try {
-    return execFileSync('psql', ['-d', TESTE_DB_URL, '-XAtqc', sql], {
-      env: { ...process.env, PGOPTIONS: '-c default_transaction_read_only=on' },
+    return execFileSync('docker', ['exec', '-e', `PGOPTIONS=${SO_LEITURA}`, conteiner,
+      'psql', '-U', 'postgres', '-d', 'postgres', '-XAtqc', sql], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
-    }).split('\n').filter(Boolean);
+    });
   } catch (erro) {
-    throw new Error(`psql falhou: ${erro.stderr?.trim() || erro.code}`);
+    const causa = erro.code === 'ENOENT' ? 'sem psql e sem docker na máquina' : erro.stderr?.trim() || erro.code;
+    throw new Error(`psql falhou (contêiner ${conteiner}): ${causa}`);
   }
+}
+
+function consultarBanco(sql) {
+  let saida;
+  try {
+    saida = execFileSync('psql', ['-d', TESTE_DB_URL, '-XAtqc', sql], {
+      env: { ...process.env, PGOPTIONS: SO_LEITURA },
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (erro) {
+    if (erro.code !== 'ENOENT') throw new Error(`psql falhou: ${erro.stderr?.trim() || erro.code}`);
+    saida = psqlDoConteiner(sql);
+  }
+  return saida.split('\n').filter(Boolean);
 }
 const eventos = (numero) => consultarBanco(
   `SELECT autor_id, responsavel_id FROM eventos_ocorrencia WHERE ocorrencia_id = ${Number(numero.slice(3))} ORDER BY id`,
