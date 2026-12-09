@@ -1,6 +1,6 @@
 ORB-122 — detalhe da ocorrência pela tela, rodada local — 2026-12-08
 
-Resultado: 16 de 16 casos PASSARAM (8 em cada largura). Roteiro da API repetido depois do merge: 9 de 9. pgTAP: 51 arquivos, 1065 testes, PASS.
+Resultado: 18 de 18 casos PASSARAM (9 em cada largura). Roteiro da API repetido depois do merge: 9 de 9. pgTAP: 51 arquivos, 1065 testes, PASS.
 Produção: NÃO EXECUTADO.
 
 Revisão
@@ -20,10 +20,10 @@ Casos, em cada largura
 6. Falha na carga (503 interceptado no navegador) e "Tentar novamente": carrega e o foco vai para o título — PASSOU.
 7. Resposta atrasada da ocorrência anterior não aparece na atual — PASSOU.
 8. Síndico do Aurora: "Ocorrência não encontrada." e a fila dele é a do Aurora, sem a ocorrência do Vista — PASSOU.
+9. O mesmo síndico troca para o Aurora pelo seletor: só a fila e o detalhe do Aurora, e a volta fica no Aurora — PASSOU.
 
 Observação
 - O ORB-133 acrescentou historico e conclusao ao GET /ocorrencias/{numero}; o roteiro da API passou a conferir os dois campos.
 
 Não executado
 - Aparelho móvel real, outros navegadores, leitor de tela e produção.
-- Troca de condomínio pelo seletor por um mesmo síndico: o seed não tem síndico dos dois.
