@@ -27,12 +27,11 @@ function PerguntasComplementares({
                     ref={titleRef}
                     tabIndex={titleRef ? -1 : undefined}
                 >
-                    Podemos entender um pouquinho melhor?
+                    Perguntas complementares
                 </h3>
 
                 <p>
-                    Suas respostas são opcionais e podem ajudar a administração
-                    a compreender melhor o ocorrido.
+                    Se quiser, responda antes de enviar.
                 </p>
             </div>
 
@@ -65,10 +64,6 @@ function PerguntasComplementares({
                     {erroGeral}
                 </p>
             )}
-
-            <p className="complementary-questions__hint">
-                Você também pode enviar a ocorrência sem responder.
-            </p>
         </section>
     )
 }
