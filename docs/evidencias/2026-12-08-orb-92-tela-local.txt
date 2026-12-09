@@ -1,6 +1,6 @@
 ORB-92 — revisão de agrupamento na fila, rodada local — 2026-12-08
 
-Resultado: 24 de 24 casos de tela PASSARAM (7 + 7 + 5 + 5, nas quatro execuções). Testes do front: 382 de 382; lint e build sem erro. Produção: NÃO EXECUTADO.
+Resultado: 24 de 24 casos de tela PASSARAM (7 + 7 + 5 + 5, nas quatro execuções). Testes do front: 421 de 421; lint e build sem erro. Produção: NÃO EXECUTADO.
 
 Revisão
 - feat/ORB-92-agrupamento-na-fila em 3a505a3 e, depois, com a correção do foco após a nova tentativa, a partir da develop 65f9810.
