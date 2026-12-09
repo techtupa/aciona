@@ -4,6 +4,8 @@ import PageHeader from '../components/PageHeader'
 import CondominiumSelector from '../components/CondominiumSelector'
 import OccurrenceItem from '../components/OccurrenceItem'
 import OccurrenceTable from '../components/OccurrenceTable'
+import Agrupamento from '../components/Agrupamento'
+import { TEXTOS as AGRUPAMENTO } from '../agrupamento/estado'
 import { useTelaLarga } from '../hooks/useTelaLarga'
 import Button from '../components/Button'
 import { lerToken } from '../lib/supabase'
@@ -83,6 +85,9 @@ function CondominiumQueue({ condominium, categories }) {
     const [failure, setFailure] = useState(null)
     const [loadingMore, setLoadingMore] = useState(false)
     const wide = useTelaLarga()
+    // Os relatos agrupados saem da fila: ela é relida quando o agrupamento avisa.
+    const [version, setVersion] = useState(0)
+    const [grouped, setGrouped] = useState(false)
 
     async function handleClassify(numero, categoriaSlug) {
         try {
@@ -126,13 +131,15 @@ function CondominiumQueue({ condominium, categories }) {
         let active = true
         fetchPage(condominium.id, 1).then((result) => {
             if (!active) return
-            if (result.items) setQueue({ ...result, page: 1 })
-            else setFailure(result)
+            if (result.items) {
+                setQueue({ ...result, page: 1 })
+                setFailure(null)
+            } else setFailure(result)
         })
         return () => {
             active = false
         }
-    }, [condominium.id])
+    }, [condominium.id, version])
 
     async function loadMore() {
         if (loadingMore) return
@@ -165,7 +172,7 @@ function CondominiumQueue({ condominium, categories }) {
             return (
                 <div className="occurrence-queue__list">
                     <p className="occurrence-queue__empty">
-                        Nenhuma ocorrência registrada
+                        {grouped ? AGRUPAMENTO.semOutrosRelatos : 'Nenhuma ocorrência registrada'}
                         <br />
                         Os novos relatos deste condomínio vão aparecer aqui.
                     </p>
@@ -221,6 +228,13 @@ function CondominiumQueue({ condominium, categories }) {
                     Responsáveis
                 </Link>
             </div>
+
+            <Agrupamento
+                condominio={condominium}
+                filaCarregada={Boolean(queue)}
+                onFilaMudou={setVersion}
+                onTemGrupos={setGrouped}
+            />
 
             {renderOccurrences()}
 
