@@ -51,6 +51,17 @@ describe('carga', () => {
     assert.equal(reducer(carregado(), { tipo: ACAO.TENTAR_DE_NOVO }).versao, 1)
   })
 
+  test('nova tentativa que dá certo avisa, para o foco não se perder com o botão', () => {
+    const lidas = (estado, incidentes) =>
+      reducer(estado, { tipo: ACAO.CARREGOU, versao: estado.versao, sugestoes: ok({ sugestoes: [] }), incidentes })
+    const tentar = (estado) => reducer(estado, { tipo: ACAO.TENTAR_DE_NOVO })
+    assert.equal(carregado().aviso, null)
+    const outraFalha = lidas(tentar(lidas(estadoInicial(), falha(503))), falha(503))
+    assert.equal(outraFalha.aviso, null)
+    const certo = lidas(tentar(outraFalha), ok({ incidentes: [] }))
+    assert.deepEqual(certo.aviso, { texto: TEXTOS.carregados, erro: false })
+  })
+
   test('resposta de uma leitura antiga é descartada', () => {
     const estado = reducer(carregado(), { tipo: ACAO.TENTAR_DE_NOVO })
     const velha = { tipo: ACAO.CARREGOU, versao: 0, sugestoes: ok({ sugestoes: [] }), incidentes: ok({ incidentes: [] }) }

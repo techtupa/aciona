@@ -1,9 +1,9 @@
 ORB-92 — revisão de agrupamento na fila, rodada local — 2026-12-08
 
-Resultado: 19 de 19 casos de tela PASSARAM. Testes do front: 381 de 381; lint e build sem erro. Produção: NÃO EXECUTADO.
+Resultado: 24 de 24 casos de tela PASSARAM (7 + 7 + 5 + 5, nas quatro execuções). Testes do front: 382 de 382; lint e build sem erro. Produção: NÃO EXECUTADO.
 
 Revisão
-- feat/ORB-92-agrupamento-na-fila em 3a505a3, a partir da develop 65f9810.
+- feat/ORB-92-agrupamento-na-fila em 3a505a3 e, depois, com a correção do foco após a nova tentativa, a partir da develop 65f9810.
 
 Ambiente
 - Supabase local descartável, CLI 2.122.0, project_id "aciona-hoje-desc" (API 57321, banco 57322), db reset antes de cada execução.
@@ -19,8 +19,9 @@ Casos
 6. (1280) Relatos vinculados à mostra — PASSOU.
 7. (1280 e 390) Abrir um relato e voltar: a lista continua aberta — PASSOU.
 8. (1280 e 390) Depois de recarregar, o incidente segue com os protocolos originais — PASSOU.
-9. (390) Rejeitar: aviso com o foco, relatos separados na fila, também depois de recarregar — PASSOU.
-10. (390) Falha na leitura do agrupamento: a fila continua, com aviso e "Tentar novamente" — PASSOU.
+9. (1280 e 390) Rejeitar: aviso com o foco, relatos separados na fila, também depois de recarregar — PASSOU.
+10. (1280 e 390) Falha na leitura do agrupamento: a fila continua, com aviso e "Tentar novamente"; por teclado, a nova tentativa
+    leva o foco ao aviso "Agrupamentos carregados." — PASSOU.
 
 Não executado
 - Sugestão gerada pela IA: o PR 2 do ORB-91 não está na develop, e o analisar responde analisada: false.

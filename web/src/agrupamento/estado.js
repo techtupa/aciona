@@ -17,6 +17,7 @@ export const TEXTOS = {
   falhaAoDecidir: 'Não foi possível salvar. Tente novamente.',
   falhaNaCarga: 'Não foi possível carregar os agrupamentos.',
   tentarNovamente: 'Tentar novamente',
+  carregados: 'Agrupamentos carregados.',
   relatosVinculados: 'Relatos vinculados',
   outrosRelatos: 'Outros relatos',
   semOutrosRelatos: 'Nenhum outro relato',
@@ -38,6 +39,7 @@ export function estadoInicial() {
     sugestoes: null,
     incidentes: [],
     falhaNaCarga: false,
+    tentandoDeNovo: false,
     enviando: null,
     falhaDaDecisao: null,
     aviso: null,
@@ -50,11 +52,16 @@ function carregou(estado, { versao, sugestoes, incidentes }) {
   if (sugestoes.status === 401 || incidentes.status === 401) return { ...estado, semSessao: true }
   const novasSugestoes = sugestoes.ok ? sugestoes.dados?.sugestoes : null
   const novosIncidentes = incidentes.ok ? incidentes.dados?.incidentes : null
+  const falhaNaCarga = !novasSugestoes || !novosIncidentes
+  // O botão da nova tentativa sai com a falha: o aviso recebe o foco.
+  const recuperou = estado.tentandoDeNovo && !falhaNaCarga
   return {
     ...estado,
     sugestoes: novasSugestoes ?? estado.sugestoes ?? [],
     incidentes: novosIncidentes ?? estado.incidentes,
-    falhaNaCarga: !novasSugestoes || !novosIncidentes,
+    falhaNaCarga,
+    tentandoDeNovo: false,
+    aviso: recuperou ? { texto: TEXTOS.carregados, erro: false } : estado.aviso,
   }
 }
 
@@ -90,7 +97,7 @@ export function reducer(estado, acao) {
       return sugestoes && acao.versao === estado.versao ? { ...estado, sugestoes } : estado
     }
     case ACAO.TENTAR_DE_NOVO:
-      return { ...estado, versao: estado.versao + 1 }
+      return { ...estado, tentandoDeNovo: true, versao: estado.versao + 1 }
     case ACAO.DECIDIR: {
       if (estado.enviando) return estado
       const { id, base } = acao.sugestao

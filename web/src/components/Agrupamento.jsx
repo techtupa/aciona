@@ -65,7 +65,7 @@ function Agrupamento({ condominio, filaCarregada, onFilaMudou, onTemGrupos }) {
         onTemGrupos(temGrupos)
     }, [temGrupos, onTemGrupos])
 
-    // Os botões saem com a sugestão decidida: o foco vai para o aviso.
+    // Os botões saem com a sugestão decidida ou com a falha resolvida: o foco vai para o aviso.
     useEffect(() => {
         if (aviso) avisoNaTela.current.focus()
     }, [aviso])
