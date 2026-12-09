@@ -5,6 +5,7 @@ import Login from './pages/Login'
 import Home from './pages/Home'
 import NovaOcorrencia from './pages/NovaOcorrencia'
 import FilaOcorrencias from './pages/FilaOcorrencias'
+import DetalheOcorrencia from './pages/DetalheOcorrencia'
 import Responsaveis from './pages/Responsaveis'
 
 function App() {
@@ -21,6 +22,10 @@ function App() {
         <Route
           path="/ocorrencias/fila"
           element={<RotaProtegida><FilaOcorrencias /></RotaProtegida>}
+        />
+        <Route
+          path="/ocorrencias/:numero"
+          element={<RotaProtegida><DetalheOcorrencia /></RotaProtegida>}
         />
         <Route
           path="/responsaveis"

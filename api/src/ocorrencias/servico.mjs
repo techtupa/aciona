@@ -33,6 +33,10 @@ const ACAO_INVALIDA = 'Use assumir ou delegar.';
 const SEM_PESSOA = 'Informe a pessoa responsável.';
 const PESSOA_AO_ASSUMIR = 'Não informe a pessoa ao assumir.';
 const PESSOA_INELEGIVEL = 'Escolha uma pessoa elegível neste condomínio.';
+// ORB-133: a nota da conclusão. O limite conta caracteres como o banco (um emoji é um).
+const NOTA_VAZIA = 'Descreva o que foi feito.';
+const NOTA_LONGA = 'Use no máximo 1000 caracteres.';
+const NOTA_MAX = 1000;
 
 // ORB-98: até 5 sugestões pendentes por abertura da fila. O banco também recusa mais que isso.
 const LIMITE_LOTE = 5;
@@ -113,6 +117,27 @@ function interpretarErroDoEncaminhamento({ status, corpo }) {
   if (codigo === '42501') return { falha: 'sem_acesso' };
   if (codigo === 'P0002') return { falha: 'nao_encontrada' };
   console.error('Erro do banco ao encaminhar:', status, corpo);
+  return { falha: 'falha_gravacao' };
+}
+
+// ORB-133: a nota sem as pontas em branco, ou o campo com o motivo da recusa.
+function validarConclusao(dados) {
+  const nota = typeof dados?.nota === 'string' ? dados.nota.trim() : '';
+  if (!nota) return { campos: { nota: NOTA_VAZIA } };
+  if ([...nota].length > NOTA_MAX) return { campos: { nota: NOTA_LONGA } };
+  return { nota };
+}
+
+// ORB-133: o que cada recusa do banco quer dizer na conclusão.
+function interpretarErroDaConclusao({ status, corpo }) {
+  const codigo = corpo?.code;
+  if (codigo === 'P0002') return { falha: 'nao_encontrada' };
+  if (codigo === '42501') return { falha: 'sem_acesso' };
+  if (codigo === '23505') return { falha: 'ocorrencia_concluida' };
+  if (codigo === '22023') {
+    return { falha: 'dados_invalidos', campos: { nota: corpo.message === NOTA_LONGA ? NOTA_LONGA : NOTA_VAZIA } };
+  }
+  console.error('Erro do banco ao concluir:', status, corpo);
   return { falha: 'falha_gravacao' };
 }
 
@@ -250,8 +275,8 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
 
   // ORB-116: a ocorrência que o síndico vai ver ou encaminhar. Lida com o token da pessoa antes de tudo:
   // quem não enxerga recebe 404, sem saber que o número existe; quem enxerga e não é síndico, 403.
-  async function lerComoSindico(token, id) {
-    const atual = await repositorio.buscarOcorrencia(token, id);
+  async function lerComoSindico(token, id, ler = repositorio.buscarOcorrencia) {
+    const atual = await ler(token, id);
     if (atual.falha) return atual;
     const linha = atual.dados[0];
     if (!linha) return { falha: 'nao_encontrada' };
@@ -271,8 +296,8 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       const { papel } = vinculo.dados[0];
       if (!PAPEIS_DE_OCORRENCIA.includes(papel)) return { falha: 'sem_acesso' };
 
-      // 2. A fila
-      const fila = await repositorio.listarFila(token, condominioId, paginacao);
+      // 2. A fila. ORB-91: o síndico vê os relatos agrupados no bloco do incidente, não na lista.
+      const fila = await repositorio.listarFila(token, condominioId, paginacao, { semAgrupados: papel === 'sindico' });
       if (fila.falha) return fila;
       return { papel, total: fila.total, ocorrencias: fila.dados.map((linha) => itemDaFila(linha, papel)) };
     },
@@ -501,6 +526,29 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       return { resposta: { numero: linha.numero, classificacao: montarClassificacao(linha) } };
     },
 
+    // ORB-120: o relato completo e quem registrou, só para o síndico. Quem não enxerga a ocorrência (RLS) recebe 404;
+    // quem enxerga e não é síndico recebe 403, antes de a descrição ser lida. ORB-133: com o histórico e a conclusão.
+    async consultarDetalhe(token, numero) {
+      const id = lerNumero(numero);
+      if (!id) return { falha: 'nao_encontrada' };
+
+      const { linha, falha } = await lerComoSindico(token, id, repositorio.buscarCabecalho);
+      if (falha) return { falha };
+
+      const [relato, registro, linhaDoTempo] = await Promise.all([
+        repositorio.buscarRelatoCompleto(token, id),
+        repositorio.buscarRegistro(token, id),
+        repositorio.buscarHistorico(token, id),
+      ]);
+      if (relato.falha) return relato;
+      if (relato.dados.length === 0) return { falha: 'nao_encontrada' };
+      if (registro.falha) return registro;
+      if (linhaDoTempo.falha) return linhaDoTempo;
+      const { registrado_por = null } = registro.dados[0] ?? {};
+      const { historico = null, conclusao = null } = linhaDoTempo.dados[0] ?? {};
+      return { resposta: { ...linha, ...relato.dados[0], registrado_por, historico, conclusao } };
+    },
+
     // ORB-116: quem responde pela ocorrência e quem encaminhou. Só o síndico consulta.
     async consultarEncaminhamento(token, numero) {
       const id = lerNumero(numero);
@@ -539,6 +587,23 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
           responsavel: gravada.responsavel, encaminhamento: gravada.encaminhamento, alterado: gravada.alterado,
         },
       };
+    },
+
+    // ORB-133: conclui com a nota. Não lê a ocorrência antes: o responsável prestador não a enxerga pela RLS,
+    // e o banco decide quem pode. A resposta sai do que o banco gravou; num conflito, não relê.
+    async concluir(token, numero, dados) {
+      const id = lerNumero(numero);
+      if (!id) return { falha: 'nao_encontrada' };
+      const { campos, nota } = validarConclusao(dados);
+      if (campos) return { falha: 'dados_invalidos', campos };
+
+      const gravacao = await repositorio.concluir(token, numero, nota);
+      if (gravacao.falha) return { falha: gravacao.falha };
+      if (gravacao.erro) return interpretarErroDaConclusao(gravacao.erro);
+      const gravada = gravacao.dados?.[0];
+      if (!gravada) return { falha: 'falha_gravacao' };
+      const { numero: protocolo, status, conclusao, historico, alterado } = gravada;
+      return { resposta: { numero: protocolo, status, conclusao, historico, alterado } };
     },
 
     // ORB-98: recupera a sugestão das ocorrências que nunca tiveram tentativa (o morador saiu da página

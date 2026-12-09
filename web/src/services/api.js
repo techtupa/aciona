@@ -74,6 +74,30 @@ export function buscarOcorrencias(token, condominioId, pagina = 1) {
   return chamarApi(`/ocorrencias?condominio_id=${condominioId}&pagina=${pagina}`, token)
 }
 
+// GET /ocorrencias/{numero}: o relato completo e os complementos de uma ocorrência, só para o síndico.
+export function buscarDetalheDaOcorrencia(token, numero) {
+  return chamarApi(`/ocorrencias/${encodeURIComponent(numero)}`, token)
+}
+
+// GET /ocorrencias/{numero}/encaminhamento: status, classificação, responsável e quem encaminhou.
+export function buscarEncaminhamento(token, numero) {
+  return chamarApi(`/ocorrencias/${encodeURIComponent(numero)}/encaminhamento`, token)
+}
+
+// PUT /ocorrencias/{numero}/encaminhamento: { acao: 'assumir' } ou { acao: 'delegar', usuario_id }.
+// Ao assumir, usuario_id não pode ir, nem como null.
+export function encaminharOcorrencia(token, numero, corpo) {
+  return chamarApi(`/ocorrencias/${encodeURIComponent(numero)}/encaminhamento`, token, {
+    method: 'PUT',
+    body: JSON.stringify(corpo),
+  })
+}
+
+// GET /meu-perfil: o nome de quem está logado.
+export function buscarMeuPerfil(token) {
+  return chamarApi('/meu-perfil', token)
+}
+
 // GET /areas: consulta o catálogo oficial de áreas e categorias.
 export function buscarAreas(token) {
   return chamarApi('/areas', token)
@@ -108,9 +132,13 @@ export function buscarResponsaveis(token, condominioId) {
 }
 
 // GET /condominios/{id}/pessoas-elegiveis: uma página das pessoas elegíveis, com as áreas de cada uma.
-// Com `areaId`, só quem atende a área.
-export function buscarPessoasElegiveis(token, condominioId, { pagina, porPagina, areaId } = {}) {
-  const parametros = { pagina, por_pagina: porPagina, area_id: areaId }
+// Com `areaId`, só quem atende a área; com `areaPrimeiro`, todos, e quem a atende vem antes.
+export function buscarPessoasElegiveis(
+  token,
+  condominioId,
+  { pagina, porPagina, areaId, areaPrimeiro } = {},
+) {
+  const parametros = { pagina, por_pagina: porPagina, area_id: areaId, area_primeiro: areaPrimeiro }
   return chamarApi(comParametros(`/condominios/${condominioId}/pessoas-elegiveis`, parametros), token)
 }
 

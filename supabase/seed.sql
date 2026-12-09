@@ -266,3 +266,42 @@ FROM (VALUES
 JOIN condominios c ON c.nome = d.condominio
 JOIN areas_atendimento a ON a.slug = d.area
 ON CONFLICT DO NOTHING;
+
+-- ORB-91: relatos recentes para o agrupamento, com deslocamentos fixos a partir de agora (o resto do seed sorteia de
+-- 0 a 60 dias, e a janela de comparação é de 48 h). No Vista: 3 de alagamento na garagem, 1 parecido sem relação
+-- (vazamento numa pia) e 1 de alagamento já resolvido; no Aurora, 1 de alagamento. O primeiro é da moradora do Vista.
+INSERT INTO ocorrencias (condominio_id, local, descricao, origem, status, criado_por, id_solicitacao, criado_em, atualizado_em)
+SELECT c.id, r.local, r.descricao, 'formulario', r.status, r.criado_por, md5('aciona-seed-orb91-' || r.n)::uuid,
+       NOW() - r.idade, NOW() - r.idade
+FROM (VALUES
+  (1, 'Vista',  'Garagem, subsolo 1, rampa de acesso', 'Água entrando pela rampa da garagem depois da chuva. O piso do subsolo está todo molhado.', 'registrada', '00000000-0000-0000-0000-0000000000a1'::uuid, INTERVAL '9 hours'),
+  (2, 'Vista',  'Garagem, subsolo 1, vaga 12',         'Alagamento perto da vaga 12. A água já chega nas rodas dos carros.',                    'registrada', NULL, INTERVAL '5 hours'),
+  (3, 'Vista',  'Garagem, subsolo 1, ralo central',    'O ralo central da garagem está transbordando e a água não escoa.',                       'registrada', NULL, INTERVAL '3 hours'),
+  (4, 'Vista',  'Torre A, apto 302',                   'Vazamento embaixo da pia da cozinha, pingando dentro do armário.',                       'registrada', NULL, INTERVAL '4 hours'),
+  (5, 'Vista',  'Garagem, subsolo 1, rampa de acesso', 'Água acumulada na rampa da garagem.',                                                    'resolvida',  NULL, INTERVAL '30 hours'),
+  (6, 'Aurora', 'Garagem, rampa de acesso',            'Garagem alagada depois da chuva, a água desce pela rampa.',                              'registrada', NULL, INTERVAL '6 hours')
+) AS r (n, condominio, local, descricao, status, criado_por, idade)
+JOIN condominios c ON c.nome = r.condominio
+ORDER BY r.n
+ON CONFLICT (id_solicitacao) DO NOTHING;
+
+-- ORB-91: a sugestão pendente com os 3 relatos de alagamento do Vista, como a IA do PR 2 faria. Só entra se nenhum
+-- deles já estiver numa sugestão (rodar de novo não duplica).
+WITH alvo AS (
+  SELECT o.condominio_id, array_agg(o.id ORDER BY o.id) AS ids
+  FROM ocorrencias o
+  WHERE o.id_solicitacao IN (md5('aciona-seed-orb91-1')::uuid, md5('aciona-seed-orb91-2')::uuid, md5('aciona-seed-orb91-3')::uuid)
+  GROUP BY o.condominio_id
+  HAVING NOT EXISTS (SELECT 1 FROM sugestao_agrupamento_ocorrencias so WHERE so.ocorrencia_id = ANY (array_agg(o.id)))
+),
+nova AS (
+  INSERT INTO sugestoes_agrupamento (condominio_id, titulo, motivo, criado_em)
+  SELECT condominio_id, 'Alagamento na garagem',
+         'Três relatos de água no subsolo 1 da garagem nas últimas horas: a rampa, a vaga 12 e o ralo central.',
+         NOW() - INTERVAL '2 hours'
+  FROM alvo
+  RETURNING id, condominio_id
+)
+INSERT INTO sugestao_agrupamento_ocorrencias (sugestao_id, ocorrencia_id, condominio_id)
+SELECT nova.id, unnest(alvo.ids), nova.condominio_id
+FROM nova JOIN alvo ON alvo.condominio_id = nova.condominio_id;
