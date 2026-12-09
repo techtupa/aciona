@@ -192,9 +192,28 @@ describe('analisar: com a IA', () => {
     });
   }
 
-  test('a gravação recusada com 42501 responde sem_acesso', async () => {
-    const repositorio = repositorioFalso(padrao({ registrar: [recusa('42501')] }));
-    assert.deepEqual(await criarServicoAgrupamento(repositorio, iaFalsa(IA_OK())).analisar('tk', 1), { falha: 'sem_acesso' });
+  test('a gravação recusada com 42501 responde sem_acesso e não conta como análise: a próxima chama a IA de novo', async () => {
+    const repositorio = repositorioFalso(padrao({ registrar: [recusa('42501'), { dados: [{ sugestao_id: 9, alterado: true }] }] }));
+    const ia = iaFalsa(IA_OK());
+    const servico = criarServicoAgrupamento(repositorio, ia);
+    assert.deepEqual(await servico.analisar('tk', 1), { falha: 'sem_acesso' });
+    assert.deepEqual(await servico.analisar('tk', 1), { analisada: true, sugestoes: [SUGESTAO] });
+    assert.equal(ia.chamadas.length, 2);
+  });
+
+  test('um grupo só com relatos já em sugestão pendente vira sem grupo: não grava', async () => {
+    const candidatos = [{ ...candidato(60), em_sugestao_pendente: true }, { ...candidato(61), em_sugestao_pendente: true }, candidato(63)];
+    const repositorio = repositorioFalso(padrao({ listarCandidatos: [{ dados: candidatos }] }));
+    assert.deepEqual(await criarServicoAgrupamento(repositorio, iaFalsa(IA_OK())).analisar('tk', 1), { analisada: true, sugestoes: [SUGESTAO] });
+    assert.ok(!repositorio.nomes().includes('registrar'));
+    assert.deepEqual(telemetria().map(({ relatos, resultado }) => ({ relatos, resultado })), [{ relatos: 0, resultado: 'sem_grupo' }]);
+  });
+
+  test('um grupo com um relato pendente e um fora de pendente grava (a pendente cresce no banco)', async () => {
+    const candidatos = [{ ...candidato(60), em_sugestao_pendente: true }, candidato(61), candidato(63)];
+    const repositorio = repositorioFalso(padrao({ listarCandidatos: [{ dados: candidatos }] }));
+    await criarServicoAgrupamento(repositorio, iaFalsa(IA_OK())).analisar('tk', 1);
+    assert.ok(repositorio.nomes().includes('registrar'));
   });
 });
 

@@ -33,6 +33,14 @@ describe('agrupamento: montarMensagens', () => {
     assert.ok(usuario.content.includes('Registrado em: <<<08/12/2026 09:22>>>'), usuario.content);
   });
 
+  test('marca se cada relato já está numa sugestão pendente, fora dos delimitadores', () => {
+    const [sistema, usuario] = montarMensagens([{ ...CANDIDATOS[0], em_sugestao_pendente: true }, CANDIDATOS[1]]);
+    const [bloco1, bloco2] = usuario.content.split('\n\n');
+    assert.ok(bloco1.includes('Já em sugestão pendente: sim'), bloco1);
+    assert.ok(bloco2.includes('Já em sugestão pendente: não'), bloco2);
+    assert.match(sistema.content, /pelo menos 1 relato que não está em sugestão pendente/);
+  });
+
   test('sem categoria, a linha não aparece', () => {
     const [, usuario] = montarMensagens([CANDIDATOS[1], CANDIDATOS[2]]);
     assert.doesNotMatch(usuario.content, /Categoria:/);
@@ -93,6 +101,15 @@ describe('agrupamento: validarResposta', () => {
   test('sem grupo: os outros campos não importam', () => {
     assert.deepEqual(validarResposta(JSON.stringify({ agrupar: false, relatos: [], titulo: '', motivo: '' }), NUMEROS),
       { ok: true, agrupar: false });
+  });
+
+  test('um grupo só com relatos já em sugestão pendente vira sem grupo', () => {
+    assert.deepEqual(validarResposta(resposta(), NUMEROS, ['AC-0360', 'AC-0361']), { ok: true, agrupar: false });
+  });
+
+  test('com 1 relato fora de pendente, o grupo vale', () => {
+    const validada = validarResposta(resposta({ relatos: ['AC-0360', 'AC-0361', 'AC-0363'] }), NUMEROS, ['AC-0360', 'AC-0361']);
+    assert.deepEqual(validada.relatos, ['AC-0360', 'AC-0361', 'AC-0363']);
   });
 
   test('tira os repetidos', () => {
