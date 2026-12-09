@@ -232,7 +232,7 @@ O `POST /condominios/{condominio_id}/sugestoes-agrupamento/analisar` compara os 
 
 - **Onde roda:** com o token do síndico, quando o front abre a fila. O morador só lê os próprios relatos e nunca acharia candidatos.
 - **Candidatos:** vêm da `candidatos_agrupamento`, antes da IA (48 h, abertos, fora de incidente, no máximo 10).
-- **Última análise:** a API guarda, por condomínio, os protocolos candidatos da última análise que contou. Relato novo é um protocolo que não estava entre eles; um relato que sai da lista não chama a IA. O grupo só de pendentes e o grupo que o banco não grava (sugestão nula) não contam na primeira vez: com o mesmo conjunto, a IA tem 1 nova tentativa, e na segunda a análise conta. Fica na memória do processo: reiniciar, ou ter mais de uma instância, custa no máximo duas chamadas a mais, porque o banco não grava de novo um grupo já rejeitado.
+- **Última análise:** a API guarda, por condomínio, os protocolos candidatos da última análise que contou. Relato novo é um protocolo que não estava entre eles; um relato que sai da lista não chama a IA. O grupo só de pendentes e o grupo que o banco não grava (sugestão nula) não contam na primeira vez: com o mesmo conjunto, a IA tem 1 nova tentativa, e na segunda a análise conta. A confirmação (`alterado: true`) apaga a última análise e a nova tentativa do condomínio, para o próximo `analisar` olhar os candidatos que sobraram; a rejeição não apaga. Fica na memória do processo: reiniciar, ou ter mais de uma instância, custa no máximo duas chamadas a mais, porque o banco não grava de novo um grupo já rejeitado.
 - **IA:** schema estrito com o `enum` dos protocolos candidatos, um título de até 80 caracteres e o motivo de até 500. Cada campo vai entre os delimitadores, com o `neutralizarDelimitadores`, e a descrição vai cortada em 400 caracteres. Cada relato diz se já está numa sugestão pendente, e o grupo precisa ter pelo menos 1 fora dela. O servidor confere contra a lista fechada, tira os repetidos, exige pelo menos 2 relatos e trata um grupo só de relatos pendentes como sem grupo.
 - **Falhas:** timeout, 429, outro erro ou resposta fora do formato não gravam nada e não contam como análise. A rota responde 200 com `analisada: false`.
 
@@ -243,7 +243,7 @@ Uma linha JSON no log por chamada à IA: `evento` (`"sugestao_agrupamento"`), `c
 ### Testes
 
 - `test/agrupamento-ia.test.mjs`: o prompt, o schema e a validação.
-- `test/agrupamento-analise.test.mjs`, com repositório e IA falsos: quando a IA não é chamada, a última análise por condomínio, a nova tentativa do grupo só de pendentes ou rejeitado, o relato que sai da lista, a análise simultânea, timeout, 429, 500 e resposta inválida, cada resultado da gravação e a telemetria.
+- `test/agrupamento-analise.test.mjs`, com repositório e IA falsos: quando a IA não é chamada, a última análise por condomínio, a nova tentativa do grupo só de pendentes ou rejeitado, o relato que sai da lista, a confirmação que libera os candidatos que sobraram, a análise simultânea, timeout, 429, 500 e resposta inválida, cada resultado da gravação e a telemetria.
 - `test/agrupamento-analise-http.test.mjs`, pelo HTTP, com Supabase e IA falsos.
 
 ## Consulta de áreas (ORB-55)
