@@ -1,10 +1,11 @@
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useReducer, useRef } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import PageHeader from '../components/PageHeader'
 import CondominiumSelector from '../components/CondominiumSelector'
 import ResponsavelForm from '../components/ResponsavelForm'
 import ResponsaveisLista from '../components/ResponsaveisLista'
 import Button from '../components/Button'
+import Carregando from '../components/Carregando'
 import { lerToken } from '../lib/supabase'
 import {
     buscarMeusCondominios,
@@ -13,7 +14,13 @@ import {
     definirResponsavel,
     removerResponsavel,
 } from '../services/api'
-import { ACAO, derivar, estadoInicial, reducer } from '../responsaveis/estado'
+import {
+    ACAO,
+    derivar,
+    estadoInicial,
+    reducer,
+} from '../responsaveis/estado'
+import { ACAO_DA_LEITURA, leituraInicial, reducerDaLeitura } from '../leitura/estado'
 import { acaoDaCarga, acaoDasPessoas, acaoDoEnvio } from '../responsaveis/resultado'
 import { TEXTOS } from '../responsaveis/textos'
 import './Responsaveis.css'
@@ -74,6 +81,12 @@ async function executar(pedido) {
 function ResponsaveisDoCondominio({ condominium }) {
     const [estado, dispatch] = useReducer(reducer, condominium.id, estadoInicial)
     const vista = derivar(estado)
+    const tentar = useRef(null)
+
+    // O formulário que tinha o foco saiu com a falha da releitura: o foco vai para o botão.
+    useEffect(() => {
+        if (vista.falhaId && document.activeElement === document.body) tentar.current?.focus()
+    }, [vista.falhaId])
 
     useEffect(() => {
         let active = true
@@ -115,19 +128,20 @@ function ResponsaveisDoCondominio({ condominium }) {
             </div>
 
             {vista.carregando && (
-                <p className="responsaveis__estado" role="status">
-                    {TEXTOS.carregando}
-                </p>
+                <Carregando className="responsaveis__estado" texto={TEXTOS.carregando} />
             )}
 
             {vista.falha && (
                 <div className="responsaveis__estado">
-                    <p role="alert">{TEXTOS.falhaConsulta}</p>
+                    {/* A `key` recria só o alerta, para a nova falha ser anunciada sem tirar o foco. */}
+                    <p key={vista.falhaId} role="alert">{TEXTOS.falhaConsulta}</p>
                     <Button
+                        ref={tentar}
                         variant="secondary"
                         onClick={() => dispatch({ tipo: ACAO.TENTAR_DE_NOVO })}
+                        aria-disabled={vista.tentando || undefined}
                     >
-                        {TEXTOS.tentarDeNovo}
+                        {TEXTOS.tentarNovamente}
                     </Button>
                 </div>
             )}
@@ -153,8 +167,9 @@ function ResponsaveisDoCondominio({ condominium }) {
 
 function Responsaveis() {
     const [searchParams, setSearchParams] = useSearchParams()
-    const [condominiumsResponse, setCondominiumsResponse] = useState(null)
-    const [tentativa, setTentativa] = useState(0)
+    const [leitura, dispatch] = useReducer(reducerDaLeitura, undefined, leituraInicial)
+    const { resposta: condominiumsResponse, tentativa, tentando, falhaId } = leitura
+    const titulo = useRef(null)
 
     useEffect(() => {
         let active = true
@@ -162,17 +177,12 @@ function Responsaveis() {
             .then((token) => buscarMeusCondominios(token, { papel: 'sindico', porPagina: 100 }))
             .catch(() => ({ ok: false, status: 0, dados: null }))
             .then((resposta) => {
-                if (active) setCondominiumsResponse(resposta)
+                if (active) dispatch({ tipo: ACAO_DA_LEITURA.RESPONDEU, resposta })
             })
         return () => {
             active = false
         }
     }, [tentativa])
-
-    function tentarDeNovo() {
-        setCondominiumsResponse(null)
-        setTentativa((n) => n + 1)
-    }
 
     const list = condominiumsResponse?.dados?.condominios
     const condominiums =
@@ -182,6 +192,13 @@ function Responsaveis() {
                 name: condominium.nome,
             }))
             : null
+
+    // O botão da nova tentativa sai quando ela dá certo: o foco vai para o título. Com a lista vazia, a página
+    // troca de rota (<Navigate>) e o título não existe mais.
+    const saiuOBotao = falhaId > 0 && condominiums?.length > 0
+    useEffect(() => {
+        if (saiuOBotao && document.activeElement === document.body) titulo.current?.focus()
+    }, [saiuOBotao])
 
     const requestedId = searchParams.get('condominio')
     const selectedCondominium =
@@ -202,11 +219,7 @@ function Responsaveis() {
         return <Navigate to="/ocorrencias/nova" replace />
     }
 
-    let conteudo = (
-        <p className="responsaveis__estado" role="status">
-            {TEXTOS.carregando}
-        </p>
-    )
+    let conteudo = <Carregando className="responsaveis__estado" texto={TEXTOS.carregando} />
     if (condominiums) {
         conteudo = (
             <>
@@ -224,9 +237,13 @@ function Responsaveis() {
     } else if (condominiumsResponse) {
         conteudo = (
             <div className="responsaveis__estado">
-                <p role="alert">{TEXTOS.falhaConsulta}</p>
-                <Button variant="secondary" onClick={tentarDeNovo}>
-                    {TEXTOS.tentarDeNovo}
+                <p key={falhaId} role="alert">{TEXTOS.falhaConsulta}</p>
+                <Button
+                    variant="secondary"
+                    onClick={() => dispatch({ tipo: ACAO_DA_LEITURA.TENTAR_DE_NOVO })}
+                    aria-disabled={tentando || undefined}
+                >
+                    {TEXTOS.tentarNovamente}
                 </Button>
             </div>
         )
@@ -245,7 +262,9 @@ function Responsaveis() {
                 </Link>
 
                 <header className="responsaveis__heading">
-                    <h1>Responsáveis do condomínio</h1>
+                    <h1 ref={titulo} tabIndex={-1}>
+                        Responsáveis do condomínio
+                    </h1>
                     <p>Configure quem pode atender cada área no condomínio ativo.</p>
                 </header>
 
