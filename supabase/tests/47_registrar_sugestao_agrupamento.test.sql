@@ -2,7 +2,7 @@
 -- precisam ser pelo menos 2, do condomínio, abertos e fora de incidente. Se o grupo não toca nenhuma sugestão
 -- pendente, nasce uma; se toca uma, ela cresce; se toca duas ou mais, nada muda.
 BEGIN;
-SELECT plan(35);
+SELECT plan(36);
 
 SELECT has_function('public', 'registrar_sugestao_agrupamento', ARRAY['integer', 'text[]', 'text', 'text'],
   'registrar_sugestao_agrupamento existe');
@@ -120,14 +120,19 @@ SELECT results_eq(
              ARRAY[current_setting('teste.d'), current_setting('teste.e')], 2::bigint) $$,
   'as duas sugestões ficam como estavam, e o relato novo não entra em nenhuma');
 
--- 5. Depois de rejeitada, os relatos ficam livres
+-- 5. Depois de rejeitada, os relatos ficam livres, mas o mesmo conjunto não volta (PR 2, detalhes no 51)
 UPDATE sugestoes_agrupamento SET estado = 'rejeitada', base_decidida = 'b', decidida_em = now()
 WHERE id = current_setting('teste.s2')::int;
 UPDATE sugestao_agrupamento_ocorrencias SET pendente = FALSE WHERE sugestao_id = current_setting('teste.s2')::int;
 SET LOCAL ROLE authenticated;
 SELECT results_eq(
-  $$ SELECT sugestao_id <> current_setting('teste.s2')::int, alterado FROM registrar_sugestao_agrupamento(
+  $$ SELECT sugestao_id, alterado FROM registrar_sugestao_agrupamento(
        current_setting('teste.vista')::int, ARRAY[current_setting('teste.d'), current_setting('teste.e')], 'Portão', 'Portão.') $$,
+  $$ VALUES (NULL::int, FALSE) $$,
+  'o mesmo conjunto de uma sugestão rejeitada não volta');
+SELECT results_eq(
+  $$ SELECT sugestao_id <> current_setting('teste.s2')::int, alterado FROM registrar_sugestao_agrupamento(
+       current_setting('teste.vista')::int, ARRAY[current_setting('teste.d'), current_setting('teste.f')], 'Portão', 'Portão.') $$,
   $$ VALUES (TRUE, TRUE) $$,
   'os relatos de uma sugestão rejeitada podem entrar numa nova');
 

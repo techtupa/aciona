@@ -1,12 +1,15 @@
+import { ia } from '../config.mjs';
 import { lerJson } from '../http/corpo.mjs';
 import { responderFalha } from '../http/falhas.mjs';
 import { sendJson } from '../http/respostas.mjs';
 import { SEM_LOGIN, lerToken } from '../http/token.mjs';
+import { criarIntegracaoIa } from '../integracoes/ia.mjs';
 import { validarCondominio } from '../ocorrencias/servico.mjs';
 import { repositorioAgrupamento } from './repositorio.mjs';
 import { criarServicoAgrupamento, validarBase, validarSugestao } from './servico.mjs';
 
-const servico = criarServicoAgrupamento(repositorioAgrupamento);
+// PR 2: a IA do analisar, com a mesma configuração da categoria e da prioridade (prazo de 10 s).
+const servico = criarServicoAgrupamento(repositorioAgrupamento, criarIntegracaoIa(ia));
 
 // ORB-91: o token e o condomínio do caminho, comuns às 5 rotas. Devolve null se já respondeu.
 function lerPedido(request, response, trechos) {
@@ -39,7 +42,7 @@ async function listarSugestoes(request, response, parametros, trechos) {
   responder(response, resultado, { condominio_id: pedido.condominioId, sugestoes: resultado.sugestoes });
 }
 
-// POST /condominios/{condominio_id}/sugestoes-agrupamento/analisar — sem corpo. No PR 1, analisada é sempre false.
+// POST /condominios/{condominio_id}/sugestoes-agrupamento/analisar — sem corpo. analisada é true só quando a IA respondeu.
 async function analisar(request, response, parametros, trechos) {
   const pedido = lerPedido(request, response, trechos);
   if (!pedido) return;

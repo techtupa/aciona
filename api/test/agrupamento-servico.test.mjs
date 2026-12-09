@@ -57,7 +57,7 @@ describe('serviço do agrupamento: leituras', () => {
     assert.deepEqual(repositorio.chamadas, [['listarSugestoes', 'tk', 1]]);
   });
 
-  test('analisar, no PR 1, não chama a IA: devolve analisada false com as pendentes', async () => {
+  test('analisar com a IA desligada: devolve analisada false com as pendentes', async () => {
     const repositorio = repositorioFalso({ listarSugestoes: { dados: [SUGESTAO] } });
     const resultado = await criarServicoAgrupamento(repositorio).analisar('tk', 1);
     assert.deepEqual(resultado, { analisada: false, sugestoes: [SUGESTAO] });

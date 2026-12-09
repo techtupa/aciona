@@ -80,7 +80,7 @@ describe('GET /condominios/:condominio_id/sugestoes-agrupamento', () => {
 describe('POST /condominios/:condominio_id/sugestoes-agrupamento/analisar', () => {
   const pedir = (condominio = '1') => cenario.api.pedir(`/condominios/${condominio}/sugestoes-agrupamento/analisar`, { method: 'POST' });
 
-  test('no PR 1 não chama a IA: responde 200 com analisada false e as pendentes', async () => {
+  test('com a IA desligada, não lê os candidatos: responde 200 com analisada false e as pendentes', async () => {
     cenario.supabase.responder({ corpo: [SUGESTAO] });
     await conferirJson(await pedir(), 200, { analisada: false, sugestoes: [SUGESTAO] });
     assert.equal(cenario.supabase.pedidos.length, 1);
