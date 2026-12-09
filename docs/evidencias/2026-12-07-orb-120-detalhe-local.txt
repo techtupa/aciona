@@ -1,0 +1,41 @@
+ORB-120 — relato completo e quem registrou contra o banco real, em ambiente local — 2026-12-07
+
+Objetivo: conferir GET /ocorrencias/{numero} e GET /meu-perfil com a API e o banco da branch já com a develop (#70).
+
+Resultado: os dez casos PASSARAM. pgTAP: 40 arquivos, 722 testes, PASS.
+
+Revisão
+- feat/ORB-120-detalhe-da-ocorrencia em 7cee9f6, com origin/develop em dfb42ca (cópia de api/ e supabase/, fora do repositório).
+
+Ambiente
+- Supabase local descartável, CLI 3.4.0, project_id "aciona-orb120-desc"; só o project_id e as portas do config.toml mudam na cópia (API 55821, banco 55822).
+  supabase start sem os serviços que a conferência não usa. 28 migrações (a última, 20261207161653_registro_da_ocorrencia, depois da 20261207061215 do #70) e o seed, sem erro.
+- supabase test db, antes de qualquer dado novo.
+- Dado alterado: apagado o perfil da conta sem.vinculo, para haver uma conta sem perfil (o seed dá perfil às nove).
+- API: Node 24.16.0, 127.0.0.1:3197, ambiente limpo (sem .env e sem as variáveis da IA). Chamada direta, sem navegador.
+
+Contas do seed (senha e tokens não registrados)
+morador.vista, sindico.vista, sindico.aurora e sem.vinculo, todas @teste.local.
+
+Ocorrências (POST /ocorrencias, como a moradora, no Vista; o seed não tem ocorrência com autor)
+- AC-0439, 201: relato de duas linhas (86 caracteres), 2 complementos.
+- AC-0440, 201: sem complementos.
+
+Casos
+1. Síndico do Vista, AC-0439 — PASSOU: 200, os campos do contrato, relato igual ao enviado e os pares na ordem 1 e 2.
+2. registrado_por na AC-0439 — PASSOU: usuario_id da Marina e "Marina Moradora Vista"; sem telefone.
+3. Síndico do Vista, AC-0440 — PASSOU: 200, complementos [] e registrado_por da Marina.
+4. Ocorrência do seed sem criado_por (AC-0020) — PASSOU: 200 e registrado_por null.
+5. Moradora que registrou, AC-0439 — PASSOU: 403 sem_acesso, sem dado da ocorrência.
+6. Síndico do Aurora, AC-0439 (do Vista) — PASSOU: 404 nao_encontrada.
+7. Número inexistente (AC-9999) — PASSOU: 404, com o mesmo corpo do caso 6.
+8. GET /meu-perfil, síndico — PASSOU: 200, "Sérgio Síndico Vista".
+9. GET /meu-perfil, moradora — PASSOU: 200, "Marina Moradora Vista".
+10. GET /meu-perfil, conta sem perfil — PASSOU: 200, nome_completo null.
+
+Log da API: sem a chave, a senha ou os tokens.
+
+Não executado
+- Tela, produção, e no banco real: prestador, conta bloqueada e 503 (cobertos nos testes da API e, os dois primeiros, no pgTAP).
+
+Depois desta conferência, na revisão do #77, a migração 20261207161653_registro_da_ocorrencia foi renomeada para 20261208005232_registro_da_ocorrencia, para ficar depois da 20261207204357 do #71.

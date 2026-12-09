@@ -109,7 +109,17 @@ describe('serviço de ocorrências: fila', () => {
         responsavel: null,
       }],
     });
-    assert.deepEqual(repositorio.chamadas[1], ['listarFila', 'token', 1, paginacao]);
+    assert.deepEqual(repositorio.chamadas[1], ['listarFila', 'token', 1, paginacao, { semAgrupados: true }]);
+  });
+
+  test('ORB-91: para o morador, a fila não filtra os relatos agrupados', async () => {
+    const paginacao = { pagina: 1, porPagina: 20 };
+    const repositorio = repositorioFalso({
+      buscarVinculo: { dados: [{ papel: 'morador' }] },
+      listarFila: { dados: [], total: 0 },
+    });
+    await criarServicoOcorrencias(repositorio).listarFila('token', 1, paginacao);
+    assert.deepEqual(repositorio.chamadas[1], ['listarFila', 'token', 1, paginacao, { semAgrupados: false }]);
   });
 });
 

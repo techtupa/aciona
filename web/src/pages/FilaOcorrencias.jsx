@@ -3,6 +3,8 @@ import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import PageHeader from '../components/PageHeader'
 import CondominiumSelector from '../components/CondominiumSelector'
 import OccurrenceItem from '../components/OccurrenceItem'
+import OccurrenceTable from '../components/OccurrenceTable'
+import { useTelaLarga } from '../hooks/useTelaLarga'
 import Button from '../components/Button'
 import Carregando from '../components/Carregando'
 import { lerToken } from '../lib/supabase'
@@ -17,6 +19,14 @@ import { FALHA_AO_CARREGAR_A_FILA, focoDepoisDeMostrarMais } from '../ocorrencia
 import { ACAO_DA_LEITURA, leituraInicial, reducerDaLeitura } from '../leitura/estado'
 import './FilaOcorrencias.css'
 
+// A fila mostra só a data (dd/mm/aaaa), no horário de Brasília. O dataEHora é do detalhe.
+const DATA_NA_FILA = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+})
+
 function toOccurrence(item) {
     return {
         id: item.numero,
@@ -25,6 +35,7 @@ function toOccurrence(item) {
         location: item.local,
         status: item.status,
         createdAt: item.criado_em,
+        date: DATA_NA_FILA.format(new Date(item.criado_em)),
         classification: item.classificacao,
         responsible: item.responsavel,
         priority: item.prioridade,
@@ -99,6 +110,7 @@ function CondominiumQueue({ condominium, categories, titulo }) {
     const [loadingMore, setLoadingMore] = useState(false)
     const [focusId, setFocusId] = useState(null)
     const list = useRef(null)
+    const wide = useTelaLarga()
 
     // O botão "Mostrar mais ocorrências" saiu com o foco: ele vai para o link da ocorrência indicada.
     useEffect(() => {
@@ -185,39 +197,68 @@ function CondominiumQueue({ condominium, categories, titulo }) {
 
     function renderOccurrences() {
         if (!queue) {
-            return firstPage.resposta
-                ? renderFalha(FALHA_AO_CARREGAR_A_FILA, firstPage, dispatchFirstPage)
-                : loadingMessage
+            return (
+                <div className="occurrence-queue__list">
+                    {firstPage.resposta
+                        ? renderFalha(FALHA_AO_CARREGAR_A_FILA, firstPage, dispatchFirstPage)
+                        : loadingMessage}
+                </div>
+            )
         }
 
         if (queue.items.length === 0) {
             return (
-                <p className="occurrence-queue__empty">
-                    Nenhuma ocorrência registrada
-                    <br />
-                    Os novos relatos deste condomínio vão aparecer aqui.
-                </p>
+                <div className="occurrence-queue__list">
+                    <p className="occurrence-queue__empty">
+                        Nenhuma ocorrência registrada
+                        <br />
+                        Os novos relatos deste condomínio vão aparecer aqui.
+                    </p>
+                </div>
             )
         }
 
-        return queue.items.map((occurrence) => (
-            <OccurrenceItem
-                key={occurrence.id}
-                occurrence={occurrence}
-                categories={categories}
-                onClassify={handleClassify}
-            />
-        ))
+        if (wide) {
+            return (
+                <OccurrenceTable
+                    condominiumName={condominium.name}
+                    total={queue.total}
+                    occurrences={queue.items}
+                    categories={categories}
+                    onClassify={handleClassify}
+                />
+            )
+        }
+
+        return (
+            <div className="occurrence-queue__list">
+                {queue.items.map((occurrence) => (
+                    <OccurrenceItem
+                        key={occurrence.id}
+                        occurrence={occurrence}
+                        categories={categories}
+                        onClassify={handleClassify}
+                    />
+                ))}
+            </div>
+        )
     }
+
+    // Na tabela, o condomínio e o total ficam na legenda; a barra de cima fica só com "Responsáveis".
+    const showTableCaption = wide && queue?.items.length > 0
 
     return (
         <>
-            <div className="occurrence-queue__active">
-                <span>Condomínio ativo:</span>
-                <strong>{condominium.name}</strong>
-                <span className="occurrence-queue__count" role="status">
-                    {queue && (queue.total === 1 ? '1 ocorrência' : `${queue.total} ocorrências`)}
-                </span>
+            <div className={showTableCaption ? 'occurrence-queue__active occurrence-queue__active--table' : 'occurrence-queue__active'}>
+                {!showTableCaption && (
+                    <>
+                        <span>Condomínio ativo:</span>
+                        <strong>{condominium.name}</strong>
+                        <span className="occurrence-queue__count" role="status">
+                            {queue && (queue.total === 1 ? '1 ocorrência' : `${queue.total} ocorrências`)}
+                        </span>
+                    </>
+                )}
                 <Link
                     className="button button--secondary occurrence-queue__action"
                     to={`/responsaveis?condominio=${condominium.id}`}
@@ -226,9 +267,7 @@ function CondominiumQueue({ condominium, categories, titulo }) {
                 </Link>
             </div>
 
-            <div className="occurrence-queue__list" ref={list}>
-                {renderOccurrences()}
-            </div>
+            <div ref={list}>{renderOccurrences()}</div>
 
             {queue && failure && errorMessage}
 

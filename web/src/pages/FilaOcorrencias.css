@@ -88,6 +88,19 @@
     text-align: center;
 }
 
+/* ORB-94: no desktop, a fila em tabela usa a largura do DESIGN.md (1080 px). */
+@media (min-width: 64rem) {
+    .occurrence-queue__main {
+        max-width: 1080px;
+    }
+
+    .occurrence-queue__active--table {
+        justify-content: flex-end;
+        padding: 0;
+        background: none;
+    }
+}
+
 @media (max-width: 480px) {
     .occurrence-queue__main {
         padding: var(--spacing-24) var(--spacing-12);

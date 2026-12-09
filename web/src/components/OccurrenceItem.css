@@ -1,13 +1,12 @@
+/* O cartão da fila no mobile (ORB-94). No desktop, a fila é a OccurrenceTable. */
 .occurrence-item {
+    position: relative;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-16);
+    gap: var(--spacing-12);
     width: 100%;
-    padding: var(--spacing-20);
-    border: none;
+    padding: var(--spacing-16) var(--spacing-16) var(--spacing-16) var(--spacing-20);
     border-bottom: 1px solid var(--color-border);
-    border-radius: 0;
     background-color: var(--color-background);
 }
 
@@ -21,6 +20,13 @@
     gap: var(--spacing-8);
     flex: 1;
     min-width: 0;
+}
+
+.occurrence-item__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-8);
 }
 
 .occurrence-item__number {
@@ -37,17 +43,50 @@
     overflow-wrap: anywhere;
 }
 
-.occurrence-item__details {
+.occurrence-item__location {
     display: flex;
-    flex-direction: column;
-    align-items: flex-end;
+    align-items: center;
     gap: var(--spacing-8);
+    color: var(--color-text-secondary);
+    font-size: 14px;
+}
+
+.occurrence-item__location svg {
     flex-shrink: 0;
 }
 
-.occurrence-item__details time {
-    font-size: 12px;
+/* O motivo da prioridade (até 200 caracteres) mostra até 2 linhas, com "Ver mais"/"Ver menos" quando
+   passa disso (TextoRecolhivel). */
+.occurrence-item__reason {
+    margin: 0;
     color: var(--color-text-secondary);
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.occurrence-item__footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-8);
+}
+
+/* O nível vai sempre escrito; o urgente ganha a cor de destaque. A ordem da fila não muda. */
+.occurrence-item__priority {
+    color: var(--color-text-primary);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.occurrence-item__priority--urgent {
+    color: var(--color-error);
+}
+
+.occurrence-item__footer time {
+    color: var(--color-text-secondary);
+    font-size: 12px;
 }
 
 .occurrence-item__open {
@@ -64,122 +103,4 @@
 .occurrence-item__open:focus-visible {
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
-}
-
-.occurrence-item__location {
-    display: flex;
-    align-items: center;
-    gap: var(--spacing-8);
-    color: var(--color-text-secondary);
-    font-size: 14px;
-}
-
-.occurrence-item__location svg {
-    flex-shrink: 0;
-}
-
-@media (max-width: 480px) {
-    .occurrence-item {
-        position: relative;
-        align-items: flex-start;
-        flex-direction: column;
-        padding: var(--spacing-16);
-        padding-right: var(--spacing-64);
-    }
-
-    .occurrence-item__open {
-        position: absolute;
-        top: 50%;
-        right: var(--spacing-10);
-        transform: translateY(-50%);
-    }
-
-    .occurrence-item__details {
-        align-items: flex-start;
-        flex-direction: row;
-        flex-wrap: wrap;
-    }
-}
-
-
-.occurrence-item__classification {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--spacing-6);
-    width: fit-content;
-    max-width: 100%;
-    margin-top: var(--spacing-8);
-    padding: var(--spacing-10) var(--spacing-12);
-    border-left: 3px solid var(--color-primary);
-    border-radius: var(--radius-md);
-    background-color: var(--color-primary-light);
-    color: var(--color-text-primary);
-    overflow-wrap: anywhere;
-}
-
-.occurrence-item__classification>span {
-    font-size: 12px;
-    color: var(--color-text-secondary);
-}
-
-.occurrence-item__classification>strong {
-    font-size: 14px;
-    font-weight: 600;
-}
-
-.occurrence-item__classification>p {
-    margin: 0;
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--color-text-secondary);
-}
-
-/* ORB-94: prioridade sugerida. O nível vai sempre escrito; o urgente só muda a cor da borda e do fundo. */
-.occurrence-item__priority {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--spacing-6);
-    width: fit-content;
-    max-width: 100%;
-    margin-top: var(--spacing-8);
-    padding: var(--spacing-10) var(--spacing-12);
-    border-left: 3px solid var(--color-primary);
-    border-radius: var(--radius-md);
-    background-color: var(--color-primary-light);
-    color: var(--color-text-primary);
-    overflow-wrap: anywhere;
-}
-
-.occurrence-item__priority--urgent {
-    border-left-color: var(--color-error);
-    background-color: var(--color-error-background);
-}
-
-.occurrence-item__priority>span {
-    font-size: 12px;
-    color: var(--color-text-secondary);
-}
-
-.occurrence-item__priority>strong {
-    font-size: 14px;
-    font-weight: 600;
-}
-
-.occurrence-item__priority--urgent>strong {
-    color: var(--color-error);
-}
-
-/* Motivo em até 2 linhas: o corte é só visual, o leitor de tela lê o texto inteiro. */
-.occurrence-item__priority>p {
-    display: -webkit-box;
-    margin: 0;
-    overflow: hidden;
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--color-text-secondary);
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
 }
