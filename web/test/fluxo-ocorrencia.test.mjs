@@ -169,6 +169,21 @@ describe('etapa 1: avaliação antes do envio', () => {
   })
 })
 
+describe('botão com aria-disabled continua clicável: o fluxo ignora o segundo clique', () => {
+  test('em enviando, enviar e "Enviar como está" devolvem o mesmo estado, sem novo pedido', () => {
+    const enviando = reducer(emAvaliacao(), { tipo: ACAO.ENVIAR_COMO_ESTA })
+    assert.equal(enviando.etapa, ETAPA.ENVIANDO)
+
+    assert.equal(reducer(enviando, { tipo: ACAO.SUBMETER, idSolicitacao: UUID_2 }), enviando)
+    assert.equal(reducer(enviando, { tipo: ACAO.ENVIAR_COMO_ESTA, idSolicitacao: UUID_2 }), enviando)
+  })
+
+  test('em avaliando, um segundo enviar devolve o mesmo estado', () => {
+    const avaliando = emAvaliacao()
+    assert.equal(reducer(avaliando, { tipo: ACAO.SUBMETER, idSolicitacao: UUID_2 }), avaliando)
+  })
+})
+
 describe('"Enviar como está" e descartar ao editar texto', () => {
   test('"Enviar como está" durante avaliando pula perguntas, descarta resposta tardia e usa mesmo id_solicitacao', () => {
     const avaliando = emAvaliacao()
