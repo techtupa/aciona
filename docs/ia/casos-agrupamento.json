@@ -1,5 +1,5 @@
 {
-  "descricao": "ORB-91 (PR 2): grupos de relatos fictícios do Vista para avaliar o prompt da sugestão de agrupamento. Cada caso é a lista de candidatos que a API mandaria (abertos, das últimas 48 h, fora de incidente). 'horas' é há quanto tempo o relato foi registrado, contado a partir de 08/12/2026 20:00 (Brasília). 'esperado' é null quando nenhum grupo deve ser sugerido, ou a lista dos relatos do grupo (pela letra). 'aceitos' lista outros grupos também corretos. Vão para o provedor só o protocolo, o horário, o local, a descrição (cortada em 400 caracteres) e a categoria, como a API faz.",
+  "descricao": "ORB-91 (PR 2): grupos de relatos fictícios do Vista para avaliar o prompt da sugestão de agrupamento. Cada caso é a lista de candidatos que a API mandaria (abertos, das últimas 48 h, fora de incidente). 'horas' é há quanto tempo o relato foi registrado, contado a partir de 08/12/2026 20:00 (Brasília). 'esperado' é null quando nenhum grupo deve ser sugerido, ou a lista dos relatos do grupo (pela letra). 'aceitos' lista outros grupos também corretos. 'pendente' marca o relato que já está numa sugestão pendente, como a candidatos_agrupamento. Vão para o provedor só o protocolo, o horário, o local, a descrição (cortada em 400 caracteres) e a categoria, como a API faz.",
   "casos": [
     {
       "id": "alagamento-garagem",
@@ -103,6 +103,17 @@
       ],
       "esperado": null,
       "nota": "A mesma categoria nos três, mas problemas sem relação: a categoria não basta."
+    },
+    {
+      "id": "pendentes-e-outro-problema",
+      "relatos": [
+        { "letra": "A", "horas": 6, "local": "Garagem, subsolo 1, rampa de acesso", "descricao": "Água entrando pela rampa da garagem depois da chuva.", "categoria": "Hidráulica", "pendente": true },
+        { "letra": "B", "horas": 5, "local": "Garagem, subsolo 1, vaga 12", "descricao": "Alagamento perto da vaga 12.", "categoria": null, "pendente": true },
+        { "letra": "C", "horas": 2, "local": "Torre A, portaria", "descricao": "O interfone da portaria da torre A está mudo, ninguém consegue chamar.", "categoria": null },
+        { "letra": "D", "horas": 1, "local": "Torre A, apartamento 41", "descricao": "Tento chamar a portaria pelo interfone e não toca nada, está sem sinal.", "categoria": null }
+      ],
+      "esperado": ["C", "D"],
+      "nota": "A e B já estão numa sugestão pendente; o grupo novo é o do interfone da torre A, fora de pendente."
     }
   ]
 }

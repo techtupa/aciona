@@ -56,6 +56,7 @@ function candidatosDoCaso(caso, indice) {
       local: r.local,
       descricao: r.descricao,
       categoria: r.categoria,
+      em_sugestao_pendente: Boolean(r.pendente),
       criado_em: new Date(AGORA - r.horas * 3600 * 1000).toISOString(),
     }))
     .sort((a, b) => a.criado_em.localeCompare(b.criado_em));
@@ -86,7 +87,8 @@ for (let rep = 1; rep <= repeticoes; rep++) {
       console.error(`\nHTTP ${r.erro.http}: a rodada parou.`);
       break rodada;
     }
-    const v = r.status === 'ok' ? validarResposta(r.conteudo, numeros) : null;
+    const pendentes = candidatos.filter((c) => c.em_sugestao_pendente).map((c) => c.numero);
+    const v = r.status === 'ok' ? validarResposta(r.conteudo, numeros, pendentes) : null;
     const recebido = v?.ok ? (v.agrupar ? v.relatos.map((n) => letraDo[n]) : null) : undefined;
     const certos = [caso.esperado, ...(caso.aceitos ?? [])];
     let avaliacao;
