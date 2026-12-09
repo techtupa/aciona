@@ -8,6 +8,7 @@ function PerguntasComplementares({
     erros = {},
     erroGeral = '',
     readOnly = false,
+    titleRef,
     onRespostaChange,
 }) {
     if (!Array.isArray(perguntas) || perguntas.length === 0) {
@@ -20,7 +21,11 @@ function PerguntasComplementares({
             aria-labelledby="complementary-questions-title"
         >
             <div className="complementary-questions__header">
-                <h3 id="complementary-questions-title">
+                <h3
+                    id="complementary-questions-title"
+                    ref={titleRef}
+                    tabIndex={titleRef ? -1 : undefined}
+                >
                     Podemos entender um pouquinho melhor?
                 </h3>
 
