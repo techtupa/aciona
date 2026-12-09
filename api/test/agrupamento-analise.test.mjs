@@ -36,6 +36,8 @@ function repositorioFalso(respostas) {
     listarSugestoes: metodo('listarSugestoes'),
     listarCandidatos: metodo('listarCandidatos'),
     registrar: metodo('registrar'),
+    confirmar: metodo('confirmar'),
+    rejeitar: metodo('rejeitar'),
   };
 }
 
@@ -301,6 +303,70 @@ describe('analisar: nova tentativa e relato novo', () => {
     await servico.analisar('tk', 1);
     assert.equal(ia.chamadas.length, 2);
   });
+});
+
+// Revisão do #92: a confirmação tira {A, B} dos candidatos. Depois dela, o próximo analisar olha os que sobraram,
+// mesmo sem relato novo. A rejeição não apaga: os candidatos continuam os mesmos, e a IA só repetiria o grupo.
+describe('analisar depois da decisão do síndico', () => {
+  const [A, B, C, D] = [candidato(60), candidato(61), candidato(63), candidato(64)];
+  const AB = IA_OK();
+  const CD = IA_OK({ ...GRUPO, relatos: ['AC-0363', 'AC-0364'], titulo: 'Interfone sem sinal' });
+  const INCIDENTE = { id: 3, titulo: 'Alagamento na garagem', motivo: 'Água no subsolo.', criado_em: '2026-12-08T18:00:00+00:00', relatos: [] };
+  const decisao = (metodo, alterado) => (metodo === 'confirmar'
+    ? { dados: [{ alterado, incidente: INCIDENTE }] }
+    : { dados: [{ id: 9, estado: 'rejeitada', alterado }] });
+
+  function cenario(metodo, alterado) {
+    const repositorio = repositorioFalso(padrao({
+      listarCandidatos: [{ dados: [A, B, C, D] }, { dados: [C, D] }],
+      [metodo]: [decisao(metodo, alterado)],
+    }));
+    const ia = iaFalsa(AB, CD);
+    return { repositorio, ia, servico: criarServicoAgrupamento(repositorio, ia) };
+  }
+  const gravados = (repositorio) => repositorio.chamadas.filter(([nome]) => nome === 'registrar').map(([, , , numeros]) => numeros);
+
+  test('{A, B} e {C, D}: a IA escolhe {A, B}, o síndico confirma, e o próximo analisar sugere {C, D}', async () => {
+    const { repositorio, ia, servico } = cenario('confirmar', true);
+    await servico.analisar('tk', 1);
+    assert.equal((await servico.confirmar('tk', 1, 9, BASE)).resposta.alterado, true);
+    assert.deepEqual(await servico.analisar('tk', 1), { analisada: true, sugestoes: [SUGESTAO] });
+    assert.equal(ia.chamadas.length, 2);
+    assert.deepEqual(gravados(repositorio), [['AC-0360', 'AC-0361'], ['AC-0363', 'AC-0364']]);
+  });
+
+  test('a confirmação apaga também a nova tentativa do condomínio, e só a dele', async () => {
+    const repositorio = repositorioFalso(padrao({
+      listarCandidatos: [{ dados: [A, B, C, D] }],
+      registrar: [{ dados: [{ sugestao_id: null, alterado: false }] }],
+      confirmar: [decisao('confirmar', true)],
+    }));
+    const ia = iaFalsa(AB);
+    const servico = criarServicoAgrupamento(repositorio, ia);
+    await servico.analisar('tk', 2); // 1: a tentativa do condomínio 2
+    await servico.analisar('tk', 1); // 2: a tentativa do condomínio 1
+    await servico.confirmar('tk', 1, 9, BASE);
+    await servico.analisar('tk', 1); // 3: a tentativa do 1 foi apagada, esta é uma primeira vez de novo
+    await servico.analisar('tk', 1); // 4: a nova tentativa, que conta
+    await servico.analisar('tk', 1); // sem chamada
+    await servico.analisar('tk', 2); // 5: a nova tentativa do 2, que a confirmação do 1 não apagou
+    await servico.analisar('tk', 2); // sem chamada
+    assert.equal(ia.chamadas.length, 5);
+  });
+
+  for (const [nome, metodo, alterado] of [
+    ['confirmar repetido (alterado false)', 'confirmar', false],
+    ['rejeitar (alterado true)', 'rejeitar', true],
+  ]) {
+    test(`${nome} não apaga a última análise: sem relato novo, não chama a IA`, async () => {
+      const { repositorio, ia, servico } = cenario(metodo, alterado);
+      await servico.analisar('tk', 1);
+      assert.equal((await servico[metodo]('tk', 1, 9, BASE)).resposta.alterado, alterado);
+      assert.deepEqual(await servico.analisar('tk', 1), { analisada: false, sugestoes: [SUGESTAO] });
+      assert.equal(ia.chamadas.length, 1);
+      assert.deepEqual(gravados(repositorio), [['AC-0360', 'AC-0361']]);
+    });
+  }
 });
 
 describe('analisar: recusas do banco', () => {
