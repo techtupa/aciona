@@ -120,20 +120,23 @@ export function criarServicoAgrupamento(repositorio, ia = { ativa: false }) {
       registrarTelemetria({ ...telemetria, resultado: 'indisponivel' });
       return { analisada: false };
     }
-    const validada = validarResposta(chamada.conteudo, numeros);
+    const pendentes = candidatos.filter((c) => c.em_sugestao_pendente).map((c) => c.numero);
+    const validada = validarResposta(chamada.conteudo, numeros, pendentes);
     if (!validada.ok) {
       registrarTelemetria({ ...telemetria, motivoInvalido: validada.motivo_invalido, resultado: 'indisponivel' });
       return { analisada: false };
     }
 
-    ultimaAnalise.set(condominioId, chave);
     if (!validada.agrupar) {
+      ultimaAnalise.set(condominioId, chave);
       registrarTelemetria({ ...telemetria, resultado: 'sem_grupo' });
       return { analisada: true };
     }
     const gravacao = interpretarGravacao(
       await repositorio.registrar(token, condominioId, validada.relatos, validada.titulo, validada.motivo));
+    // 42501 na gravação (a conta foi bloqueada no meio, por exemplo) não conta como análise.
     if (gravacao.falha) return gravacao;
+    ultimaAnalise.set(condominioId, chave);
     registrarTelemetria({ ...telemetria, relatos: validada.relatos.length, resultado: gravacao.resultado });
     return { analisada: true };
   }

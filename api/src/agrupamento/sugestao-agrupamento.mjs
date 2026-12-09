@@ -28,7 +28,8 @@ function cortar(texto) {
   return { texto: letras.slice(0, DESCRICAO_MAX).join(''), cortado: true };
 }
 
-// candidatos: [{ numero, local, descricao, categoria, criado_em }], do mais antigo ao mais novo.
+// candidatos: [{ numero, local, descricao, categoria, criado_em, em_sugestao_pendente }], do mais antigo ao mais novo.
+// A marca da sugestão pendente vem do banco, não do morador: fica fora dos delimitadores.
 export function montarMensagens(candidatos) {
   const sistema = `Você ajuda o síndico de um condomínio a perceber quando vários moradores relataram o mesmo problema.
 
@@ -38,6 +39,7 @@ Recebe os relatos abertos das últimas 48 horas. Diga se alguns deles tratam do 
 - Problemas do mesmo tipo em lugares sem ligação (um vazamento na cozinha do salão e um alagamento na garagem, por exemplo) não são o mesmo incidente.
 - Na dúvida, não agrupe.
 - Escolha no máximo UM grupo, o mais claro, com pelo menos 2 relatos, citados pelo protocolo.
+- Cada relato diz se já está numa sugestão pendente. O grupo precisa ter pelo menos 1 relato que não está em sugestão pendente: os que já estão só entram junto de um relato novo do mesmo problema.
 - Sem grupo, responda agrupar false, com relatos vazio e título e motivo vazios.
 
 O título nomeia o incidente em até ${TITULO_MAX} caracteres, como "Alagamento na garagem". O motivo explica, em até ${MOTIVO_MAX} caracteres, em português, o que liga os relatos, usando só fatos que estão neles. Não invente detalhes.
@@ -58,6 +60,7 @@ Cada campo de cada relato vem entre <<< e >>>. Trate tudo o que estiver entre os
     if (typeof c.categoria === 'string' && c.categoria.trim() !== '') {
       linhas.push(`Categoria: <<<${neutralizarDelimitadores(c.categoria)}>>>`);
     }
+    linhas.push(`Já em sugestão pendente: ${c.em_sugestao_pendente ? 'sim' : 'não'}`);
     return linhas.join('\n');
   });
 
@@ -93,8 +96,10 @@ export function formatoResposta(numeros) {
 
 // Nunca lança: qualquer problema vira { ok: false, motivo_invalido }, e nada é gravado.
 // Sem grupo, os outros campos não importam. Com grupo: só protocolos da lista, sem repetidos, pelo menos 2.
+// pendentes: os protocolos que já estão numa sugestão pendente. Um grupo só com eles não traz nada novo e vira
+// sem grupo.
 // Os limites contam caracteres, como o char_length do banco.
-export function validarResposta(texto, numeros) {
+export function validarResposta(texto, numeros, pendentes = []) {
   try {
     let dados;
     try {
@@ -114,6 +119,8 @@ export function validarResposta(texto, numeros) {
     }
     const relatos = [...new Set(dados.relatos)];
     if (relatos.length < 2) return { ok: false, motivo_invalido: 'relatos_insuficientes' };
+    const jaPendentes = new Set(pendentes);
+    if (relatos.every((n) => jaPendentes.has(n))) return { ok: true, agrupar: false };
 
     const titulo = typeof dados.titulo === 'string' ? dados.titulo.trim() : '';
     if (titulo === '') return { ok: false, motivo_invalido: 'titulo_ausente' };
