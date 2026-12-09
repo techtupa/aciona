@@ -10,7 +10,7 @@ import PerguntasComplementares from '../components/PerguntasComplementares'
 import { lerToken, supabase } from '../lib/supabase'
 import { LIMITE_DESCRICAO, LIMITE_LOCAL } from '../ocorrencias/perguntas'
 import { condominiosDeOcorrencia } from '../ocorrencias/papeis'
-import { ACAO, derivar, estadoInicial, reducer } from '../ocorrencias/fluxo'
+import { ACAO, ETAPA, derivar, estadoInicial, reducer } from '../ocorrencias/fluxo'
 import {
     buscarMeusCondominios,
     criarOcorrencia,
@@ -73,12 +73,26 @@ function NovaOcorrencia() {
     const vista = derivar(estado)
 
     const formRef = useRef(null)
+    const perguntasTituloRef = useRef(null)
+    const confirmacaoTituloRef = useRef(null)
     const avaliandoRef = useRef(false)
     const enviandoRef = useRef(false)
     const avaliacaoAbortRef = useRef(null)
     const avaliacaoSeqRef = useRef(0)
     const envioSeqRef = useRef(0)
     const montadoRef = useRef(true)
+
+    useEffect(() => {
+        if (vista.mostrandoPerguntas && estado.etapa === ETAPA.PERGUNTAS) {
+            perguntasTituloRef.current?.focus()
+        }
+    }, [estado.etapa, vista.mostrandoPerguntas])
+
+    useEffect(() => {
+        if (estado.numeroConfirmado) {
+            confirmacaoTituloRef.current?.focus()
+        }
+    }, [estado.numeroConfirmado])
 
     useEffect(() => {
         montadoRef.current = true
@@ -445,6 +459,7 @@ function NovaOcorrencia() {
                     <FeedbackMessage
                         variant="success"
                         title="Ocorrência registrada"
+                        titleRef={confirmacaoTituloRef}
                     >
                         <p>
                             Seu relato para o Condomínio{' '}
@@ -523,6 +538,7 @@ function NovaOcorrencia() {
                                 erros={estado.errosCampos.respostas}
                                 erroGeral={estado.errosCampos.complementosGeral}
                                 readOnly={vista.enviando}
+                                titleRef={perguntasTituloRef}
                                 onRespostaChange={atualizarRespostaComplementar}
                             />
                         )}

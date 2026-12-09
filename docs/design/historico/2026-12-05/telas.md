@@ -96,4 +96,3 @@ Telas da primeira versão, anteriores ao mobile. Servem para ver o layout em tel
 | Concluir (ORB-21) | [Registrar a solução](desktop/ORB-21-registrar-a-solucao.png), [solução preenchida](desktop/ORB-21-solucao-preenchida.png), [resolvida e histórico](desktop/ORB-21-resolvida-e-historico.png) |
 | Pendências e andamento (ORB-22) | [Pendências por condomínio](desktop/ORB-22-pendencias-por-condominio.png), [sem pendências no Vista](desktop/ORB-22-sem-pendencias-no-vista.png), [andamento para o morador](desktop/ORB-22-andamento-para-o-morador.png) |
 | Roteiro do time (ORB-23) | [Roteiro de validação](desktop/ORB-23-roteiro-de-validacao.png). Guia de teste, não é tela do produto. |
-

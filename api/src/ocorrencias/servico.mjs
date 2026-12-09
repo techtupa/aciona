@@ -127,6 +127,12 @@ function registrarTelemetriaIa(evento, { modelo, chamada, motivoInvalido, result
     ...extras,
     modelo,
     status: motivoInvalido ? 'resposta_invalida' : chamada.status,
+    ...(chamada.erro ? {
+      erro_http: chamada.erro.http,
+      erro_mensagem: chamada.erro.mensagem,
+      erro_param: chamada.erro.param,
+      erro_codigo: chamada.erro.codigo,
+    } : {}),
     motivo_invalido: motivoInvalido ?? null,
     tokens_entrada: chamada.usage?.prompt_tokens ?? null,
     tokens_saida: chamada.usage?.completion_tokens ?? null,

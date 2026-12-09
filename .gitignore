@@ -6,3 +6,5 @@
 # dependências e arquivos gerados no build
 node_modules/
 dist/
+# Backups locais do banco de dados
+*.dump

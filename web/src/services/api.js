@@ -1,3 +1,4 @@
+
 // O `?.` deixa os testes do Node (sem Vite) importarem este arquivo.
 const API_URL = import.meta.env?.VITE_API_URL
 
@@ -26,7 +27,7 @@ export function buscarMeusCondominios(token) {
 }
 
 // POST /ocorrencias/sugestao-perguntas: avalia local e descrição antes do registro
-// e devolve até 2 perguntas curtas opcionais (status: com_perguntas | sem_perguntas | indisponivel).
+// e devolve até 2 perguntas curtas opcionais.
 export function sugerirPerguntas(token, { condominio_id, local, descricao }, opcoes = {}) {
   return chamarApi('/ocorrencias/sugestao-perguntas', token, {
     ...opcoes,
