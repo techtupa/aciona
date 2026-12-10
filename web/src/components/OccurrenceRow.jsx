@@ -2,16 +2,15 @@ import { Link } from 'react-router-dom'
 import { ChevronRight, MapPin } from 'lucide-react'
 import StatusBadge from './StatusBadge'
 import CategoriaNaFila from './CategoriaNaFila'
-import TextoRecolhivel from './TextoRecolhivel'
 import { STATUS } from '../ocorrencias/status'
-import { prioridadeNaFila } from '../ocorrencias/prioridade'
+import { prioridadeVigenteNaFila } from '../ocorrencias/prioridade'
 import { textoDoResponsavelNaFila } from '../encaminhamento/textos'
 import './OccurrenceRow.css'
 
 // ORB-94: uma linha da fila em tabela. A categoria e o responsável ficam abaixo do título.
 function OccurrenceRow({ occurrence, categories, onClassify }) {
     const status = STATUS[occurrence.status]
-    const priority = prioridadeNaFila(occurrence.priority)
+    const priority = prioridadeVigenteNaFila(occurrence)
     const priorityClass = priority.urgente
         ? 'occurrence-row__priority occurrence-row__priority--urgent'
         : 'occurrence-row__priority'
@@ -40,7 +39,7 @@ function OccurrenceRow({ occurrence, categories, onClassify }) {
             <td>
                 <div className={priorityClass}>
                     <strong>{priority.titulo}</strong>
-                    {priority.texto && <TextoRecolhivel texto={priority.texto} className="occurrence-row__reason" />}
+                    {priority.origem && <span className="occurrence-row__reason">{priority.origem}</span>}
                 </div>
             </td>
 

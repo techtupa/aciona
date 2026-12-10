@@ -27,7 +27,7 @@ const ocorrencia = (numero, prioridade, extra = {}) => ({
   date: '17/11/2026',
   classification: { estado: 'a_classificar', sugestao: null, categoria: null },
   responsible: null,
-  priority: prioridade,
+  prioridade_vigente: prioridade,
   ...extra,
 })
 
@@ -47,9 +47,9 @@ const html = (occurrences, total = occurrences.length) =>
   )
 
 const LINHAS = [
-  ocorrencia('AC-0104', { estado: 'sugerida', nivel: 'urgente', nome: 'Urgente', motivo: 'Faísca no quadro.' }),
-  ocorrencia('AC-0103', { estado: 'revisao_humana', nivel: null, nome: null, motivo: 'Falta saber se há outro acesso.' }),
-  ocorrencia('AC-0102', { estado: 'desatualizada', nivel: null, nome: null, motivo: null }),
+  ocorrencia('AC-0104', { origem: 'sindico', nivel: 'urgente', nome: 'Urgente' }),
+  ocorrencia('AC-0103', { origem: 'ia', nivel: 'media', nome: 'Média' }),
+  ocorrencia('AC-0102', null),
   ocorrencia('AC-0101', undefined),
 ]
 
@@ -70,7 +70,7 @@ test('a legenda tem o condomínio e o total', () => {
 
 test('as colunas têm cabeçalho de coluna, na ordem do protótipo', () => {
   const ths = [...html(LINHAS).matchAll(/<th scope="col"[^>]*>(.*?)<\/th>/g)].map((m) => htmlParaTexto(m[1]))
-  assert.deepEqual(ths, ['Ocorrência', 'Prioridade sugerida pela IA', 'Protocolo', 'Data', 'Status', 'Abrir'])
+  assert.deepEqual(ths, ['Ocorrência', 'Prioridade vigente', 'Protocolo', 'Data', 'Status', 'Abrir'])
 })
 
 test('as linhas seguem a ordem recebida', () => {
@@ -78,14 +78,12 @@ test('as linhas seguem a ordem recebida', () => {
   assert.deepEqual(numeros, ['AC-0104', 'AC-0103', 'AC-0102', 'AC-0101'])
 })
 
-test('os 4 estados da prioridade aparecem em texto, e o urgente tem destaque', () => {
+test('o nível vigente e sua origem aparecem em texto, e o urgente tem destaque', () => {
   const saida = html(LINHAS)
   assert.match(saida, /occurrence-row__priority--urgent[^>]*><strong>Urgente<\/strong>/)
-  assert.match(saida, /Revisão humana/)
-  assert.match(saida, /Falta saber se há outro acesso\./)
-  assert.match(saida, /Sugestão desatualizada/)
-  assert.match(saida, /O relato foi atualizado após a análise\./)
-  assert.match(saida, /Prioridade indisponível/)
+  assert.match(saida, /Definida pelo síndico/)
+  assert.match(saida, /Sugerida pela IA/)
+  assert.match(saida, /Sem prioridade/)
 })
 
 test('a linha tem protocolo, data, status em texto, categoria revisável, responsável e o link', () => {
@@ -103,11 +101,8 @@ test('a linha tem protocolo, data, status em texto, categoria revisável, respon
   assert.match(link, /aria-label="Abrir ocorrência AC-0100"/)
 })
 
-// Pedido do Hugo: o motivo fica em até 2 linhas, com "Ver mais"/"Ver menos" quando passa disso. O texto
-// inteiro fica sempre no DOM, sem title; o corte é visual e depende da medida na tela.
-test('o motivo da prioridade usa o texto recolhível, inteiro no DOM e sem title', () => {
-  const longo = 'a'.repeat(200)
-  const saida = html([ocorrencia('AC-0099', { estado: 'sugerida', nivel: 'alta', nome: 'Alta', motivo: longo })])
-  assert.match(saida, new RegExp(`<p id="[^"]+" class="occurrence-row__reason">${longo}</p>`))
-  assert.doesNotMatch(saida, /occurrence-row__priority[\s\S]*title=/)
+test('sem vigente não mostra o motivo da sugestão', () => {
+  const saida = html([ocorrencia('AC-0099', null, { priority: { estado: 'revisao_humana', motivo: 'Diga se há outro acesso.' } })])
+  assert.match(saida, /Sem prioridade/)
+  assert.doesNotMatch(saida, /Diga se há outro acesso/)
 })

@@ -1,12 +1,11 @@
 import { Link } from 'react-router-dom'
 import StatusBadge from './StatusBadge'
 import CategoriaNaFila from './CategoriaNaFila'
-import TextoRecolhivel from './TextoRecolhivel'
 import './OccurrenceItem.css'
 import { ChevronRight, MapPin } from 'lucide-react'
 import { STATUS } from '../ocorrencias/status'
 import { textoDoResponsavelNaFila } from '../encaminhamento/textos'
-import { prioridadeNaFila } from '../ocorrencias/prioridade'
+import { prioridadeVigenteNaFila } from '../ocorrencias/prioridade'
 
 // O cartão da fila no mobile (abaixo de 1024 px), como no protótipo do ORB-94. No desktop, a fila é
 // a OccurrenceTable.
@@ -16,7 +15,7 @@ function OccurrenceItem({
     onClassify,
 }) {
     const status = STATUS[occurrence.status]
-    const priority = prioridadeNaFila(occurrence.priority)
+    const priority = prioridadeVigenteNaFila(occurrence)
     const priorityClass = priority.urgente
         ? 'occurrence-item__priority occurrence-item__priority--urgent'
         : 'occurrence-item__priority'
@@ -43,10 +42,6 @@ function OccurrenceItem({
                     <span>{occurrence.location}</span>
                 </div>
 
-                {priority.texto && (
-                    <TextoRecolhivel texto={priority.texto} className="occurrence-item__reason" />
-                )}
-
                 <CategoriaNaFila
                     id={`category-${occurrence.id}`}
                     classificacao={occurrence.classification}
@@ -56,7 +51,7 @@ function OccurrenceItem({
                 />
 
                 <div className="occurrence-item__footer">
-                    <span className={priorityClass}>{priority.curto}</span>
+                    <span className={priorityClass}><strong>{priority.titulo}</strong>{priority.origem && ` · ${priority.origem}`}</span>
 
                     <time dateTime={occurrence.createdAt}>
                         {occurrence.date}
