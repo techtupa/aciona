@@ -1,0 +1,35 @@
+name: Diagnosticar usuário da conexão Supabase
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostico:
+    runs-on: ubuntu-latest
+    environment: aciona-api
+
+    steps:
+      - name: Identificar usuário da conexão
+        env:
+          DATABASE_URL: ${{ secrets.ACIONASUPABASEDB_URL }}
+        run: |
+          node -e '
+            const raw = process.env.DATABASE_URL;
+            if (!raw) {
+              console.error("Secret não encontrado no ambiente aciona-api.");
+              process.exit(1);
+            }
+            const url = new URL(raw);
+            const usuario = decodeURIComponent(url.username).toLowerCase();
+
+            if (usuario === "supabase_admin") {
+              console.log("Resultado: conexão usa supabase_admin");
+            } else if (usuario === "postgres") {
+              console.log("Resultado: conexão usa postgres");
+            } else {
+              console.log("Resultado: conexão usa outro usuário");
+            }
+          '
