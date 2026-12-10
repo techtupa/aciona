@@ -1,0 +1,95 @@
+ORB-146 — Consulta do morador pelo protocolo (API e tela), rodada local — 2026-12-10
+
+Objetivo: validar de ponta a ponta a história ORB-124 (consulta dos relatos próprios do morador da lista ao detalhe,
+com e sem solução registrada, isolamento de acesso, estados da lista e navegação por teclado), sobre as entregas do
+ORB-144 (PR #98), ORB-145 (PR #101) e prints do #97.
+
+Resultado:
+- API (api/teste-consulta-morador.mjs): 12 PASSOU, 0 FALHOU, 0 NÃO EXECUTADO (código de saída 0).
+- Tela (Playwright fora do repositório, 1280 px, 390 px e teclado): 15 PASSOU, 0 FALHOU (7 em 1280 px, 7 em 390 px, 1 de teclado).
+- pgTAP (npx supabase test db): 53 arquivos, 1140 testes, PASS (incluindo 53_andamento_das_ocorrencias.test.sql).
+- Testes unitários: api/ 1330 testes PASS; web/ 464 testes PASS.
+- Rodada em produção: NÃO EXECUTADO.
+
+Revisões
+- Branch: feat/ORB-146-validar-consulta-do-morador em e909af0, a partir de develop em a81f1e0 (igual a origin/develop),
+  com merge de feat/ORB-145-minhas-ocorrencias em f5e2992 (que traz feat/ORB-144-consulta-do-morador em f7ee038 e
+  docs/ORB-114-telas-orb-124 em 0b45704).
+
+Ambiente
+- Banco: Supabase local principal (API http://127.0.0.1:54321, banco 127.0.0.1:54322), 34 migrações e supabase/seed.sql,
+  com npx supabase db reset antes da rodada da API, antes da rodada de tela e ao final para limpeza.
+- API: server.mjs subido em porta livre de 127.0.0.1, sem variáveis OPENAI_*, com Node v24.24.0.
+- Tela: Vite local do próprio checkout, Google Chrome sem interface (headless), playwright-core fora do repositório
+  (/home/danilo/aciona-testes/node_modules/playwright-core), em 1280x800, 390x844 e navegação só por teclado.
+- Contas fictícias do seed: morador.vista (Marina), sindico.vista (Sérgio), morador.aurora (Aline) e prestador.ativo (Pedro),
+  todas @teste.local. Senhas, tokens e chaves não aparecem aqui.
+
+Estado de partida (seed recém-aplicado)
+- Vista (condominio_id=1): Marina tem 1 relato próprio no seed; Sérgio é síndico; Pedro é prestador ativo.
+- Aurora (condominio_id=2): Aline é moradora e tem 0 relatos próprios (o relato do Aurora do seed tem criado_por NULL),
+  usada para o caso de lista vazia sem manipulação no banco.
+
+Protocolos de teste criados
+- Rodada da API ("Teste ORB-146: …"): AC-0366 (fluxo principal: registrada → classificada → encaminhada → concluída),
+  AC-0367 (registrada depois da AC-0366 para validar ordenação), AC-0368 (registrada pelo síndico do Vista para 404),
+  AC-0369 (marcada como resolvida sem evento via psql).
+- Rodada de tela ("Teste ORB-146 tela: …", após db reset): AC-0366 (resolvida sem solução via psql), AC-0367 (registrada pelo
+  síndico do Vista para detalhe sem acesso), AC-0368 (fluxo completo 1280 px), AC-0369 (fluxo completo 390 px).
+
+Registro para reutilização no ORB-107 (antigo 403 no protocolo próprio)
+- Confirmado no caso 1 da API (AC-0366) e nos casos de tela: GET /ocorrencias/{numero} para o protocolo próprio da moradora
+  não responde mais 403; retorna 200 com papel "morador", ultima_atualizacao e conclusao (null antes da conclusão), sem campos
+  internos. Para qualquer conta sem acesso (outro morador/síndico autor diferente, outro condomínio, prestador, vínculo removido
+  ou conta bloqueada), responde 404 nao_encontrada. A rota deixou de retornar 403.
+
+Casos da API (api/teste-consulta-morador.mjs)
+0.  Logins e estado de partida (Vista total inicial=1, Aurora total inicial=0) — PASSOU.
+1.  Marina registra relato (AC-0366): lista mostra Registrada, ultima_atualizacao igual ao criado_em, sem categoria,
+    classificacao, prioridade, origem, responsavel nem id; detalhe responde 200 (sem 403), papel morador, conclusao null e
+    sem descricao, complementos, registrado_por nem historico — PASSOU.
+2.  Síndico classifica a categoria (AC-0366): ultima_atualizacao não muda na lista nem no detalhe — PASSOU.
+3.  Síndico encaminha (Em atendimento, AC-0366): status passa a em_andamento e ultima_atualizacao avança — PASSOU.
+4.  Síndico conclui pelo ORB-21 (AC-0366): detalhe da Marina mostra Resolvida, conclusao com nota e criado_em, sem autor,
+    e ultima_atualizacao igual a conclusao.criado_em — PASSOU.
+5.  Ordem da lista: AC-0366 (resolvida por último, #1) aparece acima de AC-0367 (registrada depois dela, #2) — PASSOU.
+6.  Acesso — relato registrado pelo síndico do Vista (AC-0368): 404 nao_encontrada para a Marina e ausente na lista — PASSOU.
+7.  Acesso — moradora do Aurora (Aline): 404 na AC-0366 e 403 sem_acesso na lista do Vista — PASSOU.
+8.  Acesso — prestador ativo (Pedro): 404 na AC-0366 e 403 sem_acesso na lista do Vista — PASSOU.
+9.  Resolvida sem solução registrada via psql (AC-0369): aparece na lista e no detalhe como resolvida, conclusao null e
+    ultima_atualizacao igual ao criado_em — PASSOU.
+10. Acesso — conta bloqueada via psql (banned_until no futuro): 403 na lista do Vista e 404 no detalhe da AC-0366; restaurada
+    no finally com retorno de 200 — PASSOU.
+11. Acesso — vínculo removido via psql (DELETE em vinculos): 403 na lista do Vista e 404 no detalhe da AC-0366; vínculo e área
+    restaurados no finally com retorno de 200 — PASSOU.
+
+Casos de tela (1280 px e 390 px — 14 casos, todos PASSOU)
+1.  [1280 px: AC-0368 | 390 px: AC-0369] Registrar ocorrência → atalho Minhas ocorrências → tabela (1280 px) / cartões
+    (390 px) sem overflow horizontal → detalhe em atendimento (cabeçalho Morador, protocolo, Em atendimento, última
+    atualização, sem Solução registrada) → Voltar para Minhas ocorrências no mesmo condomínio (?condominio=1) — PASSOU.
+2.  [1280 px: AC-0368 | 390 px: AC-0369] Conclusão pelo síndico (ORB-21) → reabrir protocolo como Marina → Resolvida, seção
+    Solução registrada com nota e "Concluída: Hoje, 14:51" (horário de Brasília), sem autor → recarregar mantém estado — PASSOU.
+3.  [1280 px e 390 px: AC-0366] Resolvida sem solução registrada (via psql): aparece na lista como Resolvida; detalhe mostra
+    protocolo, resumo, Resolvida e Última atualização, e apenas a seção Solução registrada fica oculta — PASSOU.
+4.  [1280 px e 390 px] Link sem acesso (?condominio=999): exibe "Não foi possível abrir suas ocorrências" e "Sua conta não tem
+    acesso ao condomínio deste link.", mantém a URL sem trocar automaticamente e abre a lista do Vista só após clicar em
+    "Ver Minhas ocorrências de Vista" — PASSOU.
+5.  [1280 px e 390 px] Lista vazia (Aline Moradora Aurora em ?condominio=2): exibe "Nenhuma ocorrência registrada" e
+    "Os relatos que você registrar neste condomínio vão aparecer aqui." — PASSOU.
+6.  [1280 px e 390 px] Falha com route.abort e "Tentar novamente": exibe "Não foi possível carregar suas ocorrências." e, ao
+    liberar a rota e clicar em Tentar novamente, recarrega a lista no mesmo condomínio (?condominio=1) — PASSOU.
+7.  [1280 px e 390 px: AC-0367] Detalhe direto sem acesso (relato do síndico): exibe "Ocorrência não encontrada." — PASSOU.
+
+Navegação por teclado (1280 px)
+8.  Fluxo completo só por Tab/Shift+Tab/Enter (Registrar ocorrência → Minhas ocorrências → primeiro protocolo → foco no H1 do
+    detalhe → Voltar para Minhas ocorrências → Tentar novamente após route.abort), com foco visível em cada etapa — PASSOU.
+
+Limpeza
+- No roteiro da API, conta bloqueada e vínculo removido foram restaurados em blocos finally.
+- Ao término das rodadas de API e tela, foi executado npx supabase db reset, devolvendo o banco local ao estado limpo do seed.
+
+Não executado
+- Rodada em produção — NÃO EXECUTADO: depende do merge de #97 → #98 → #101 na develop, de publicação na stage e do ORB-133
+  publicado. Quando executada em produção, api/teste-consulta-morador.mjs pode ser rodado com TESTE_API_URL apontando para a
+  API publicada (casos 0 a 8 rodam; casos 9, 10 e 11 ficam automaticamente como NÃO EXECUTADO por exigirem psql local).
+- Aparelho móvel real, outros navegadores e leitor de tela — NÃO EXECUTADO.
