@@ -3,6 +3,8 @@
 export const FALHA_AO_CARREGAR = 'Não foi possível carregar a ocorrência.'
 
 export const ACAO = {
+  PRIORIDADE_ENCERRADA: 'prioridade_encerrada',
+  PRIORIDADE_SALVA: 'prioridade_salva',
   CARREGAR_OK: 'carregar_ok',
   CARREGAR_FALHA: 'carregar_falha',
   TENTAR_DE_NOVO: 'tentar_de_novo',
@@ -13,6 +15,12 @@ export const ACAO = {
 
 // Sem acesso aparece igual a não encontrada (DESIGN.md). O que não está aqui é falha.
 const CARGA_POR_STATUS = { 401: 'sem_sessao', 403: 'nao_encontrada', 404: 'nao_encontrada' }
+
+export function retornoParaFila(condominioId, filtros) {
+  const params = new URLSearchParams(filtros)
+  if (condominioId != null) params.set('condominio', condominioId)
+  return params.size ? `/ocorrencias/fila?${params}` : '/ocorrencias/fila'
+}
 
 export function estadoInicial() {
   // `tentando`: outra leitura depois da falha, com o botão ainda na tela.
@@ -35,6 +43,13 @@ export function reducer(estado, acao) {
   }
   if (acao.tipo === ACAO.NAO_ENCONTRADA) {
     return { ...estado, carga: 'nao_encontrada' }
+  }
+  if (acao.tipo === ACAO.PRIORIDADE_ENCERRADA && estado.carga === 'pronta') {
+    return { ...estado, ocorrencia: { ...estado.ocorrencia, prioridadeEncerrada: true } }
+  }
+  if (acao.tipo === ACAO.PRIORIDADE_SALVA && estado.carga === 'pronta') {
+    const { prioridade, historico } = acao
+    return { ...estado, ocorrencia: { ...estado.ocorrencia, prioridade, historico } }
   }
   if (acao.tipo === ACAO.ATUALIZAR_STATUS) {
     if (estado.carga !== 'pronta' || estado.ocorrencia.status === acao.status) return estado

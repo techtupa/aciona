@@ -1,0 +1,246 @@
+ORB-135 — corrida entre duas sessões ao revisar a prioridade de uma ocorrência — 2026-12-10
+
+Objetivo: mostrar, com duas sessões psql de verdade, que o FOR UPDATE em revisar_prioridade serializa chamadas
+concorrentes na mesma ocorrência: quem chega depois espera o commit da primeira e recebe 23505 (versão desatualizada,
+que a API traduz em 409 prioridade_alterada), alterado = false (reenvio idêntico com espaços nas pontas) ou 55000
+(quando outra sessão concluiu a ocorrência antes, que a API traduz em 409 prioridade_nao_revisavel). O pgTAP roda
+numa sessão só e não prova isso.
+
+Como foi feito (só no Supabase local da branch: contêiner supabase_db_aciona-orb25, 127.0.0.1:54322):
+  1. npx --yes supabase@3.4.0 db reset (as migrações da branch feature/orb-135-backend-salvar-a-revisao-de-prioridade e o seed.sql)
+  2. bash corrida.sh (no fim deste arquivo). Cada sessão é um psql próprio, com a sua transação e o token do síndico
+     do Vista (SET LOCAL ROLE authenticated e request.jwt.claims). A S1 começa, chama a função e segura a transação
+     aberta por 3 s antes do COMMIT; a S2 começa 1 s depois. Cada caso usa uma ocorrência avulsa aberta diferente do seed.
+
+Resultado esperado e observado:
+  - A. Duas abas com versao = NULL e níveis/justificativas diferentes (AC-0020): S1 grava alta (evento 162, alterado = t)
+    e segura até 13:51:29.859. S2, que pede urgente às 13:51:27.855, espera o commit da S1 e é recusada com 23505
+    (commit/rollback às 13:51:29.871). Fica um único evento prioridade (162).
+  - B. Reenvio idêntico concorrente (AC-0031): S1 grava alta (evento 163, alterado = t) e segura até 13:51:33.049.
+    S2, com o mesmo síndico, mesmo nível, mesma justificativa (com espaços nas pontas) e versao = NULL, pede às
+    13:51:31.068 e só recebe resposta às 13:51:33.070, com alterado = f e a mesma versao 163. Fica um evento (163).
+  - C. Corrida entre concluir_ocorrencia e revisar_prioridade (AC-0281): S1 conclui às 13:51:33.213 e faz commit às
+    13:51:36.230. S2 pede revisar_prioridade às 13:51:34.254, espera o commit da S1 e é recusada com 55000. A ocorrência
+    termina resolvida apenas com o evento de conclusão (164), sem evento de prioridade.
+  - Os comandos da S2 depois do erro recebem 25P02 ("current transaction is aborted"), o esperado numa transação com
+    erro; a API não chega a isso, porque cada chamada da função é uma transação própria.
+
+Limites: não passou pela API (a tradução de 23505 e 55000 em 409 está nos testes de api/test), e a corrida é a de
+duas sessões no mesmo banco, não de duas instâncias da API.
+
+Saída:
+
+    Ocorrências escolhidas no Vista (avulsas, abertas, sem revisão): AC-0020 AC-0031 AC-0281
+
+    === A. Duas abas com versao = NULL e níveis/justificativas diferentes (AC-0020)
+    [S1]  marco |     hora     
+    [S1] -------+--------------
+    [S1]  pede  | 13:51:26.831
+    [S1] (1 row)
+    [S1] 
+    [S1]  numero  | alterado | prioridade_vigente | prioridade_origem |         justificativa         | versao 
+    [S1] ---------+----------+--------------------+-------------------+-------------------------------+--------
+    [S1]  AC-0020 | t        | alta               | sindico           | Água avançando pelo corredor. |    162
+    [S1] (1 row)
+    [S1] 
+    [S1]    marco   |     hora     
+    [S1] -----------+--------------
+    [S1]  respondeu | 13:51:26.843
+    [S1] (1 row)
+    [S1] 
+    [S2]  marco |     hora     
+    [S2] -------+--------------
+    [S2]  pede  | 13:51:27.855
+    [S2] (1 row)
+    [S2] 
+    [S1]  marco  |     hora     
+    [S1] --------+--------------
+    [S1]  commit | 13:51:29.859
+    [S1] (1 row)
+    [S1] 
+    [S2] ERROR:  23505: A prioridade foi alterada. Atualize e revise de novo.
+    [S2] CONTEXT:  PL/pgSQL function public.revisar_prioridade(text,text,text,integer) line 76 at RAISE
+    [S2] LOCATION:  exec_stmt_raise, pl_exec.c:3913
+    [S2] ERROR:  25P02: current transaction is aborted, commands ignored until end of transaction block
+    [S2] LOCATION:  exec_simple_query, postgres.c:1141
+    [S2] ERROR:  25P02: current transaction is aborted, commands ignored until end of transaction block
+    [S2] LOCATION:  exec_simple_query, postgres.c:1141
+    [S2]  marco  |     hora     
+    [S2] --------+--------------
+    [S2]  commit | 13:51:29.871
+    [S2] (1 row)
+    [S2] 
+    --- eventos de prioridade depois da corrida:
+     numero  |   status   | evento_id |    tipo    | prioridade_anterior | prioridade_nova |             nota              
+    ---------+------------+-----------+------------+---------------------+-----------------+-------------------------------
+     AC-0020 | registrada |       162 | prioridade |                     | alta            | Água avançando pelo corredor.
+    (1 row)
+
+
+    === B. Reenvio idêntico concorrente: mesmo síndico, nível, justificativa e versao = NULL (AC-0031)
+    [S1]  marco |     hora     
+    [S1] -------+--------------
+    [S1]  pede  | 13:51:30.023
+    [S1] (1 row)
+    [S1] 
+    [S1]  numero  | alterado | prioridade_vigente | prioridade_origem |     justificativa     | versao 
+    [S1] ---------+----------+--------------------+-------------------+-----------------------+--------
+    [S1]  AC-0031 | t        | alta               | sindico           | Portão aberto na rua. |    163
+    [S1] (1 row)
+    [S1] 
+    [S1]    marco   |     hora     
+    [S1] -----------+--------------
+    [S1]  respondeu | 13:51:30.034
+    [S1] (1 row)
+    [S1] 
+    [S2]  marco |     hora     
+    [S2] -------+--------------
+    [S2]  pede  | 13:51:31.068
+    [S2] (1 row)
+    [S2] 
+    [S1]  marco  |     hora     
+    [S1] --------+--------------
+    [S1]  commit | 13:51:33.049
+    [S1] (1 row)
+    [S1] 
+    [S2]  numero  | alterado | prioridade_vigente | prioridade_origem |     justificativa     | versao 
+    [S2] ---------+----------+--------------------+-------------------+-----------------------+--------
+    [S2]  AC-0031 | f        | alta               | sindico           | Portão aberto na rua. |    163
+    [S2] (1 row)
+    [S2] 
+    [S2]    marco   |     hora     
+    [S2] -----------+--------------
+    [S2]  respondeu | 13:51:33.070
+    [S2] (1 row)
+    [S2] 
+    [S2]  marco  |     hora     
+    [S2] --------+--------------
+    [S2]  commit | 13:51:33.075
+    [S2] (1 row)
+    [S2] 
+    --- eventos de prioridade depois da corrida:
+     numero  |    status    | evento_id |    tipo    | prioridade_anterior | prioridade_nova |         nota          
+    ---------+--------------+-----------+------------+---------------------+-----------------+-----------------------
+     AC-0031 | em_andamento |       163 | prioridade |                     | alta            | Portão aberto na rua.
+    (1 row)
+
+
+    === C. Corrida entre concluir_ocorrencia (S1) e revisar_prioridade (S2) (AC-0281)
+    [S1]  marco |     hora     
+    [S1] -------+--------------
+    [S1]  pede  | 13:51:33.213
+    [S1] (1 row)
+    [S1] 
+    [S1]  numero  |  status   |                nota                 | alterado 
+    [S1] ---------+-----------+-------------------------------------+----------
+    [S1]  AC-0281 | resolvida | Problema resolvido pela manutenção. | t
+    [S1] (1 row)
+    [S1] 
+    [S1]    marco   |     hora     
+    [S1] -----------+--------------
+    [S1]  respondeu | 13:51:33.222
+    [S1] (1 row)
+    [S1] 
+    [S2]  marco |     hora     
+    [S2] -------+--------------
+    [S2]  pede  | 13:51:34.254
+    [S2] (1 row)
+    [S2] 
+    [S1]  marco  |     hora     
+    [S1] --------+--------------
+    [S1]  commit | 13:51:36.230
+    [S1] (1 row)
+    [S1] 
+    [S2] ERROR:  55000: A prioridade desta ocorrência não pode ser revisada.
+    [S2] CONTEXT:  PL/pgSQL function public.revisar_prioridade(text,text,text,integer) line 50 at RAISE
+    [S2] LOCATION:  exec_stmt_raise, pl_exec.c:3913
+    [S2] ERROR:  25P02: current transaction is aborted, commands ignored until end of transaction block
+    [S2] LOCATION:  exec_simple_query, postgres.c:1141
+    [S2] ERROR:  25P02: current transaction is aborted, commands ignored until end of transaction block
+    [S2] LOCATION:  exec_simple_query, postgres.c:1141
+    [S2]  marco  |     hora     
+    [S2] --------+--------------
+    [S2]  commit | 13:51:36.234
+    [S2] (1 row)
+    [S2] 
+    --- status e eventos depois da corrida:
+     numero  |  status   | evento_id |   tipo    | prioridade_anterior | prioridade_nova |                nota                 
+    ---------+-----------+-----------+-----------+---------------------+-----------------+-------------------------------------
+     AC-0281 | resolvida |       164 | conclusao |                     |                 | Problema resolvido pela manutenção.
+    (1 row)
+
+corrida.sh:
+
+    #!/usr/bin/env bash
+    set -euo pipefail
+    BANCO=supabase_db_aciona-orb25
+    PSQL="docker exec -i $BANCO psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=0"
+    SINDICO=00000000-0000-0000-0000-0000000000a2
+
+    mapfile -t NUMEROS < <($PSQL -At -c "SELECT formatar_numero(o.id) FROM ocorrencias o
+      JOIN condominios c ON c.id = o.condominio_id
+      LEFT JOIN incidente_ocorrencias io ON io.ocorrencia_id = o.id
+      WHERE c.nome = 'Vista' AND o.status IN ('registrada', 'em_andamento') AND io.ocorrencia_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM eventos_ocorrencia e WHERE e.ocorrencia_id = o.id AND e.tipo = 'prioridade')
+      ORDER BY o.id LIMIT 3")
+    [ "${#NUMEROS[@]}" -eq 3 ] || { echo "faltam ocorrências avulsas abertas sem revisão"; exit 1; }
+
+    echo "Ocorrências escolhidas no Vista (avulsas, abertas, sem revisão): ${NUMEROS[*]}"
+
+    sessao() {
+      $PSQL <<SQL 2>&1 | sed "s/^/[$1] /"
+    \set VERBOSITY verbose
+    BEGIN;
+    SET LOCAL ROLE authenticated;
+    \o /dev/null
+    SELECT set_config('request.jwt.claims', '{"sub":"$3","role":"authenticated"}', true);
+    \o
+    SELECT 'pede' AS marco, to_char(clock_timestamp(), 'HH24:MI:SS.MS') AS hora;
+    $4
+    SELECT 'respondeu' AS marco, to_char(clock_timestamp(), 'HH24:MI:SS.MS') AS hora;
+    \o /dev/null
+    SELECT pg_sleep($2);
+    \o
+    COMMIT;
+    SELECT 'commit' AS marco, to_char(clock_timestamp(), 'HH24:MI:SS.MS') AS hora;
+    SQL
+    }
+
+    chamada_revisar() {
+      echo "SELECT numero, alterado, prioridade_vigente, prioridade_origem, decisao ->> 'justificativa' AS justificativa, versao
+        FROM revisar_prioridade('$1', '$2', '$3', $4);"
+    }
+
+    chamada_concluir() {
+      echo "SELECT numero, status, conclusao ->> 'nota' AS nota, alterado FROM concluir_ocorrencia('$1', '$2');"
+    }
+
+    echo; echo "=== A. Duas abas com versao = NULL e níveis/justificativas diferentes (${NUMEROS[0]})"
+    sessao S1 3 "$SINDICO" "$(chamada_revisar "${NUMEROS[0]}" "alta" "Água avançando pelo corredor." "NULL")" &
+    sleep 1
+    sessao S2 0 "$SINDICO" "$(chamada_revisar "${NUMEROS[0]}" "urgente" "Risco no quadro elétrico." "NULL")" &
+    wait
+    echo "--- eventos de prioridade depois da corrida:"
+    $PSQL -c "SELECT formatar_numero(o.id) AS numero, o.status, e.id AS evento_id, e.tipo, e.prioridade_anterior, e.prioridade_nova, e.nota
+      FROM ocorrencias o JOIN eventos_ocorrencia e ON e.ocorrencia_id = o.id
+      WHERE formatar_numero(o.id) = '${NUMEROS[0]}' AND e.tipo = 'prioridade' ORDER BY e.id"
+
+    echo; echo "=== B. Reenvio idêntico concorrente: mesmo síndico, nível, justificativa e versao = NULL (${NUMEROS[1]})"
+    sessao S1 3 "$SINDICO" "$(chamada_revisar "${NUMEROS[1]}" "alta" "Portão aberto na rua." "NULL")" &
+    sleep 1
+    sessao S2 0 "$SINDICO" "$(chamada_revisar "${NUMEROS[1]}" "alta" "  Portão aberto na rua.  " "NULL")" &
+    wait
+    echo "--- eventos de prioridade depois da corrida:"
+    $PSQL -c "SELECT formatar_numero(o.id) AS numero, o.status, e.id AS evento_id, e.tipo, e.prioridade_anterior, e.prioridade_nova, e.nota
+      FROM ocorrencias o JOIN eventos_ocorrencia e ON e.ocorrencia_id = o.id
+      WHERE formatar_numero(o.id) = '${NUMEROS[1]}' AND e.tipo = 'prioridade' ORDER BY e.id"
+
+    echo; echo "=== C. Corrida entre concluir_ocorrencia (S1) e revisar_prioridade (S2) (${NUMEROS[2]})"
+    sessao S1 3 "$SINDICO" "$(chamada_concluir "${NUMEROS[2]}" "Problema resolvido pela manutenção.")" &
+    sleep 1
+    sessao S2 0 "$SINDICO" "$(chamada_revisar "${NUMEROS[2]}" "urgente" "Tentando revisar depois." "NULL")" &
+    wait
+    echo "--- status e eventos depois da corrida:"
+    $PSQL -c "SELECT formatar_numero(o.id) AS numero, o.status, e.id AS evento_id, e.tipo, e.prioridade_anterior, e.prioridade_nova, e.nota
+      FROM ocorrencias o LEFT JOIN eventos_ocorrencia e ON e.ocorrencia_id = o.id
+      WHERE formatar_numero(o.id) = '${NUMEROS[2]}' ORDER BY e.id"

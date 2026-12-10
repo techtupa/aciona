@@ -16,6 +16,12 @@
     margin-bottom: var(--spacing-12);
 }
 
+.feedback-message h3[tabindex="-1"]:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 4px;
+    border-radius: var(--radius-sm);
+}
+
 .feedback-message__content {
     line-height: 1.5;
 }

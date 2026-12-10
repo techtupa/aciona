@@ -32,6 +32,7 @@ function comPerguntas(perguntas = ['A água continua correndo?', 'De onde parece
   return reducer(avaliando, {
     tipo: ACAO.AVALIACAO_RESULTADO,
     avaliacaoId: avaliando.avaliacaoAtivaId,
+    idSolicitacao: UUID_1,
     resposta: { ok: true, status: 200, dados: { status: 'com_perguntas', perguntas } },
   })
 }
@@ -48,10 +49,11 @@ describe('etapa 1: avaliação antes do envio', () => {
     })
   })
 
-  test('submit válido entra em avaliando, gera id_solicitacao e guarda relato normalizado', () => {
+  test('submit válido entra em avaliando sem gerar id_solicitacao e sem ação secundária de envio', () => {
     const e = emAvaliacao()
     assert.equal(e.etapa, ETAPA.AVALIANDO)
-    assert.equal(e.idSolicitacao, UUID_1)
+    assert.equal(e.idSolicitacao, null)
+    assert.equal(ACAO.ENVIAR_COMO_ESTA, undefined)
     assert.deepEqual(e.relatoAvaliado, {
       local: 'Rampa da garagem',
       descricao: 'Tem água na rampa da garagem',
@@ -63,27 +65,27 @@ describe('etapa 1: avaliação antes do envio', () => {
     })
     const d = derivar(e)
     assert.equal(d.avaliando, true)
-    assert.equal(d.mostrarBotaoComoEsta, true)
+    assert.equal('mostrarBotaoComoEsta' in d, false)
     assert.equal(d.textoBotaoPrincipal, 'Verificando relato…')
     assert.equal(d.botaoPrincipalDesabilitado, true)
   })
 
-  test('com_perguntas adapta para { id, texto }, vai para perguntas e não grava ainda', () => {
+  test('com_perguntas adapta para { id, texto }, vai para perguntas sem id_solicitacao e mostra botão único "Enviar ocorrência"', () => {
     const e = comPerguntas()
     assert.equal(e.etapa, ETAPA.PERGUNTAS)
     assert.equal(e.pedidoEnvio, null)
-    assert.equal(e.idSolicitacao, UUID_1)
+    assert.equal(e.idSolicitacao, null)
     assert.deepEqual(e.perguntas, [
       { id: 'pergunta-1', texto: 'A água continua correndo?' },
       { id: 'pergunta-2', texto: 'De onde parece vir?' },
     ])
     const d = derivar(e)
     assert.equal(d.mostrandoPerguntas, true)
-    assert.equal(d.textoBotaoPrincipal, 'Enviar como está')
-    assert.equal(d.mostrarBotaoComoEsta, false)
+    assert.equal(d.textoBotaoPrincipal, 'Enviar ocorrência')
+    assert.equal(d.botaoPrincipalDesabilitado, false)
   })
 
-  test('digitar resposta muda botão principal para "Enviar com respostas" e habilita "Enviar como está"', () => {
+  test('digitar resposta mantém o botão único "Enviar ocorrência"', () => {
     const e = reducer(comPerguntas(), {
       tipo: ACAO.ATUALIZAR_RESPOSTA,
       idPergunta: 'pergunta-1',
@@ -91,11 +93,10 @@ describe('etapa 1: avaliação antes do envio', () => {
     })
     const d = derivar(e)
     assert.equal(d.temRespostaPreenchida, true)
-    assert.equal(d.textoBotaoPrincipal, 'Enviar com respostas')
-    assert.equal(d.mostrarBotaoComoEsta, true)
+    assert.equal(d.textoBotaoPrincipal, 'Enviar ocorrência')
   })
 
-  test('sem_perguntas, indisponivel, status 0 e 5xx vão direto para enviando sem complementos e com mesmo id_solicitacao', () => {
+  test('sem_perguntas, indisponivel, status 0 e 5xx vão direto para enviando gerando id_solicitacao apenas no envio', () => {
     for (const resposta of [
       { ok: true, status: 200, dados: { status: 'sem_perguntas', perguntas: [] } },
       { ok: true, status: 200, dados: { status: 'com_perguntas', perguntas: ['   '] } },
@@ -104,9 +105,11 @@ describe('etapa 1: avaliação antes do envio', () => {
       { ok: false, status: 503, dados: { error: 'falha_consulta', recuperavel: true } },
     ]) {
       const avaliando = emAvaliacao()
+      assert.equal(avaliando.idSolicitacao, null)
       const e = reducer(avaliando, {
         tipo: ACAO.AVALIACAO_RESULTADO,
         avaliacaoId: avaliando.avaliacaoAtivaId,
+        idSolicitacao: UUID_1,
         resposta,
       })
       assert.equal(e.etapa, ETAPA.ENVIANDO)
@@ -122,32 +125,36 @@ describe('etapa 1: avaliação antes do envio', () => {
     }
   })
 
-  test('401, 403 e 400 na avaliação voltam para edicao, mantêm relato e id_solicitacao e não gravam', () => {
+  test('401, 403 e 400 na avaliação voltam para edicao, mantêm relato sem gerar id_solicitacao e não gravam', () => {
     const av1 = emAvaliacao()
     const r401 = reducer(av1, {
       tipo: ACAO.AVALIACAO_RESULTADO,
       avaliacaoId: av1.avaliacaoAtivaId,
+      idSolicitacao: UUID_1,
       resposta: { ok: false, status: 401, dados: { error: 'sessao_invalida', mensagem: 'Sua sessão expirou.' } },
     })
     assert.equal(r401.etapa, ETAPA.EDICAO)
     assert.equal(r401.erroGeral.sessaoExpirada, true)
-    assert.equal(r401.idSolicitacao, UUID_1)
+    assert.equal(r401.idSolicitacao, null)
     assert.equal(r401.avaliacaoConcluida, false)
 
     const av2 = emAvaliacao()
     const r403 = reducer(av2, {
       tipo: ACAO.AVALIACAO_RESULTADO,
       avaliacaoId: av2.avaliacaoAtivaId,
+      idSolicitacao: UUID_1,
       resposta: { ok: false, status: 403, dados: { error: 'sem_acesso', mensagem: 'Sem acesso.' } },
     })
     assert.equal(r403.etapa, ETAPA.EDICAO)
     assert.equal(r403.erroGeral.mensagem, 'Sem acesso.')
     assert.equal(r403.erroGeral.sessaoExpirada, false)
+    assert.equal(r403.idSolicitacao, null)
 
     const av3 = emAvaliacao()
     const r400 = reducer(av3, {
       tipo: ACAO.AVALIACAO_RESULTADO,
       avaliacaoId: av3.avaliacaoAtivaId,
+      idSolicitacao: UUID_1,
       resposta: {
         ok: false,
         status: 400,
@@ -156,6 +163,7 @@ describe('etapa 1: avaliação antes do envio', () => {
     })
     assert.equal(r400.etapa, ETAPA.EDICAO)
     assert.deepEqual(r400.errosCampos, { local: 'Local inválido' })
+    assert.equal(r400.idSolicitacao, null)
   })
 
   test('resposta tardia de avaliação antiga é ignorada', () => {
@@ -163,6 +171,7 @@ describe('etapa 1: avaliação antes do envio', () => {
     const ignorada = reducer(avaliando, {
       tipo: ACAO.AVALIACAO_RESULTADO,
       avaliacaoId: avaliando.avaliacaoAtivaId + 99,
+      idSolicitacao: UUID_1,
       resposta: { ok: true, status: 200, dados: { status: 'com_perguntas', perguntas: ['Velha?'] } },
     })
     assert.equal(ignorada, avaliando)
@@ -170,12 +179,11 @@ describe('etapa 1: avaliação antes do envio', () => {
 })
 
 describe('botão com aria-disabled continua clicável: o fluxo ignora o segundo clique', () => {
-  test('em enviando, enviar e "Enviar como está" devolvem o mesmo estado, sem novo pedido', () => {
-    const enviando = reducer(emAvaliacao(), { tipo: ACAO.ENVIAR_COMO_ESTA })
+  test('em enviando, um segundo enviar devolve o mesmo estado, sem novo pedido', () => {
+    const enviando = reducer(comPerguntas(), { tipo: ACAO.SUBMETER, idSolicitacao: UUID_1 })
     assert.equal(enviando.etapa, ETAPA.ENVIANDO)
 
     assert.equal(reducer(enviando, { tipo: ACAO.SUBMETER, idSolicitacao: UUID_2 }), enviando)
-    assert.equal(reducer(enviando, { tipo: ACAO.ENVIAR_COMO_ESTA, idSolicitacao: UUID_2 }), enviando)
   })
 
   test('em avaliando, um segundo enviar devolve o mesmo estado', () => {
@@ -184,80 +192,72 @@ describe('botão com aria-disabled continua clicável: o fluxo ignora o segundo 
   })
 })
 
-describe('"Enviar como está" e descartar ao editar texto', () => {
-  test('"Enviar como está" durante avaliando pula perguntas, descarta resposta tardia e usa mesmo id_solicitacao', () => {
-    const avaliando = emAvaliacao()
-    const enviando = reducer(avaliando, { tipo: ACAO.ENVIAR_COMO_ESTA })
-    assert.equal(enviando.etapa, ETAPA.ENVIANDO)
-    assert.equal(enviando.idSolicitacao, UUID_1)
-    assert.deepEqual(enviando.pedidoEnvio.complementos, [])
-
-    const aposTardia = reducer(enviando, {
-      tipo: ACAO.AVALIACAO_RESULTADO,
-      avaliacaoId: avaliando.avaliacaoAtivaId,
-      resposta: { ok: true, status: 200, dados: { status: 'com_perguntas', perguntas: ['Tardia?'] } },
-    })
-    assert.equal(aposTardia, enviando)
-  })
-
-  test('"Enviar como está" na etapa perguntas envia sem complementos mesmo com resposta rascunhada e mantém id_solicitacao', () => {
+describe('edição do relato na etapa de perguntas e envio único', () => {
+  test('editar local ou descricao após perguntas aparecerem preserva perguntas e respostas e envia texto atual sem nova avaliação', () => {
     const comRascunho = reducer(comPerguntas(), {
       tipo: ACAO.ATUALIZAR_RESPOSTA,
       idPergunta: 'pergunta-1',
-      valor: 'Rascunho não confirmado',
+      valor: '  Sim, desde manhã.  ',
     })
-    const enviando = reducer(comRascunho, { tipo: ACAO.ENVIAR_COMO_ESTA })
+    const editado = aplicar(
+      comRascunho,
+      { tipo: ACAO.ATUALIZAR_LOCAL, valor: '  Subsolo da garagem  ' },
+      { tipo: ACAO.ATUALIZAR_DESCRICAO, valor: '  Vazamento perto do elevador B  ' },
+    )
+    assert.equal(editado.etapa, ETAPA.PERGUNTAS)
+    assert.equal(editado.perguntas.length, 2)
+    assert.equal(editado.respostas['pergunta-1'], '  Sim, desde manhã.  ')
+    assert.equal(editado.idSolicitacao, null)
+    assert.equal(derivar(editado).mostrandoPerguntas, true)
+
+    const enviando = reducer(editado, { tipo: ACAO.SUBMETER, idSolicitacao: UUID_2 })
     assert.equal(enviando.etapa, ETAPA.ENVIANDO)
-    assert.equal(enviando.idSolicitacao, UUID_1)
-    assert.deepEqual(enviando.pedidoEnvio.complementos, [])
+    assert.equal(enviando.pedidoAvaliacao, null)
+    assert.equal(enviando.idSolicitacao, UUID_2)
+    assert.deepEqual(enviando.pedidoEnvio, {
+      id: enviando.envioAtivoId,
+      local: 'Subsolo da garagem',
+      descricao: 'Vazamento perto do elevador B',
+      idSolicitacao: UUID_2,
+      complementos: [
+        { pergunta: 'A água continua correndo?', resposta: 'Sim, desde manhã.' },
+      ],
+    })
   })
 
-  test('mudar local ou descricao na etapa perguntas descarta perguntas e respostas e mantém id_solicitacao', () => {
-    const comRascunho = reducer(comPerguntas(), {
-      tipo: ACAO.ATUALIZAR_RESPOSTA,
-      idPergunta: 'pergunta-1',
-      valor: 'Sim',
-    })
-    const editado = reducer(comRascunho, {
-      tipo: ACAO.ATUALIZAR_DESCRICAO,
-      valor: 'Texto modificado pelo morador',
-    })
-    assert.equal(editado.etapa, ETAPA.EDICAO)
-    assert.deepEqual(editado.perguntas, [])
-    assert.deepEqual(editado.respostas, {})
-    assert.equal(editado.relatoAvaliado, null)
-    assert.equal(editado.avaliacaoConcluida, false)
-    assert.equal(editado.idSolicitacao, UUID_1)
-
-    const novaAvaliacao = reducer(editado, { tipo: ACAO.SUBMETER, idSolicitacao: UUID_2 })
-    assert.equal(novaAvaliacao.etapa, ETAPA.AVALIANDO)
-    assert.equal(novaAvaliacao.idSolicitacao, UUID_1)
+  test('apagar local ou descricao na etapa perguntas e tentar enviar mantém perguntas e respostas na tela com erro nos campos', () => {
+    const comErro = aplicar(
+      comPerguntas(),
+      { tipo: ACAO.ATUALIZAR_RESPOSTA, idPergunta: 'pergunta-1', valor: 'Sim' },
+      { tipo: ACAO.ATUALIZAR_LOCAL, valor: '   ' },
+      { tipo: ACAO.SUBMETER, idSolicitacao: UUID_2 },
+    )
+    assert.equal(comErro.etapa, ETAPA.PERGUNTAS)
+    assert.equal(comErro.perguntas.length, 2)
+    assert.equal(comErro.respostas['pergunta-1'], 'Sim')
+    assert.equal(comErro.pedidoEnvio, null)
+    assert.equal(comErro.idSolicitacao, null)
+    assert.equal(comErro.errosCampos.local, 'Informe o local da ocorrência.')
+    assert.equal(derivar(comErro).mostrandoPerguntas, true)
   })
 
-  test('mudar apenas espaços das pontas não descarta perguntas; mudar o texto durante avaliando descarta resposta tardia', () => {
-    const comP = comPerguntas()
-    const apenasEspacos = reducer(comP, {
-      tipo: ACAO.ATUALIZAR_LOCAL,
-      valor: '  Rampa da garagem   ',
-    })
-    assert.equal(apenasEspacos.etapa, ETAPA.PERGUNTAS)
-    assert.equal(apenasEspacos.perguntas.length, 2)
-
+  test('editar local ou descricao durante avaliando cancela a avaliação e ignora resposta tardia', () => {
     const av = emAvaliacao()
     const editado = reducer(av, { tipo: ACAO.ATUALIZAR_LOCAL, valor: 'Portão social' })
     assert.equal(editado.etapa, ETAPA.EDICAO)
-    assert.equal(editado.idSolicitacao, UUID_1)
+    assert.equal(editado.idSolicitacao, null)
 
     const aposTardia = reducer(editado, {
       tipo: ACAO.AVALIACAO_RESULTADO,
       avaliacaoId: av.avaliacaoAtivaId,
+      idSolicitacao: UUID_1,
       resposta: { ok: true, status: 200, dados: { status: 'com_perguntas', perguntas: ['Tardia?'] } },
     })
     assert.equal(aposTardia, editado)
   })
 })
 
-describe('etapa 2: envio, validação de respostas, deduplicação e retentativa', () => {
+describe('etapa 2: envio, validação de respostas, travamento pós-falha e retentativa', () => {
   test('resposta acima de 500 caracteres impede envio na etapa perguntas', () => {
     const comErro = aplicar(
       comPerguntas(),
@@ -266,9 +266,17 @@ describe('etapa 2: envio, validação de respostas, deduplicação e retentativa
     )
     assert.equal(comErro.etapa, ETAPA.PERGUNTAS)
     assert.equal(comErro.pedidoEnvio, null)
+    assert.equal(comErro.idSolicitacao, null)
     assert.deepEqual(comErro.errosCampos.respostas, {
       'pergunta-1': 'Use no máximo 500 caracteres.',
     })
+  })
+
+  test('envio sem nenhuma resposta manda complementos vazio e gera id_solicitacao no envio', () => {
+    const enviando = reducer(comPerguntas(), { tipo: ACAO.SUBMETER, idSolicitacao: UUID_2 })
+    assert.equal(enviando.etapa, ETAPA.ENVIANDO)
+    assert.equal(enviando.idSolicitacao, UUID_2)
+    assert.deepEqual(enviando.pedidoEnvio.complementos, [])
   })
 
   test('envio com 1 resposta preenchida e 1 pulada manda só a respondida com trim', () => {
@@ -279,17 +287,17 @@ describe('etapa 2: envio, validação de respostas, deduplicação e retentativa
       { tipo: ACAO.SUBMETER, idSolicitacao: UUID_2 },
     )
     assert.equal(enviando.etapa, ETAPA.ENVIANDO)
-    assert.equal(enviando.idSolicitacao, UUID_1)
+    assert.equal(enviando.idSolicitacao, UUID_2)
     assert.deepEqual(enviando.pedidoEnvio.complementos, [
       { pergunta: 'A água continua correndo?', resposta: 'Sim, escorrendo.' },
     ])
   })
 
-  test('falha recuperável (503/0) preserva perguntas, respostas e id_solicitacao; retentativa pula IA e reenvia igual', () => {
+  test('falha recuperável (503/0) preserva relato, trava edição e mantém id_solicitacao; retentativa pula IA e reenvia igual com protocolo único', () => {
     const enviando1 = aplicar(
       comPerguntas(),
       { tipo: ACAO.ATUALIZAR_RESPOSTA, idPergunta: 'pergunta-1', valor: 'Sim, agora.' },
-      { tipo: ACAO.SUBMETER, idSolicitacao: UUID_2 },
+      { tipo: ACAO.SUBMETER, idSolicitacao: UUID_1 },
     )
     const falhou = reducer(enviando1, {
       tipo: ACAO.ENVIO_RESULTADO,
@@ -302,6 +310,12 @@ describe('etapa 2: envio, validação de respostas, deduplicação e retentativa
     assert.equal(falhou.perguntas.length, 2)
     assert.equal(falhou.respostas['pergunta-1'], 'Sim, agora.')
     assert.equal(derivar(falhou).textoBotaoPrincipal, 'Tentar novamente')
+    assert.equal(derivar(falhou).camposTravados, true)
+
+    // Opção A: relato e respostas ficam travados após falha recuperável.
+    assert.equal(reducer(falhou, { tipo: ACAO.ATUALIZAR_LOCAL, valor: 'Outro lugar' }), falhou)
+    assert.equal(reducer(falhou, { tipo: ACAO.ATUALIZAR_DESCRICAO, valor: 'Outro texto' }), falhou)
+    assert.equal(reducer(falhou, { tipo: ACAO.ATUALIZAR_RESPOSTA, idPergunta: 'pergunta-1', valor: 'Outra resposta' }), falhou)
 
     const retentativa = reducer(falhou, { tipo: ACAO.SUBMETER, idSolicitacao: UUID_2 })
     assert.equal(retentativa.etapa, ETAPA.ENVIANDO)
@@ -321,11 +335,12 @@ describe('etapa 2: envio, validação de respostas, deduplicação e retentativa
     assert.equal(confirmado.idSolicitacao, null)
   })
 
-  test('falha recuperável após envio direto (sem_perguntas) também pula reavaliação ao tentar novamente', () => {
+  test('falha recuperável após envio direto (sem_perguntas) também trava edição e pula reavaliação ao tentar novamente', () => {
     const av = emAvaliacao()
     const env1 = reducer(av, {
       tipo: ACAO.AVALIACAO_RESULTADO,
       avaliacaoId: av.avaliacaoAtivaId,
+      idSolicitacao: UUID_1,
       resposta: { ok: true, status: 200, dados: { status: 'sem_perguntas', perguntas: [] } },
     })
     const falhou = reducer(env1, {
@@ -337,6 +352,8 @@ describe('etapa 2: envio, validação de respostas, deduplicação e retentativa
     assert.equal(falhou.idSolicitacao, UUID_1)
     assert.equal(falhou.erroGeral.recuperavel, true)
     assert.equal(derivar(falhou).textoBotaoPrincipal, 'Tentar novamente')
+    assert.equal(derivar(falhou).camposTravados, true)
+    assert.equal(reducer(falhou, { tipo: ACAO.ATUALIZAR_LOCAL, valor: 'Alterado' }), falhou)
 
     const retentativa = reducer(falhou, { tipo: ACAO.SUBMETER, idSolicitacao: UUID_2 })
     assert.equal(retentativa.etapa, ETAPA.ENVIANDO)
@@ -344,31 +361,13 @@ describe('etapa 2: envio, validação de respostas, deduplicação e retentativa
     assert.deepEqual(retentativa.pedidoEnvio.complementos, [])
   })
 
-  test('falha recuperável após "Enviar como está" com rascunho reenvia sem complementos ao clicar Tentar novamente', () => {
-    const env1 = aplicar(
-      comPerguntas(),
-      { tipo: ACAO.ATUALIZAR_RESPOSTA, idPergunta: 'pergunta-1', valor: 'Rascunho' },
-      { tipo: ACAO.ENVIAR_COMO_ESTA },
-    )
-    const falhou = reducer(env1, {
-      tipo: ACAO.ENVIO_RESULTADO,
-      envioId: env1.envioAtivoId,
-      resposta: { ok: false, status: 503, dados: null },
-    })
-    assert.equal(falhou.etapa, ETAPA.PERGUNTAS)
-    const retentativa = reducer(falhou, { tipo: ACAO.SUBMETER, idSolicitacao: UUID_2 })
-    assert.equal(retentativa.etapa, ETAPA.ENVIANDO)
-    assert.deepEqual(retentativa.pedidoEnvio.complementos, [])
-  })
-
-  test('400 com campos.complementos, 409 zera id_solicitacao e reentrância é bloqueada', () => {
+  test('400 com campos.complementos mantém relato editável, 409 zera id_solicitacao e reentrância é bloqueada', () => {
     const env1 = aplicar(
       comPerguntas(),
       { tipo: ACAO.ATUALIZAR_RESPOSTA, idPergunta: 'pergunta-1', valor: 'Sim' },
-      { tipo: ACAO.SUBMETER, idSolicitacao: UUID_2 },
+      { tipo: ACAO.SUBMETER, idSolicitacao: UUID_1 },
     )
     assert.equal(reducer(env1, { tipo: ACAO.SUBMETER, idSolicitacao: UUID_2 }), env1)
-    assert.equal(reducer(env1, { tipo: ACAO.ENVIAR_COMO_ESTA }), env1)
 
     const r400 = reducer(env1, {
       tipo: ACAO.ENVIO_RESULTADO,
@@ -382,6 +381,7 @@ describe('etapa 2: envio, validação de respostas, deduplicação e retentativa
     assert.equal(r400.etapa, ETAPA.PERGUNTAS)
     assert.equal(r400.errosCampos.complementosGeral, 'Envie no máximo 2 complementos.')
     assert.equal(r400.idSolicitacao, UUID_1)
+    assert.equal(derivar(r400).camposTravados, false)
 
     const env2 = reducer(r400, { tipo: ACAO.SUBMETER, idSolicitacao: UUID_2 })
     const r409 = reducer(env2, {
@@ -391,6 +391,11 @@ describe('etapa 2: envio, validação de respostas, deduplicação e retentativa
     })
     assert.equal(r409.idSolicitacao, null)
     assert.equal(r409.erroGeral.recuperavel, true)
+    assert.equal(derivar(r409).camposTravados, true)
+
+    const retentativaPos409 = reducer(r409, { tipo: ACAO.SUBMETER, idSolicitacao: UUID_2 })
+    assert.equal(retentativaPos409.etapa, ETAPA.ENVIANDO)
+    assert.equal(retentativaPos409.idSolicitacao, UUID_2)
   })
 
   test('INICIAR_NOVO e TROCAR_CONDOMINIO reiniciam estado e zeram id_solicitacao', () => {
