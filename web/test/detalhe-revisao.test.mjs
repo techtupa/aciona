@@ -2,6 +2,44 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ACAO, reducer } from '../src/ocorrencias/detalhe.js'
 
+import { podeRevisar } from '../src/ocorrencias/prioridade.js'
+import * as revisao from '../src/prioridade/revisao.js'
+
+const ocorrenciaAberta = { status: 'registrada', em_incidente: false, prioridade: { versao: 3 } }
+const detalhe = { carga: 'pronta', cargaId: 0, ocorrencia: ocorrenciaAberta }
+const enviando = { fase: 'salvando', nivel: 'alta', justificativa: 'Vazamento.', versao: 3 }
+const falha = { tipo: ACAO.CARREGAR_FALHA, cargaId: 0, status: 503 }
+
+test('encerrar a revisão localmente mantém o detalhe pronto e impede outra revisão', () => {
+  const estado = reducer(detalhe, { tipo: ACAO.PRIORIDADE_ENCERRADA })
+  assert.equal(estado.carga, 'pronta')
+  assert.equal(estado.ocorrencia.status, 'registrada')
+  assert.equal(estado.ocorrencia.prioridade, ocorrenciaAberta.prioridade)
+  assert.equal(podeRevisar(estado.ocorrencia), false)
+  assert.equal(podeRevisar(ocorrenciaAberta), true)
+})
+
+test('409 não revisável e releitura falha: mantém detalhe, retira botão e fecha com M3', () => {
+  let estado = detalhe
+  const resultado = revisao.resolverConflito('prioridade_nao_revisavel', falha, acao => {
+    estado = reducer(estado, acao)
+  })
+  assert.equal(estado.carga, 'pronta')
+  assert.equal(podeRevisar(estado.ocorrencia), false)
+  assert.deepEqual(revisao.reducer(enviando, resultado), {
+    fase: 'concluida', mensagem: 'Este relato não pode mais ter a prioridade revisada.',
+  })
+})
+
+test('409 prioridade alterada e releitura falha: mantém detalhe e campos na janela com M4', () => {
+  const resultado = revisao.resolverConflito('prioridade_alterada', falha, () => assert.fail('despacho inesperado'))
+  const janela = revisao.reducer(enviando, resultado)
+  assert.deepEqual(janela, {
+    ...enviando, fase: 'erro', campos: undefined,
+    mensagem: 'Não foi possível salvar a prioridade. Tente novamente.',
+  })
+})
+
 test('revisão atualiza apenas a prioridade e o histórico na ocorrência carregada', () => {
   const ocorrencia = { numero: 'AC-0042', status: 'em_andamento', prioridade: {}, historico: [] }
   const prioridade = { versao: 12 }

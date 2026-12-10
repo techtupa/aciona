@@ -35,7 +35,8 @@ export function cardDaPrioridade({ vigente, origem, sugestao, decisao }, histori
   }
 }
 
-export function podeRevisar({ status, em_incidente, prioridade }) {
+export function podeRevisar({ status, em_incidente, prioridade, prioridadeEncerrada }) {
+  if (prioridadeEncerrada) return false
   return Boolean(prioridade) && em_incidente === false && ['registrada', 'em_andamento'].includes(status)
 }
 

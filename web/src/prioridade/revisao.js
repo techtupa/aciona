@@ -1,6 +1,19 @@
+import { ACAO } from '../ocorrencias/detalhe.js'
+import { podeRevisar } from '../ocorrencias/prioridade.js'
+
 export const niveis = { baixa: 'Baixa', media: 'Média', alta: 'Alta', urgente: 'Urgente' }
 export const fechada = { fase: 'fechada' }
 const naoRevisavel = 'Este relato não pode mais ter a prioridade revisada.'
+
+export function resolverConflito(erro, carga, dispatch) {
+  const encerrada = erro === 'prioridade_nao_revisavel'
+  if (carga.ocorrencia || [401, 403, 404].includes(carga.status)) dispatch(carga)
+  else if (encerrada) dispatch({ tipo: ACAO.PRIORIDADE_ENCERRADA })
+
+  if (encerrada || (carga.ocorrencia && !podeRevisar(carga.ocorrencia))) return { tipo: 'nao_revisavel' }
+  if (carga.ocorrencia) return { tipo: 'desatualizada', prioridade: carga.ocorrencia.prioridade }
+  return { tipo: 'erro' }
+}
 
 function validar({ nivel, justificativa }) {
   const campos = {}

@@ -3,6 +3,7 @@
 export const FALHA_AO_CARREGAR = 'Não foi possível carregar a ocorrência.'
 
 export const ACAO = {
+  PRIORIDADE_ENCERRADA: 'prioridade_encerrada',
   PRIORIDADE_SALVA: 'prioridade_salva',
   CARREGAR_OK: 'carregar_ok',
   CARREGAR_FALHA: 'carregar_falha',
@@ -42,6 +43,9 @@ export function reducer(estado, acao) {
   }
   if (acao.tipo === ACAO.NAO_ENCONTRADA) {
     return { ...estado, carga: 'nao_encontrada' }
+  }
+  if (acao.tipo === ACAO.PRIORIDADE_ENCERRADA && estado.carga === 'pronta') {
+    return { ...estado, ocorrencia: { ...estado.ocorrencia, prioridadeEncerrada: true } }
   }
   if (acao.tipo === ACAO.PRIORIDADE_SALVA && estado.carga === 'pronta') {
     const { prioridade, historico } = acao

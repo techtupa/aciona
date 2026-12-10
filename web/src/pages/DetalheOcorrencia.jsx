@@ -7,7 +7,7 @@ import FeedbackMessage from '../components/FeedbackMessage'
 import Button from '../components/Button'
 import Carregando from '../components/Carregando'
 import PrioridadeAtual from '../components/PrioridadeAtual'
-import { podeRevisar } from '../ocorrencias/prioridade'
+import { resolverConflito } from '../prioridade/revisao'
 import Encaminhamento from '../components/Encaminhamento'
 import { lerToken } from '../lib/supabase'
 import { buscarDetalheDaOcorrencia, revisarPrioridade } from '../services/api'
@@ -69,11 +69,7 @@ function Ocorrencia({ numero }) {
             if ([401, 403, 404].includes(status)) dispatch({ tipo: ACAO.CARREGAR_FALHA, cargaId, status })
             if (status === 409) {
                 const carga = await carregar(numero, cargaId)
-                const encerrada = dados?.error === 'prioridade_nao_revisavel'
-                if (carga.ocorrencia || encerrada || [401, 403, 404].includes(carga.status)) dispatch(carga)
-                if (encerrada || (carga.ocorrencia && !podeRevisar(carga.ocorrencia))) return { tipo: 'nao_revisavel' }
-                if (carga.ocorrencia) return { tipo: 'desatualizada', prioridade: carga.ocorrencia.prioridade }
-                return { tipo: 'erro' }
+                return resolverConflito(dados?.error, carga, dispatch)
             }
             return { tipo: 'erro', campos: status === 400 ? dados?.campos : undefined }
         } catch {
