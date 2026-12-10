@@ -233,15 +233,26 @@ const SEM_ACESSO = { error: 'sem_acesso', mensagem: 'Sua conta não tem acesso a
 await caso('0. logins e estado de partida', async () => {
   tokens.morador = await entrar(TESTE_EMAIL, TESTE_SENHA);
   tokens.sindico = await entrar(TESTE_EMAIL_SINDICO, TESTE_SENHA_SINDICO);
-  tokens.moradorAurora = await entrar(emailMoradorAurora, senhaMoradorAurora);
-  tokens.prestador = await entrar(emailPrestador, senhaPrestador);
   const listaVista = await listarMorador(tokens.morador, condominioId);
   assert.equal(listaVista.status, 200);
   assert.equal(listaVista.corpo.papel, 'morador');
-  const listaAurora = await listarMorador(tokens.moradorAurora, condominioAuroraId);
-  assert.equal(listaAurora.status, 200);
-  assert.equal(listaAurora.corpo.papel, 'morador');
-  return `Vista total inicial=${listaVista.corpo.total}, Aurora total inicial=${listaAurora.corpo.total}`;
+
+  const resumo = [`Vista total inicial=${listaVista.corpo.total}`];
+  if (emailMoradorAurora && senhaMoradorAurora) {
+    tokens.moradorAurora = await entrar(emailMoradorAurora, senhaMoradorAurora);
+    const listaAurora = await listarMorador(tokens.moradorAurora, condominioAuroraId);
+    assert.equal(listaAurora.status, 200);
+    assert.equal(listaAurora.corpo.papel, 'morador');
+    resumo.push(`Aurora total inicial=${listaAurora.corpo.total}`);
+  } else {
+    resumo.push('moradora do Aurora não configurada');
+  }
+  if (emailPrestador && senhaPrestador) {
+    tokens.prestador = await entrar(emailPrestador, senhaPrestador);
+  } else {
+    resumo.push('prestador ativo não configurado');
+  }
+  return resumo.join(', ');
 });
 
 let relatoPrincipal;
@@ -350,21 +361,35 @@ await caso('6. acesso — relato registrado pelo síndico do Vista dá 404 para 
   return doSindico;
 });
 
-await caso('7. acesso — moradora do Aurora recebe 404 no relato da Marina e 403 na lista do Vista', async () => {
-  const det = await detalhe(relatoPrincipal, tokens.moradorAurora);
-  const lista = await listarMorador(tokens.moradorAurora, condominioId);
-  assert.deepEqual(det, { status: 404, corpo: NAO_ENCONTRADA });
-  assert.deepEqual(lista, { status: 403, corpo: SEM_ACESSO });
-  return `${relatoPrincipal}: 404 | lista Vista: 403`;
-});
+if (!tokens.moradorAurora) {
+  pular(
+    '7. acesso — moradora do Aurora recebe 404 no relato da Marina e 403 na lista do Vista',
+    'conta não configurada (informe TESTE_EMAIL_MORADOR_AURORA e TESTE_SENHA_MORADOR_AURORA)',
+  );
+} else {
+  await caso('7. acesso — moradora do Aurora recebe 404 no relato da Marina e 403 na lista do Vista', async () => {
+    const det = await detalhe(relatoPrincipal, tokens.moradorAurora);
+    const lista = await listarMorador(tokens.moradorAurora, condominioId);
+    assert.deepEqual(det, { status: 404, corpo: NAO_ENCONTRADA });
+    assert.deepEqual(lista, { status: 403, corpo: SEM_ACESSO });
+    return `${relatoPrincipal}: 404 | lista Vista: 403`;
+  });
+}
 
-await caso('8. acesso — prestador ativo recebe 404 no relato da Marina e 403 na lista do Vista', async () => {
-  const det = await detalhe(relatoPrincipal, tokens.prestador);
-  const lista = await listarMorador(tokens.prestador, condominioId);
-  assert.deepEqual(det, { status: 404, corpo: NAO_ENCONTRADA });
-  assert.deepEqual(lista, { status: 403, corpo: SEM_ACESSO });
-  return `${relatoPrincipal}: 404 | lista Vista: 403`;
-});
+if (!tokens.prestador) {
+  pular(
+    '8. acesso — prestador ativo recebe 404 no relato da Marina e 403 na lista do Vista',
+    'conta não configurada (informe TESTE_EMAIL_PRESTADOR e TESTE_SENHA_PRESTADOR)',
+  );
+} else {
+  await caso('8. acesso — prestador ativo recebe 404 no relato da Marina e 403 na lista do Vista', async () => {
+    const det = await detalhe(relatoPrincipal, tokens.prestador);
+    const lista = await listarMorador(tokens.prestador, condominioId);
+    assert.deepEqual(det, { status: 404, corpo: NAO_ENCONTRADA });
+    assert.deepEqual(lista, { status: 403, corpo: SEM_ACESSO });
+    return `${relatoPrincipal}: 404 | lista Vista: 403`;
+  });
+}
 
 const MOTIVO_SO_LOCAL = supabaseLocal
   ? 'TESTE_DB_URL não informada'

@@ -20,8 +20,8 @@ Ambiente
 - Banco: Supabase local principal (API http://127.0.0.1:54321, banco 127.0.0.1:54322), 34 migrações e supabase/seed.sql,
   com npx supabase db reset antes da rodada da API, antes da rodada de tela e ao final para limpeza.
 - API: server.mjs subido em porta livre de 127.0.0.1, sem variáveis OPENAI_*, com Node v24.24.0.
-- Tela: Vite local do próprio checkout, Google Chrome sem interface (headless), playwright-core fora do repositório
-  (/home/danilo/aciona-testes/node_modules/playwright-core), em 1280x800, 390x844 e navegação só por teclado.
+- Tela: Vite local do próprio checkout, Google Chrome sem interface (headless), playwright-core instalado fora do repositório,
+  em 1280x800, 390x844 e navegação só por teclado.
 - Contas fictícias do seed: morador.vista (Marina), sindico.vista (Sérgio), morador.aurora (Aline) e prestador.ativo (Pedro),
   todas @teste.local. Senhas, tokens e chaves não aparecem aqui.
 
