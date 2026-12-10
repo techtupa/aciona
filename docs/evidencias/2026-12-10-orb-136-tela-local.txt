@@ -1,13 +1,13 @@
 ORB-136 — Revisar prioridade no detalhe — 10/12/2026
 
 Ambiente
-Front: feat/ORB-136-revisar-prioridade. Primeira rodada em 53fd0bc; correção em fb38477. Revisão publicada da branch antes destes ajustes: 3f954c7.
+Front: feat/ORB-136-revisar-prioridade. Primeira rodada em 53fd0bc; correção em fb38477. Quarta revisão na tela: e6ea068 (com resolverConflito e prioridadeEncerrada).
 Backend: PR #100, head b8a00853bd8cd63286c799b6e06647dea8e38956. Mesmo contrato na conferência final.
-Merges locais com o #100 em worktree descartável: 028b104 (primeira rodada), 2f3599f (correção). Não publicados.
+Merges locais com o #100 em worktree descartável: 028b104 (primeira rodada), 2f3599f (correção), 18f8d09 (quarta revisão). Não publicados.
 Node v24.16.0; Playwright Core 1.65.2, Chrome 158 headless, desktop 1280 e celular simulado 390 px.
 Supabase CLI 2.122.0; cópia das migrações e seed fora do repositório. Em uma primeira partida a CLI usou o identificador padrão da pasta (db); essa instância foi parada sem backup antes de usar a massa. A rodada documentada usou orb-136-tela-local, API Supabase 58321 e Postgres 58322. API Aciona 8136 sem provedor de IA e Vite 5136. Nenhum acesso a banco remoto.
 
-Massa, só com contas fictícias
+Massa das rodadas anteriores, só com contas fictícias
 Moradora do Vista: POST /ocorrencias, prefixo “Teste ORB-136:”. Síndico do Vista: GET da RPC relato_para_prioridade (base e categoria); RPC registrar_sugestao_prioridade com nível Média. AC-0371 sem RPC. Conclusões por POST da API.
 AC-0366: Média → Alta e, após conferir fila e filtros, conclusão para conferir o histórico geral.
 AC-0367: confirmação Média → Média, manutenção da decisão, reenvio.
@@ -21,22 +21,34 @@ A2 botão estável, só para avulso aberto e síndico | C1, C4, C9, C12 | PASSOU
 A3 escolha, justificativa, nenhum rádio sem vigente e foco ao cancelar | C2, C3 | PASSOU
 A4 detalhe, histórico, posição, coluna e retorno filtrado | C4, C10 | PASSOU
 A5 confirmar IA e preservar a decisão manual | C5, C6 | PASSOU
-A6 conflitos, falha, texto, foco e teclado | C7, C8, C9 | PASSOU
+A6 conflitos, falha, texto, foco e teclado | C7, C8, C9, C13, C14 | PASSOU
 M1 mesmo nível manual | C5 | PASSOU
 M2 outra aba | C7 | PASSOU
-M3 não revisável | C9 (conclusão e agrupamento) | PASSOU
-M4 falha ao salvar | C8 (rede e 503) | PASSOU
+M3 não revisável | C9 (conclusão e agrupamento), C13 | PASSOU
+M4 falha ao salvar | C8 (rede e 503), C14 | PASSOU
 M5 sucesso | C4, C5, C6 (reenvio idêntico) | PASSOU
 T1 | C1, C4, C5, C12 | PASSOU
 T2 | C2, C11; web/DESIGN.md | PASSOU
 T3 | C2, C3, C5; revisao-prioridade.test.mjs | PASSOU
 T4 | C5, C6 | PASSOU
-T5 | C7, C8, C9 | PASSOU
+T5 | C7, C8, C9, C13, C14 | PASSOU
 T6 | C4 e prioridade-detalhe.test.mjs (inclui tipo desconhecido) | PASSOU
 T7 | C4, C10, C11, C12 e fila-tabela/fila-cartao | PASSOU
 T8 | api-prioridade.test.mjs e C4, C7, C8 | PASSOU
 
-Passos e resultados
+Quarta revisão — seed local reposto entre larguras; contas do Vista, sem provedor de IA.
+Caso | Front | 1280 px | 390 px | Ação e resultado observado
+C4 | e6ea068 | PASSOU | PASSOU | AC-0366: Média → Alta. M5, título focado, botão disponível; origem, motivo, autor e justificativa no card. Ao voltar após reload, ?condominio=1&status=registrada preservada; posição melhor no GET, Alta com origem na fila após reload. Após conclusão, “Prioridade: Média → Alta” no histórico geral.
+C7 | e6ea068 | PASSOU | PASSOU | AC-0367: A prepara Urgente, B salva Alta. PATCH de A: 409 prioridade_alterada. M2 focada, atual Alta, rádio e justificativa preservados. Reenvio: 200; dois eventos de prioridade no GET, um de cada aba.
+C8 | e6ea068 | PASSOU | PASSOU | AC-0368: reter PATCH, testar Shift+Tab, Enter, Esc, Tab e segundo clique durante o envio. Um PATCH por tentativa. Tanto com abort de rede como com 503, M4 focada na janela aberta; Baixa e justificativa preservadas.
+C9 conclusão | e6ea068 | PASSOU | PASSOU | AC-0369 concluída pela API durante a edição. PATCH: 409 prioridade_nao_revisavel. M3 no card, foco no título, detalhe relido com status Resolvida; sem janela nem botão.
+C9 agrupamento | e6ea068 | PASSOU | PASSOU | Confirmar pela API o grupo do seed enquanto se edita um dos três relatos. Mesmo 409 e M3, título focado, detalhe sem janela nem botão; GET com em_incidente true.
+C13 | e6ea068 | PASSOU | PASSOU | AC-0370: concluir durante a edição. Após o PATCH real (409 prioridade_nao_revisavel), route.abort no GET do detalhe. M3 no card, título focado; protocolo e detalhe continuam na tela, janela fechada e botão ausente.
+C14 | e6ea068 | PASSOU | PASSOU | AC-0371: B salva Alta enquanto A edita. Após o PATCH real de A (409 prioridade_alterada), route.abort no GET do detalhe. M4 focada na janela aberta, Urgente marcado e justificativa intacta; protocolo e detalhe continuam na tela.
+
+Resultados conservados (não reexecutados nesta revisão): C1, C3, C11 e C12 de 53fd0bc; C2, C5, C6, C10 e ORB-94 de fb38477. As regras exercitadas nesses casos não mudaram com o tratamento do 409. C4, C7, C8 e as duas variantes de C9 foram refeitos; C13 e C14 são novos.
+
+Passos e resultados das rodadas anteriores
 Refeitos em fb38477 a 1280 e 390 px: C2, C4–C10 e ORB-94. Seed local reposto entre larguras. C1, C3, C11 e C12 não mudaram: resultados conservados da primeira rodada.
 C1. Abrir AC-0366: Média, origem sugerida, motivo e acionador. Abrir AC-0371: Sem prioridade e acionador. Na AC-0372 e em AC-0360 não há botão.
 C2. Tab até Revisar, Enter: janela modal; Média marcada e Salvar habilitado. Seta direita marca Alta. Tab repetido não alcança o conteúdo de fundo. Esc e, em nova abertura, Cancelar devolvem o foco ao acionador.
@@ -57,7 +69,7 @@ C11. Em 390 px abrir AC-0373 e revisar. Formulário cabe sem rolagem horizontal.
 C12. Contextos separados: moradora do Vista obtém 403 no detalhe da própria ocorrência e síndico só do Aurora obtém 404; ambos veem “Ocorrência não encontrada.” e nenhum card. GET da fila da moradora não contém a chave prioridade_vigente.
 
 Conferências finais
-Terceira revisão, web/: npm test: 455 passaram, 0 falhas (57 suítes). npm run lint: sem erros. npm run build: passou; aviso do Vite sobre chunk maior que 500 kB.
+Quarta revisão, web/: npm test: 460 passaram, 0 falhas (57 suítes). Cinco testes novos do HTML estático de PrioridadeAtual; o <dialog> foi exercitado no navegador, não no teste de componente. npm run lint: sem erros. npm run build: passou; aviso do Vite sobre chunk maior que 500 kB.
 Autor nulo ou sem nome no detalhe: coberto por teste de unidade no card e no histórico geral, sem rodada na tela. Antes da correção, o card lançou TypeError com autor nulo e exibiu “null” com nome nulo.
 prints fora do repositório
 API e Vite encerrados por PID, Supabase parado com --no-backup, worktree removido.
