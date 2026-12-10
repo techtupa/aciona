@@ -41,6 +41,8 @@ function repositorioFalso(retornos) {
     chamadas,
     buscarVinculo: metodo('buscarVinculo'),
     listarFila: metodo('listarFila'),
+    listarProprias: metodo('listarProprias'),
+    buscarAndamento: metodo('buscarAndamento'),
     registrar: metodo('registrar'),
   };
 }
@@ -75,16 +77,99 @@ describe('serviço de ocorrências: fila', () => {
     assert.deepEqual(repositorio.chamadas, [['buscarVinculo', 'token', 1]]);
   });
 
-  test('morador consulta a fila e recebe o papel dele', async () => {
+  test('morador: página vazia não chama buscarAndamento e devolve o papel dele', async () => {
+    const paginacao = { pagina: 1, porPagina: 20 };
     const repositorio = repositorioFalso({
       buscarVinculo: { dados: [{ papel: 'morador' }] },
-      listarFila: { dados: [], total: 0 },
+      listarProprias: { dados: [], total: 0 },
     });
-    const resultado = await criarServicoOcorrencias(repositorio).listarFila('token', 1, { pagina: 1, porPagina: 20 });
+    const resultado = await criarServicoOcorrencias(repositorio).listarFila('token', 1, paginacao);
     assert.deepEqual(resultado, { papel: 'morador', total: 0, ocorrencias: [] });
+    assert.deepEqual(repositorio.chamadas, [
+      ['buscarVinculo', 'token', 1],
+      ['listarProprias', 'token', 1, paginacao],
+    ]);
   });
 
-  test('com vínculo, devolve o papel, o total e as ocorrências', async () => {
+  test('morador: lê a página enxuta, chama buscarAndamento uma vez e devolve sem id nem triagem, na ordem da página', async () => {
+    const paginacao = { pagina: 1, porPagina: 20 };
+    const repositorio = repositorioFalso({
+      buscarVinculo: { dados: [{ papel: 'morador' }] },
+      listarProprias: {
+        dados: [
+          {
+            id: 42, numero: 'AC-0042', local: 'Rampa', resumo: 'Água na rampa',
+            status: 'resolvida', criado_em: '2026-12-05T00:55:40Z',
+          },
+          {
+            id: 41, numero: 'AC-0041', local: 'Portão', resumo: 'Portão travando',
+            status: 'em_andamento', criado_em: '2026-12-04T10:00:00Z',
+          },
+        ],
+        total: 2,
+      },
+      // Ordem invertida de propósito: o resultado preserva a ordem da página
+      buscarAndamento: {
+        dados: [
+          { id: 41, ultima_atualizacao: '2026-12-04T14:10:00Z', conclusao: null },
+          { id: 42, ultima_atualizacao: '2026-12-05T14:40:51Z', conclusao: { nota: 'Limpo.', criado_em: '2026-12-05T14:40:51Z' } },
+        ],
+      },
+    });
+    const resultado = await criarServicoOcorrencias(repositorio).listarFila('token', 1, paginacao);
+    assert.deepEqual(resultado, {
+      papel: 'morador',
+      total: 2,
+      ocorrencias: [
+        {
+          numero: 'AC-0042', local: 'Rampa', resumo: 'Água na rampa',
+          status: 'resolvida', criado_em: '2026-12-05T00:55:40Z', ultima_atualizacao: '2026-12-05T14:40:51Z',
+        },
+        {
+          numero: 'AC-0041', local: 'Portão', resumo: 'Portão travando',
+          status: 'em_andamento', criado_em: '2026-12-04T10:00:00Z', ultima_atualizacao: '2026-12-04T14:10:00Z',
+        },
+      ],
+    });
+    assert.deepEqual(repositorio.chamadas, [
+      ['buscarVinculo', 'token', 1],
+      ['listarProprias', 'token', 1, paginacao],
+      ['buscarAndamento', 'token', [42, 41]],
+    ]);
+  });
+
+  test('morador: id sem linha em buscarAndamento vira falha_consulta', async () => {
+    const repositorio = repositorioFalso({
+      buscarVinculo: { dados: [{ papel: 'morador' }] },
+      listarProprias: {
+        dados: [
+          { id: 42, numero: 'AC-0042', local: 'Rampa', resumo: 'Água', status: 'registrada', criado_em: '2026-12-05T00:55:40Z' },
+          { id: 41, numero: 'AC-0041', local: 'Hall', resumo: 'Luz', status: 'registrada', criado_em: '2026-12-04T00:55:40Z' },
+        ],
+        total: 2,
+      },
+      buscarAndamento: { dados: [{ id: 42, ultima_atualizacao: '2026-12-05T00:55:40Z', conclusao: null }] },
+    });
+    const resultado = await criarServicoOcorrencias(repositorio).listarFila('token', 1, { pagina: 1, porPagina: 20 });
+    assert.deepEqual(resultado, { falha: 'falha_consulta' });
+  });
+
+  for (const falha of ['sessao_invalida', 'falha_consulta']) {
+    test(`morador: ${falha} em buscarAndamento é devolvida como veio`, async () => {
+      const repositorio = repositorioFalso({
+        buscarVinculo: { dados: [{ papel: 'morador' }] },
+        listarProprias: {
+          dados: [{ id: 42, numero: 'AC-0042', local: 'Rampa', resumo: 'Água', status: 'registrada', criado_em: '2026-12-05T00:55:40Z' }],
+          total: 1,
+        },
+        buscarAndamento: { falha },
+      });
+      const resultado = await criarServicoOcorrencias(repositorio).listarFila('token', 1, { pagina: 1, porPagina: 20 });
+      assert.deepEqual(resultado, { falha });
+    });
+  }
+
+  test('com vínculo, devolve o papel, o total e as ocorrências sem chamar buscarAndamento para o síndico', async () => {
     const paginacao = { pagina: 1, porPagina: 20 };
     const repositorio = repositorioFalso({
       buscarVinculo: { dados: [{ papel: 'sindico' }] },
@@ -109,17 +194,10 @@ describe('serviço de ocorrências: fila', () => {
         responsavel: null,
       }],
     });
-    assert.deepEqual(repositorio.chamadas[1], ['listarFila', 'token', 1, paginacao, { semAgrupados: true }]);
-  });
-
-  test('ORB-91: para o morador, a fila não filtra os relatos agrupados', async () => {
-    const paginacao = { pagina: 1, porPagina: 20 };
-    const repositorio = repositorioFalso({
-      buscarVinculo: { dados: [{ papel: 'morador' }] },
-      listarFila: { dados: [], total: 0 },
-    });
-    await criarServicoOcorrencias(repositorio).listarFila('token', 1, paginacao);
-    assert.deepEqual(repositorio.chamadas[1], ['listarFila', 'token', 1, paginacao, { semAgrupados: false }]);
+    assert.deepEqual(repositorio.chamadas, [
+      ['buscarVinculo', 'token', 1],
+      ['listarFila', 'token', 1, paginacao, { semAgrupados: true }],
+    ]);
   });
 });
 

@@ -17,6 +17,16 @@ export const repositorioOcorrencias = {
       + `&condominio_id=eq.${condominioId}${semAgrupados ? '&incidente_id=is.null' : ''}&order=criado_em.desc,id.desc`,
     token, { paginacao }),
 
+  // ORB-144: relatos próprios do morador, sem colunas de triagem nem subconsultas do síndico.
+  // O id fica só interno para cruzar com andamento_das_ocorrencias.
+  listarProprias: (token, condominioId, paginacao) => consultar(
+    `fila_ocorrencias?select=id,numero,local,resumo,status,criado_em&condominio_id=eq.${condominioId}&order=criado_em.desc,id.desc`,
+    token, { paginacao }),
+
+  // ORB-144: última atualização (encaminhamento/conclusão ou criado_em) e conclusão dos relatos próprios.
+  buscarAndamento: (token, ids) => consultar(
+    `rpc/andamento_das_ocorrencias?p_ids=${encodeURIComponent(`{${ids.join(',')}}`)}`, token),
+
   // Grava pelo banco: a RLS decide se a pessoa pode gravar nesse condomínio.
   registrar: (token, ocorrencia) => gravarPorRpc('registrar_ocorrencia', {
     p_condominio_id: ocorrencia.condominioId,
