@@ -101,7 +101,7 @@ Registra a ocorrência enviada pelo formulário, em nome da pessoa logada.
 
 ## GET /ocorrencias
 
-A fila de um condomínio, das mais recentes para as mais antigas. O síndico recebe a fila inteira, menos os relatos que estão num incidente (ORB-91); o morador, só as ocorrências que ele registrou (a regra é da RLS).
+A fila de um condomínio. Para o síndico, vem das mais recentes para as mais antigas (`criado_em` decrescente), menos os relatos que estão num incidente (ORB-91); para o morador, traz só as ocorrências que ele registrou, ordenadas por `ultima_atualizacao` decrescente e, no empate, por `id` decrescente (ORB-144).
 
 - **Autenticação:** Bearer. Sem ele, 401 `nao_autenticado`.
 - **Entrada** (parâmetros da URL):
@@ -140,15 +140,38 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
   ```
 
   - `papel`: `sindico` ou `morador`, o da pessoa nesse condomínio. O prestador não consulta a fila: recebe 403 `sem_acesso`, mesmo com a conta ativa (a API confere o papel antes de consultar a fila).
-  - `categoria`: nome da categoria já decidida, ou `null` enquanto ninguém decidiu.
+  - `categoria`: **só nos itens do síndico.** Nome da categoria já decidida, ou `null` enquanto ninguém decidiu.
   - `resumo`: os primeiros 120 caracteres da descrição.
   - `status`: `registrada`, `em_andamento` ou `resolvida`.
-  - `origem`: `formulario`, `whatsapp`, `portaria` ou `app`.
+  - `origem`: **só nos itens do síndico.** `formulario`, `whatsapp`, `portaria` ou `app`.
   - `criado_em`: data e hora no formato do banco.
-  - `classificacao`: o mesmo objeto das rotas de [classificação de categoria](#classificação-de-categoria-orb-87).
-  - `prioridade`: o mesmo objeto da [prioridade sugerida](#prioridade-sugerida-orb-95). Não muda a ordem da fila.
+  - `classificacao`: **só nos itens do síndico.** O mesmo objeto das rotas de [classificação de categoria](#classificação-de-categoria-orb-87).
+  - `prioridade`: **só nos itens do síndico.** O mesmo objeto da [prioridade sugerida](#prioridade-sugerida-orb-95). Não muda a ordem da fila.
   - `responsavel`: **só nos itens do síndico.** `{ "usuario_id", "nome_completo" }` de quem responde pela ocorrência, ou `null` sem [encaminhamento](#encaminhamento-da-ocorrência-orb-116). Para o morador a chave não vem, nem como `null`. Não muda a ordem, a paginação nem o `total`.
   - **Relatos num incidente (ORB-91):** para o síndico, `ocorrencias` e `total` trazem só os relatos fora de incidente ativo; os agrupados aparecem no bloco do incidente, em [`GET /condominios/{condominio_id}/incidentes`](#get-condominioscondominio_idincidentes). O filtro é da consulta da fila, não da view `fila_ocorrencias`: o detalhe, a categoria e a prioridade de um relato agrupado continuam funcionando. Para o morador, nada muda.
+  - **Resposta do morador (ORB-144):** traz só os relatos próprios, ordenados por `ultima_atualizacao` decrescente (e `id` decrescente no empate), sem `categoria`, `origem`, `classificacao`, `prioridade`, `responsavel` nem `id` interno:
+
+    ```json
+    {
+      "condominio_id": 1,
+      "papel": "morador",
+      "pagina": 1,
+      "por_pagina": 20,
+      "total": 2,
+      "ocorrencias": [
+        {
+          "numero": "AC-0042",
+          "local": "Rampa da garagem",
+          "resumo": "Água na rampa",
+          "status": "resolvida",
+          "criado_em": "2026-12-05T00:55:40.349123+00:00",
+          "ultima_atualizacao": "2026-12-05T14:40:51.906112+00:00"
+        }
+      ]
+    }
+    ```
+
+    `ultima_atualizacao` é a data do último `encaminhamento` ou `conclusao` em `eventos_ocorrencia`, ou `criado_em` quando não há eventos (inclusive numa ocorrência resolvida antiga, anterior ao ORB-133). A API chama `GET /rest/v1/rpc/minhas_ocorrencias?p_condominio_id=...&order=ultima_atualizacao.desc,id.desc`, com `limit`, `offset` e `Prefer: count=exact`.
 - **Erros:**
 
   | Status | Código | Quando | Corpo |
@@ -161,20 +184,27 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
   | 405 | `method_not_allowed` | `PUT`, `PATCH`, `DELETE` ou `HEAD`. Traz `Allow: GET, POST, OPTIONS` | `{"error":"method_not_allowed"}` |
   | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
 
-- **Testes:** `test/ocorrencias-consulta.test.mjs` (contrato) e `test/ocorrencias-servico.test.mjs` (`validarCondominio` e a regra do vínculo). A `classificacao` e a `prioridade` de cada item estão em `test/ocorrencias-consulta.test.mjs` e `test/ocorrencias-prioridade-servico.test.mjs`; o `responsavel`, em `test/ocorrencias-consulta.test.mjs`, e no banco em `supabase/tests/38_responsavel_da_ocorrencia.test.sql`. O filtro dos relatos agrupados está em `test/ocorrencias-consulta.test.mjs` e `test/ocorrencias-servico.test.mjs`, e o `incidente_id` da view em `supabase/tests/45_agrupamento_estrutura.test.sql`.
+- **Testes:** `test/ocorrencias-consulta.test.mjs` (contrato) e `test/ocorrencias-servico.test.mjs` (`validarCondominio`, a regra do vínculo e a montagem da lista do morador). A `classificacao` e a `prioridade` de cada item estão em `test/ocorrencias-consulta.test.mjs` e `test/ocorrencias-prioridade-servico.test.mjs`; o `responsavel`, em `test/ocorrencias-consulta.test.mjs`, e no banco em `supabase/tests/38_responsavel_da_ocorrencia.test.sql`. O filtro dos relatos agrupados está em `test/ocorrencias-consulta.test.mjs` e `test/ocorrencias-servico.test.mjs`, e o `incidente_id` da view em `supabase/tests/45_agrupamento_estrutura.test.sql`. As funções `minhas_ocorrencias` e `andamento_das_ocorrencias` estão em `supabase/tests/53_andamento_das_ocorrencias.test.sql`.
 
 ## GET /ocorrencias/{numero}
 
-O relato completo de uma ocorrência, com as perguntas e respostas complementares e quem a registrou (ORB-120), o histórico e a conclusão (ORB-133). A fila só traz o `resumo`.
+O detalhe de uma ocorrência, conforme o papel da pessoa no condomínio dela. Para o síndico, traz o relato completo, as perguntas e respostas complementares e quem a registrou (ORB-120), o histórico e a conclusão (ORB-133). Para o morador que registrou a ocorrência, traz o andamento (`ultima_atualizacao`) e, quando resolvida com solução registrada, a nota e a data da conclusão, sem identidade de quem concluiu nem dados internos (ORB-144). A fila só traz o `resumo`.
 
-- **Autenticação:** Bearer. Sem ele, 401 `nao_autenticado`. Só o síndico do condomínio da ocorrência consulta; quem a enxerga mas não é síndico (o morador que registrou) recebe 403.
+- **Autenticação:** Bearer. Sem ele, 401 `nao_autenticado`. Consultam o síndico do condomínio e o morador que registrou a ocorrência, ambos com vínculo e conta ativos. Qualquer outro caso recebe 404.
 - **Entrada:** só o `{numero}` no caminho, no formato que o banco gera: `AC-` e pelo menos 4 dígitos, sem zeros a mais à esquerda (`AC-0042`, nunca `AC-42`, `AC-00042` nem `ac-0042`).
 - **Sem paginação:** é uma ocorrência só, com no máximo 2 complementos. Parâmetros na URL são ignorados.
-- **Ordem das conferências:** token, número, a ocorrência no banco, o papel da pessoa no condomínio dela e, só para o síndico, três leituras juntas: a descrição e os complementos, quem registrou e o histórico. Se mais de uma falhar, vale a primeira nessa ordem. Número fora do formato responde 404 sem consultar o banco.
+- **Ordem das conferências:** token, número, o cabeçalho da ocorrência no banco, o papel da pessoa no condomínio dela e:
+  - para o **síndico**, três leituras juntas: a descrição e os complementos, quem registrou e o histórico; se mais de uma falhar, vale a primeira nessa ordem;
+  - para o **morador**, apenas `andamento_das_ocorrencias` (não lê relato completo, registro nem histórico);
+  - para prestador ou sem vínculo, 404.
+  Número fora do formato responde 404 sem consultar o banco.
 - **Sucesso:** 200
+
+  **Síndico:**
 
   ```json
   {
+    "papel": "sindico",
     "numero": "AC-0042",
     "condominio_id": 1,
     "condominio": "Vista",
@@ -215,10 +245,11 @@ O relato completo de uma ocorrência, com as perguntas e respostas complementare
   }
   ```
 
-  Ocorrência sem complementos, sem quem registrou e sem eventos:
+  Síndico, ocorrência sem complementos, sem quem registrou e sem eventos:
 
   ```json
   {
+    "papel": "sindico",
     "numero": "AC-0043",
     "condominio_id": 1,
     "condominio": "Vista",
@@ -236,18 +267,59 @@ O relato completo de uma ocorrência, com as perguntas e respostas complementare
   }
   ```
 
+  **Morador (ORB-144):**
+
+  Em atendimento (ou registrada, sem conclusão):
+
+  ```json
+  {
+    "papel": "morador",
+    "numero": "AC-0044",
+    "condominio_id": 1,
+    "condominio": "Vista",
+    "local": "Portão da garagem",
+    "resumo": "Portão da garagem travando",
+    "status": "em_andamento",
+    "criado_em": "2026-12-05T01:10:02.518734+00:00",
+    "ultima_atualizacao": "2026-12-05T09:12:03.120784+00:00",
+    "conclusao": null
+  }
+  ```
+
+  Resolvida com solução registrada:
+
+  ```json
+  {
+    "papel": "morador",
+    "numero": "AC-0042",
+    "condominio_id": 1,
+    "condominio": "Vista",
+    "local": "Rampa da garagem",
+    "resumo": "Água na rampa",
+    "status": "resolvida",
+    "criado_em": "2026-12-05T00:55:40.349123+00:00",
+    "ultima_atualizacao": "2026-12-05T14:40:51.906112+00:00",
+    "conclusao": {
+      "nota": "Ralo desentupido e rampa limpa.",
+      "criado_em": "2026-12-05T14:40:51.906112+00:00"
+    }
+  }
+  ```
+
+  - `papel`: `"sindico"` ou `"morador"`, o da pessoa no condomínio da ocorrência.
   - `resumo`, `status` e `criado_em`: como na [fila](#get-ocorrencias).
-  - `descricao`: inteira, como foi gravada. O registro pela API aceita até 2000 caracteres.
-  - `complementos`: os pares respondidos no registro, em ordem de `ordem` (1 e 2); `[]` quando não há nenhum.
-  - `registrado_por`: `{ "usuario_id", "nome_completo" }` da conta que registrou a ocorrência, ou `null` quando o banco não tem essa informação (ocorrência sem `criado_por`, como as antigas ou as de uma conta apagada). `nome_completo` é `null` quando a conta não tem perfil. Telefone e e-mail não vêm. A data do registro é o `criado_em`.
-  - `historico` (ORB-133): a linha do tempo da ocorrência, com o `registro` sempre primeiro e depois os eventos, em ordem de `criado_em` e, na mesma data, de gravação.
+  - `ultima_atualizacao` (**só para o morador**, ORB-144): data do último `encaminhamento` ou `conclusao` em `eventos_ocorrencia`, ou `criado_em` quando não há eventos (inclusive na resolvida antiga, sem conclusão).
+  - `descricao` (**só para o síndico**): inteira, como foi gravada. O registro pela API aceita até 2000 caracteres.
+  - `complementos` (**só para o síndico**): os pares respondidos no registro, em ordem de `ordem` (1 e 2); `[]` quando não há nenhum.
+  - `registrado_por` (**só para o síndico**): `{ "usuario_id", "nome_completo" }` da conta que registrou a ocorrência, ou `null` quando o banco não tem essa informação (ocorrência sem `criado_por`, como as antigas ou as de uma conta apagada). `nome_completo` é `null` quando a conta não tem perfil. Telefone e e-mail não vêm. A data do registro é o `criado_em`.
+  - `historico` (**só para o síndico**, ORB-133): a linha do tempo da ocorrência, com o `registro` sempre primeiro e depois os eventos, em ordem de `criado_em` e, na mesma data, de gravação.
     - `registro`: `autor` é o mesmo que `registrado_por`, e `criado_em` é o da ocorrência.
     - `encaminhamento`: `autor` é quem encaminhou, e `responsavel` (`usuario_id` e `nome_completo`) é quem recebeu. `autor.usuario_id` igual a `responsavel.usuario_id` quer dizer que a pessoa assumiu. Vêm todos os encaminhamentos.
     - `conclusao`: `autor` é quem concluiu, e `nota` é o que foi feito.
     - `autor` vem `null` quando o banco não tem a informação (ocorrência antiga ou conta apagada). `nome_completo` de `autor` ou de `responsavel` vem `null` quando a conta não tem perfil.
     - Ocorrência sem eventos, inclusive uma resolvida antiga, traz só o `registro`.
-  - `conclusao` (ORB-133): `{ "nota", "autor", "criado_em" }`, igual ao último item do `historico` sem o `tipo`, ou `null` quando a ocorrência não foi concluída pela [conclusão](#post-ocorrenciasnumeroconclusao). **`status: "resolvida"` nem sempre vem com `conclusao`**: as resolvidas antes do ORB-133 não têm.
-  - `historico` e `conclusao` vêm `null` só se o banco não devolver a linha do histórico, o que não acontece para o síndico com a conta ativa.
+  - `conclusao` (ORB-133 / ORB-144): para o síndico, `{ "nota", "autor", "criado_em" }`, igual ao último item do `historico` sem o `tipo`; para o morador, `{ "nota", "criado_em" }`, sem `autor`. Em ambos os perfis, vem `null` quando a ocorrência não foi concluída pela [conclusão](#post-ocorrenciasnumeroconclusao). **`status: "resolvida"` nem sempre vem com `conclusao`**: as resolvidas antes do ORB-133 não têm.
+  - Para o síndico, `historico` e `conclusao` vêm `null` só se o banco não devolver a linha do histórico, o que não acontece com a conta ativa. Para o morador, se `andamento_das_ocorrencias` não devolver linha, a resposta é 404.
   - Responsável e classificação atuais não vêm aqui: são do encaminhamento (ORB-116).
 - **Erros:**
 
@@ -255,12 +327,11 @@ O relato completo de uma ocorrência, com as perguntas e respostas complementare
   | --- | --- | --- | --- |
   | 401 | `nao_autenticado` | sem `Authorization: Bearer`, com outro esquema ou com `Bearer` vazio | `{"error":"nao_autenticado","mensagem":"Entre na sua conta."}` |
   | 401 | `sessao_invalida` | token inválido ou expirado | `{"error":"sessao_invalida","mensagem":"Sua sessão expirou. Entre de novo."}` |
-  | 403 | `sem_acesso` | a pessoa enxerga a ocorrência, mas não é síndico do condomínio | `{"error":"sem_acesso","mensagem":"Sua conta não tem acesso a este condomínio."}` |
-  | 404 | `nao_encontrada` | número fora do formato, que não existe ou que a pessoa não enxerga (outro condomínio, prestador, conta bloqueada), sempre com a mesma resposta | `{"error":"nao_encontrada","mensagem":"Ocorrência não encontrada."}` |
+  | 404 | `nao_encontrada` | número fora do formato, que não existe ou que a pessoa não pode consultar (ocorrência de outra pessoa, outro condomínio, prestador, sem vínculo, conta bloqueada ou função sem linha), sempre com a mesma resposta | `{"error":"nao_encontrada","mensagem":"Ocorrência não encontrada."}` |
   | 405 | `method_not_allowed` | `POST`, `PUT`, `PATCH`, `DELETE` ou `HEAD`. Traz `Allow: GET, OPTIONS` | `{"error":"method_not_allowed"}` |
   | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
 
-- **Testes:** `test/ocorrencias-detalhe.test.mjs` (contrato), `test/ocorrencias-detalhe-servico.test.mjs` (regras do serviço) e `test/rotas.test.mjs` (401, 405 e CORS). Quem enxerga o quê está no banco: `supabase/tests/17_conta_ativa.test.sql`, `20_papel_prestador.test.sql`, `32_complementos_ocorrencia.test.sql` e `41_registro_da_ocorrencia.test.sql`, este da função `registro_da_ocorrencia`, que a API chama em `GET /rest/v1/rpc/registro_da_ocorrencia?p_id=`. O histórico e a conclusão vêm de `GET /rest/v1/rpc/historico_da_ocorrencia?p_id=`, conferida em `44_historico_da_ocorrencia.test.sql`.
+- **Testes:** `test/ocorrencias-detalhe.test.mjs` (contrato), `test/ocorrencias-detalhe-servico.test.mjs` (regras do serviço) e `test/rotas.test.mjs` (401, 405 e CORS). Quem enxerga o quê está no banco: `supabase/tests/17_conta_ativa.test.sql`, `20_papel_prestador.test.sql`, `32_complementos_ocorrencia.test.sql`, `41_registro_da_ocorrencia.test.sql` (função `registro_da_ocorrencia`, chamada em `GET /rest/v1/rpc/registro_da_ocorrencia?p_id=`), `44_historico_da_ocorrencia.test.sql` (`GET /rest/v1/rpc/historico_da_ocorrencia?p_id=`) e `53_andamento_das_ocorrencias.test.sql` (`GET /rest/v1/rpc/andamento_das_ocorrencias?p_ids=`).
 
 ## GET /meus-condominios
 
