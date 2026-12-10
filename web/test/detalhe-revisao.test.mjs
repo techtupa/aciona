@@ -19,11 +19,22 @@ test('encerrar a revisão localmente mantém o detalhe pronto e impede outra rev
   assert.equal(podeRevisar(ocorrenciaAberta), true)
 })
 
-test('409 não revisável e releitura falha: mantém detalhe, retira botão e fecha com M3', () => {
-  let estado = detalhe
-  const resultado = revisao.resolverConflito('prioridade_nao_revisavel', falha, acao => {
-    estado = reducer(estado, acao)
+for (const status of ['resolvida', 'registrada']) {
+  test(`409 não revisável prevalece sobre releitura com status ${status}`, () => {
+    const ocorrencia = { ...ocorrenciaAberta, status, prioridade: { versao: 4 } }
+    const carga = { tipo: ACAO.CARREGAR_OK, cargaId: 0, ocorrencia }
+    const { acoes, resultado } = revisao.resolverConflito('prioridade_nao_revisavel', carga)
+    assert.deepEqual(acoes, [carga, { tipo: ACAO.PRIORIDADE_ENCERRADA }])
+    const estado = acoes.reduce(reducer, detalhe)
+    assert.equal(estado.ocorrencia.prioridade, ocorrencia.prioridade)
+    assert.equal(podeRevisar(estado.ocorrencia), false)
+    assert.deepEqual(resultado, { tipo: 'nao_revisavel' })
   })
+}
+
+test('409 não revisável e releitura falha: mantém detalhe, retira botão e fecha com M3', () => {
+  const { acoes, resultado } = revisao.resolverConflito('prioridade_nao_revisavel', falha)
+  const estado = acoes.reduce(reducer, detalhe)
   assert.equal(estado.carga, 'pronta')
   assert.equal(podeRevisar(estado.ocorrencia), false)
   assert.deepEqual(revisao.reducer(enviando, resultado), {
@@ -32,7 +43,8 @@ test('409 não revisável e releitura falha: mantém detalhe, retira botão e fe
 })
 
 test('409 prioridade alterada e releitura falha: mantém detalhe e campos na janela com M4', () => {
-  const resultado = revisao.resolverConflito('prioridade_alterada', falha, () => assert.fail('despacho inesperado'))
+  const { acoes, resultado } = revisao.resolverConflito('prioridade_alterada', falha)
+  assert.deepEqual(acoes, [])
   const janela = revisao.reducer(enviando, resultado)
   assert.deepEqual(janela, {
     ...enviando, fase: 'erro', campos: undefined,

@@ -1,9 +1,9 @@
 ORB-136 — Revisar prioridade no detalhe — 10/12/2026
 
 Ambiente
-Front: feat/ORB-136-revisar-prioridade. Primeira rodada em 53fd0bc; correção em fb38477.
+Front: feat/ORB-136-revisar-prioridade. Primeira rodada em 53fd0bc; correção em fb38477. Revisão publicada da branch antes destes ajustes: 3f954c7.
 Backend: PR #100, head b8a00853bd8cd63286c799b6e06647dea8e38956. Mesmo contrato na conferência final.
-Merges locais em worktree destacado: 028b104 (primeira rodada), 2f3599f (correção). Não publicados.
+Merges locais com o #100 em worktree descartável: 028b104 (primeira rodada), 2f3599f (correção). Não publicados.
 Node v24.16.0; Playwright Core 1.65.2, Chrome 158 headless, desktop 1280 e celular simulado 390 px.
 Supabase CLI 2.122.0; cópia das migrações e seed fora do repositório. Em uma primeira partida a CLI usou o identificador padrão da pasta (db); essa instância foi parada sem backup antes de usar a massa. A rodada documentada usou orb-136-tela-local, API Supabase 58321 e Postgres 58322. API Aciona 8136 sem provedor de IA e Vite 5136. Nenhum acesso a banco remoto.
 
@@ -57,8 +57,10 @@ C11. Em 390 px abrir AC-0373 e revisar. Formulário cabe sem rolagem horizontal.
 C12. Contextos separados: moradora do Vista obtém 403 no detalhe da própria ocorrência e síndico só do Aurora obtém 404; ambos veem “Ocorrência não encontrada.” e nenhum card. GET da fila da moradora não contém a chave prioridade_vigente.
 
 Conferências finais
-TDD: 7 falhas esperadas (mensagens, cabeçalho e motivo); após a correção, 29/29 na seleção de fila, detalhe e reducer. web/: npm test: 430 passaram, 0 falhas (57 suítes); removidos os testes da apresentação antiga sem consumidor. npm run lint: sem erros. npm run build: passou; aviso do Vite sobre chunk maior que 500 kB.
-34 prints fora do repositório: /home/edyo/aciona-pr/orb-136/prints/. API e Vite encerrados por PID, Supabase parado com --no-backup, worktree removido.
+Terceira revisão, web/: npm test: 455 passaram, 0 falhas (57 suítes). npm run lint: sem erros. npm run build: passou; aviso do Vite sobre chunk maior que 500 kB.
+Autor nulo ou sem nome no detalhe: coberto por teste de unidade no card e no histórico geral, sem rodada na tela. Antes da correção, o card lançou TypeError com autor nulo e exibiu “null” com nome nulo.
+prints fora do repositório
+API e Vite encerrados por PID, Supabase parado com --no-backup, worktree removido.
 Leitor de tela real: NÃO EXECUTADO. Aparelho real: NÃO EXECUTADO. Verificação de foco e teclado feita no navegador headless, não substitui essas duas verificações.
 
 Pontos de atenção para a revisão

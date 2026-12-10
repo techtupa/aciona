@@ -29,7 +29,8 @@ export function cardDaPrioridade({ vigente, origem, sugestao, decisao }, histori
     atual: fonte ? `${nome} (${fonte[0].toLowerCase()}${fonte.slice(1)})` : nome,
     texto: [contexto, ia.texto].filter(Boolean).join(' '),
     entradas: (historico ?? []).filter(e => e.tipo === 'prioridade').reverse().map(e => ({
-      linha: `${mudancaDePrioridade(e)} · ${e.autor.nome_completo} · ${dataEHora(e.criado_em)}`,
+      linha: [mudancaDePrioridade(e), e.autor?.nome_completo?.trim(), dataEHora(e.criado_em)]
+        .filter(Boolean).join(' · '),
       justificativa: e.justificativa,
     })),
   }

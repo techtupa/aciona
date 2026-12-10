@@ -1,6 +1,27 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { reducer, fechada } from '../src/prioridade/revisao.js'
+import { ACAO } from '../src/ocorrencias/detalhe.js'
+import { reducer, fechada, respostaDaRevisao } from '../src/prioridade/revisao.js'
+
+const prioridade = { versao: 4 }
+const historico = [{ tipo: 'prioridade' }]
+const sucesso = { prioridade, historico, alterado: true }
+const campos = { justificativa: 'Informe a justificativa.' }
+const cargaId = 2
+for (const [status, dados, esperado] of [
+  [200, sucesso, { acoes: [{ tipo: ACAO.PRIORIDADE_SALVA, prioridade, historico }], resultado: { tipo: 'resultado', dados: sucesso } }],
+  [400, { campos }, { acoes: [], resultado: { tipo: 'erro', campos } }],
+  ...[401, 403, 404].map(status => [status, null, {
+    acoes: [{ tipo: ACAO.CARREGAR_FALHA, cargaId, status }], resultado: { tipo: 'erro' },
+  }]),
+  [409, { error: 'prioridade_nao_revisavel' }, { reler: true, erro: 'prioridade_nao_revisavel' }],
+  [503, null, { acoes: [], resultado: { tipo: 'erro' } }],
+  [0, null, { acoes: [], resultado: { tipo: 'erro' } }],
+]) {
+  test(`resposta do PATCH ${status}`, () => {
+    assert.deepEqual(respostaDaRevisao({ ok: status === 200, status, dados }, cargaId), esperado)
+  })
+}
 
 const abrir = (vigente = { nivel: 'media' }) =>
   reducer(fechada, { tipo: 'abrir', prioridade: { vigente, versao: null } })

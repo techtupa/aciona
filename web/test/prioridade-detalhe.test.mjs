@@ -57,6 +57,20 @@ for (const [caso, valor] of [
   })
 }
 
+for (const [caso, autor] of [['conta apagada', null], ['sem perfil', { nome_completo: null }]]) {
+  const historico = [{ ...evento, autor }]
+  test(`card omite o autor (${caso})`, () => {
+    const [entrada] = cardDaPrioridade({ vigente }, historico).entradas
+    assert.equal(entrada.linha, 'Sem prioridade → Alta · 01/01/2020, 09:00')
+  })
+  test(`histórico geral omite o autor (${caso})`, () => {
+    assert.deepEqual(linhasDoHistorico(historico), [{
+      titulo: 'Prioridade: Sem prioridade → Alta', detalhe: '01/01/2020, 09:00',
+      justificativa: evento.justificativa,
+    }])
+  })
+}
+
 test('histórico nulo não gera entradas no card', () => {
   assert.deepEqual(cardDaPrioridade({ vigente }, null).entradas, [])
 })

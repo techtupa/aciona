@@ -7,7 +7,7 @@ import FeedbackMessage from '../components/FeedbackMessage'
 import Button from '../components/Button'
 import Carregando from '../components/Carregando'
 import PrioridadeAtual from '../components/PrioridadeAtual'
-import { resolverConflito } from '../prioridade/revisao'
+import { resolverConflito, respostaDaRevisao } from '../prioridade/revisao'
 import Encaminhamento from '../components/Encaminhamento'
 import { lerToken } from '../lib/supabase'
 import { buscarDetalheDaOcorrencia, revisarPrioridade } from '../services/api'
@@ -59,22 +59,17 @@ function Ocorrencia({ numero }) {
     }
 
     async function revisar(corpo) {
+        let resposta
         try {
             const token = await lerToken()
-            const { ok, status, dados } = await revisarPrioridade(token, numero, corpo)
-            if (ok) {
-                dispatch({ tipo: ACAO.PRIORIDADE_SALVA, prioridade: dados.prioridade, historico: dados.historico })
-                return { tipo: 'resultado', dados }
-            }
-            if ([401, 403, 404].includes(status)) dispatch({ tipo: ACAO.CARREGAR_FALHA, cargaId, status })
-            if (status === 409) {
-                const carga = await carregar(numero, cargaId)
-                return resolverConflito(dados?.error, carga, dispatch)
-            }
-            return { tipo: 'erro', campos: status === 400 ? dados?.campos : undefined }
+            resposta = await revisarPrioridade(token, numero, corpo)
         } catch {
-            return { tipo: 'erro' }
+            resposta = { ok: false, status: 0 }
         }
+        let plano = respostaDaRevisao(resposta, cargaId)
+        if (plano.reler) plano = resolverConflito(plano.erro, await carregar(numero, cargaId))
+        plano.acoes.forEach(dispatch)
+        return plano.resultado
     }
 
     function renderConteudo() {

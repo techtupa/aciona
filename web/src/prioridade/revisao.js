@@ -5,14 +5,37 @@ export const niveis = { baixa: 'Baixa', media: 'Média', alta: 'Alta', urgente: 
 export const fechada = { fase: 'fechada' }
 const naoRevisavel = 'Este relato não pode mais ter a prioridade revisada.'
 
-export function resolverConflito(erro, carga, dispatch) {
-  const encerrada = erro === 'prioridade_nao_revisavel'
-  if (carga.ocorrencia || [401, 403, 404].includes(carga.status)) dispatch(carga)
-  else if (encerrada) dispatch({ tipo: ACAO.PRIORIDADE_ENCERRADA })
+const falhaDeAcesso = status => [401, 403, 404].includes(status)
 
-  if (encerrada || (carga.ocorrencia && !podeRevisar(carga.ocorrencia))) return { tipo: 'nao_revisavel' }
-  if (carga.ocorrencia) return { tipo: 'desatualizada', prioridade: carga.ocorrencia.prioridade }
-  return { tipo: 'erro' }
+export function respostaDaRevisao({ ok, status, dados }, cargaId) {
+  if (ok) {
+    const { prioridade, historico } = dados
+    return {
+      acoes: [{ tipo: ACAO.PRIORIDADE_SALVA, prioridade, historico }],
+      resultado: { tipo: 'resultado', dados },
+    }
+  }
+  if (status === 409) return { reler: true, erro: dados?.error }
+  return {
+    acoes: falhaDeAcesso(status) ? [{ tipo: ACAO.CARREGAR_FALHA, cargaId, status }] : [],
+    resultado: status === 400 ? { tipo: 'erro', campos: dados?.campos } : { tipo: 'erro' },
+  }
+}
+
+export function resolverConflito(erro, carga) {
+  const { ocorrencia } = carga
+  const acoes = ocorrencia || falhaDeAcesso(carga.status) ? [carga] : []
+  if (erro === 'prioridade_nao_revisavel') {
+    acoes.push({ tipo: ACAO.PRIORIDADE_ENCERRADA })
+    return { acoes, resultado: { tipo: 'nao_revisavel' } }
+  }
+  if (!ocorrencia) return { acoes, resultado: { tipo: 'erro' } }
+  return {
+    acoes,
+    resultado: podeRevisar(ocorrencia)
+      ? { tipo: 'desatualizada', prioridade: ocorrencia.prioridade }
+      : { tipo: 'nao_revisavel' },
+  }
 }
 
 function validar({ nivel, justificativa }) {
