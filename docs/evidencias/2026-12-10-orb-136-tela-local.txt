@@ -1,9 +1,9 @@
 ORB-136 — Revisar prioridade no detalhe — 10/12/2026
 
 Ambiente
-Front: feat/ORB-136-revisar-prioridade em 53fd0bc6e9ad6cbf0cc2ef10dad343d5df2c8624.
+Front: feat/ORB-136-revisar-prioridade. Primeira rodada em 53fd0bc; correção em fb38477.
 Backend: PR #100, head b8a00853bd8cd63286c799b6e06647dea8e38956. Mesmo contrato na conferência final.
-Merge local em worktree destacado: 028b104d6521f10bd9abbdf1930b4cefd7085285. Não publicado.
+Merges locais em worktree destacado: 028b104 (primeira rodada), 2f3599f (correção). Não publicados.
 Node v24.16.0; Playwright Core 1.65.2, Chrome 158 headless, desktop 1280 e celular simulado 390 px.
 Supabase CLI 2.122.0; cópia das migrações e seed fora do repositório. Em uma primeira partida a CLI usou o identificador padrão da pasta (db); essa instância foi parada sem backup antes de usar a massa. A rodada documentada usou orb-136-tela-local, API Supabase 58321 e Postgres 58322. API Aciona 8136 sem provedor de IA e Vite 5136. Nenhum acesso a banco remoto.
 
@@ -16,11 +16,17 @@ AC-0370: conclusão com edição aberta. AC-0371: sem sugestão. AC-0372: já re
 Incidente: confirmação pela API do grupo do seed com AC-0360, AC-0361 e AC-0362.
 
 Critério | Casos | Resultado
-A1 | C1, C4, C12 | PASSOU
-A2 | C2, C3, C11 | PASSOU
-A3 | C4, C10, C11 e volta com filtros nas duas larguras | PASSOU
-A4 | C5, C6 | PASSOU
-A5 | C2, C3, C7, C8, C9, C11 | PASSOU (teclado e celular emulado)
+A1 nível, origem e histórico no card | C1, C4 | PASSOU
+A2 botão estável, só para avulso aberto e síndico | C1, C4, C9, C12 | PASSOU
+A3 escolha, justificativa, nenhum rádio sem vigente e foco ao cancelar | C2, C3 | PASSOU
+A4 detalhe, histórico, posição, coluna e retorno filtrado | C4, C10 | PASSOU
+A5 confirmar IA e preservar a decisão manual | C5, C6 | PASSOU
+A6 conflitos, falha, texto, foco e teclado | C7, C8, C9 | PASSOU
+M1 mesmo nível manual | C5 | PASSOU
+M2 outra aba | C7 | PASSOU
+M3 não revisável | C9 (conclusão e agrupamento) | PASSOU
+M4 falha ao salvar | C8 (rede e 503) | PASSOU
+M5 sucesso | C4, C5, C6 (reenvio idêntico) | PASSOU
 T1 | C1, C4, C5, C12 | PASSOU
 T2 | C2, C11; web/DESIGN.md | PASSOU
 T3 | C2, C3, C5; revisao-prioridade.test.mjs | PASSOU
@@ -30,33 +36,40 @@ T6 | C4 e prioridade-detalhe.test.mjs (inclui tipo desconhecido) | PASSOU
 T7 | C4, C10, C11, C12 e fila-tabela/fila-cartao | PASSOU
 T8 | api-prioridade.test.mjs e C4, C7, C8 | PASSOU
 
-Passos e resultados (desktop, exceto onde indicado)
+Passos e resultados
+Refeitos em fb38477 a 1280 e 390 px: C2, C4–C10 e ORB-94. Seed local reposto entre larguras. C1, C3, C11 e C12 não mudaram: resultados conservados da primeira rodada.
 C1. Abrir AC-0366: Média, origem sugerida, motivo e acionador. Abrir AC-0371: Sem prioridade e acionador. Na AC-0372 e em AC-0360 não há botão.
 C2. Tab até Revisar, Enter: janela modal; Média marcada e Salvar habilitado. Seta direita marca Alta. Tab repetido não alcança o conteúdo de fundo. Esc e, em nova abertura, Cancelar devolvem o foco ao acionador.
+Na AC-0371, “Sem prioridade”: zero rádios marcados ao abrir; Enter em Cancelar devolve o foco ao botão.
 C3. Enviar sem justificar: “Informe a justificativa.”, foco na textarea e zero PATCH contados.
-C4. Na AC-0366 marcar Alta e justificar. Após o 200: foco no título, origem do síndico, sugestão Média, motivo, autor completo, data e justificativa na transição. Botão continua presente. Voltar: ?condominio=1, posição melhor na ordem da API, Alta e origem na coluna Prioridade vigente, inclusive após reload. Teste adicional em 390 e 1280: abrir pela fila com &status=registrada, recarregar o detalhe e voltar preserva toda a query. Após concluir pela API, o histórico geral mostra “Prioridade: Média → Alta”, autor e justificativa, não encaminhamento.
+C4. Na AC-0366 marcar Alta e justificar. Após o 200: foco no título, origem do síndico, sugestão Média, motivo, autor completo, data e justificativa na transição. Botão continua presente. Voltar: ?condominio=1, posição melhor na ordem da API, Alta e origem na coluna Prioridade, inclusive após reload. Teste adicional em 390 e 1280: abrir pela fila com &status=registrada, recarregar o detalhe e voltar preserva toda a query. Após concluir pela API, o histórico geral mostra “Prioridade: Média → Alta”, autor e justificativa, não encaminhamento.
 C5. AC-0367: confirmar Média sem trocar o rádio, com justificativa. Origem do síndico e um novo evento no GET. Salvar Média com outra justificativa: aviso de decisão mantida, um evento no card e no GET, justificativa original.
 C6. Repetir no formulário o nível e o texto da primeira decisão da AC-0367. Encaminhar o PATCH com a versão imediatamente anterior (null); devolver à janela a resposta real: alterado false, “Prioridade salva.” e histórico do GET idêntico.
 C7. Duas abas na AC-0368. A prepara Urgente. B salva Alta. A envia: conflito, aviso focado, atual já Alta, Urgente e texto preservados. Segundo envio confirmado com a versão relida, exatamente mais um evento no GET.
 C8. Reter o PATCH da AC-0369, conferir aria-disabled, pressionar Esc e clicar no botão novamente. Liberar com abort de rede; repetir com 503 simulado. Uma chamada por tentativa; janela aberta, Baixa e texto preservados, aviso de cada falha recebe foco.
+Durante o envio: Shift+Tab de Salvar a Cancelar (aria-disabled), Enter e Esc não fecham nem deslocam o foco; Tab retorna a Salvar. M4 é igual nos dois erros, mesmo com mensagem diferente no corpo do 503.
 C9. Abrir AC-0370, preencher, concluir por outra chamada da API e enviar. Aviso de não revisável; janela fechada, status Resolvida no detalhe relido e sem acionador.
+C9, agrupamento: abrir AC-0360, preencher e, sem fechar, confirmar pela API a sugestão do seed com os três relatos. Salvar: M3 no card, foco no título, botão ausente, GET com em_incidente true.
 C10. Após C7, abrir a fila. AC-0368 Urgente em primeiro entre avulsos. Os três links agrupados aparecem uma vez cada, dentro do incidente antes da tabela.
+Em 390 px, abrir o incidente antes de contar os links: começa recolhido. Ordem de todos os avulsos da primeira página igual ao GET nos dois layouts.
+ORB-94. Com motivo longo gravado pela RPC, expandir e recolher no mesmo item da fila (aria-expanded true/false). Após decidir Alta, o motivo sai desse item e permanece no detalhe.
 C11. Em 390 px abrir AC-0373 e revisar. Formulário cabe sem rolagem horizontal. Salvar Alta: título focado, texto atualizado e forma curta com origem no cartão da fila.
 C12. Contextos separados: moradora do Vista obtém 403 no detalhe da própria ocorrência e síndico só do Aurora obtém 404; ambos veem “Ocorrência não encontrada.” e nenhum card. GET da fila da moradora não contém a chave prioridade_vigente.
 
 Conferências finais
-web/: npm test: 438 passaram, 0 falhas (57 suítes). npm run lint: sem erros. npm run build: passou; aviso do Vite sobre chunk maior que 500 kB.
-18 prints fora do repositório: ~/aciona-pr/orb-136/prints/. API e Vite encerrados por PID, Supabase parado com --no-backup, worktree removido.
+TDD: 7 falhas esperadas (mensagens, cabeçalho e motivo); após a correção, 29/29 na seleção de fila, detalhe e reducer. web/: npm test: 430 passaram, 0 falhas (57 suítes); removidos os testes da apresentação antiga sem consumidor. npm run lint: sem erros. npm run build: passou; aviso do Vite sobre chunk maior que 500 kB.
+34 prints fora do repositório: /home/edyo/aciona-pr/orb-136/prints/. API e Vite encerrados por PID, Supabase parado com --no-backup, worktree removido.
 Leitor de tela real: NÃO EXECUTADO. Aparelho real: NÃO EXECUTADO. Verificação de foco e teclado feita no navegador headless, não substitui essas duas verificações.
 
 Pontos de atenção para a revisão
-- Decidido pelo card, pergunta em aberto no card pai: o botão permanece em avulso aberto após salvar (prints 04/12 não o mostram; aceite e print 15 pedem nova revisão).
-- Decidido pelo card, pergunta em aberto no card pai: histórico dentro do card, não separado como no print 12. Título “Prioridade atual” (no print 02, “Prioridade”).
-- Decidido pelo card, pergunta em aberto no card pai: usar o nome completo devolvido pela API, não “Síndico do Vista”.
-- Decidido pelo card, pergunta em aberto no card pai: na fila só muda a prioridade. Ordem da API por prioridade vigente e data, inclusive resolvidas. Revisão humana e sugestão desatualizada ficam só no detalhe; sem vigente, a fila mostra “Sem prioridade”.
-- Decidido pelo card, pergunta em aberto no card pai: textos propostos sem print para mesmo nível manual, edição desatualizada, não revisável e falha, respectivamente:
-  “A prioridade já era {nome}, definida pelo síndico. A decisão e a justificativa anteriores foram mantidas.”
-  “A prioridade foi alterada em outra tela. Confira a prioridade atual e salve de novo.”
-  “Esta ocorrência não pode mais ter a prioridade revisada.”
-  Mensagem da API ou “Não foi possível salvar agora. Tente de novo.”
+- Prints 04 e 12 omitem o botão; no 14 é link. O card determina botão no mesmo lugar antes e depois de salvar em avulso aberto.
+- Print 12 separa o histórico. Pelo card, fica dentro de “Prioridade atual”.
+- Os prints usam “Síndico do Vista”. Pelo card, aparece o nome completo da API.
+- Print 02: “Prioridade”. Título do card: “Prioridade atual”.
+- Print 05: “Prioridade vigente”. Cabeçalho oficial da fila: “Prioridade”.
+
+Notas técnicas e limites
+- revisao_humana e desatualizada ficam no detalhe, não na fila. Sem vigente, a fila mostra “Sem prioridade”.
+- Encaminhamento só usa o histórico quando há conclusão, para salvar prioridade sem recarregar o encaminhamento.
+- Leitor de tela e aparelho físicos não executados.
 - Primeira janela nativa do front: showModal, fundo inerte, Esc, retorno de foco, confirmação no título. Consultados os quatro assuntos do modern-web-guidance; mantido o padrão de Button, Textarea e FeedbackMessage do projeto. Sem divergência identificada que exija outro card.
