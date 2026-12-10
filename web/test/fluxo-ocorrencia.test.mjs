@@ -178,6 +178,20 @@ describe('etapa 1: avaliação antes do envio', () => {
   })
 })
 
+describe('botão com aria-disabled continua clicável: o fluxo ignora o segundo clique', () => {
+  test('em enviando, um segundo enviar devolve o mesmo estado, sem novo pedido', () => {
+    const enviando = reducer(comPerguntas(), { tipo: ACAO.SUBMETER, idSolicitacao: UUID_1 })
+    assert.equal(enviando.etapa, ETAPA.ENVIANDO)
+
+    assert.equal(reducer(enviando, { tipo: ACAO.SUBMETER, idSolicitacao: UUID_2 }), enviando)
+  })
+
+  test('em avaliando, um segundo enviar devolve o mesmo estado', () => {
+    const avaliando = emAvaliacao()
+    assert.equal(reducer(avaliando, { tipo: ACAO.SUBMETER, idSolicitacao: UUID_2 }), avaliando)
+  })
+})
+
 describe('edição do relato na etapa de perguntas e envio único', () => {
   test('editar local ou descricao após perguntas aparecerem preserva perguntas e respostas e envia texto atual sem nova avaliação', () => {
     const comRascunho = reducer(comPerguntas(), {

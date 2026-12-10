@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import Button from '../components/Button'
+import Carregando from '../components/Carregando'
 import CondominiumCard from '../components/CondominiumCard'
 import FeedbackMessage from '../components/FeedbackMessage'
 import Input from '../components/Input'
@@ -425,13 +426,10 @@ function NovaOcorrencia() {
                 </p>
 
                 {carregandoCondominio ? (
-                    <div
+                    <Carregando
                         className="occurrence-status"
-                        role="status"
-                        aria-live="polite"
-                    >
-                        Carregando seu condomínio…
-                    </div>
+                        texto="Carregando seu condomínio…"
+                    />
                 ) : erroCondominio ? (
                     <FeedbackMessage
                         variant="error"
@@ -561,7 +559,7 @@ function NovaOcorrencia() {
                         )}
 
                         <div className="occurrence-actions">
-                            <Button type="submit" disabled={vista.botaoPrincipalDesabilitado}>
+                            <Button type="submit" aria-disabled={vista.botaoPrincipalDesabilitado || undefined}>
                                 {vista.textoBotaoPrincipal}
                             </Button>
                         </div>
