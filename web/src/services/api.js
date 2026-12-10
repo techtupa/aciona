@@ -90,6 +90,13 @@ export function buscarDetalheDaOcorrencia(token, numero) {
   return chamarApi(`/ocorrencias/${encodeURIComponent(numero)}`, token)
 }
 
+export function revisarPrioridade(token, numero, { nivel, justificativa, versao = null }) {
+  return chamarApi(`/ocorrencias/${encodeURIComponent(numero)}/prioridade`, token, {
+    method: 'PATCH',
+    body: JSON.stringify({ nivel, justificativa, versao }),
+  })
+}
+
 // GET /ocorrencias/{numero}/encaminhamento: status, classificação, responsável e quem encaminhou.
 export function buscarEncaminhamento(token, numero) {
   return chamarApi(`/ocorrencias/${encodeURIComponent(numero)}/encaminhamento`, token)

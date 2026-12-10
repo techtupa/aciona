@@ -27,7 +27,7 @@ function OccurrenceTable({ condominiumName, total, occurrences, categories, onCl
             <thead>
                 <tr>
                     <th scope="col">Ocorrência</th>
-                    <th scope="col">Prioridade sugerida pela IA</th>
+                    <th scope="col">Prioridade</th>
                     <th scope="col">Protocolo</th>
                     <th scope="col">Data</th>
                     <th scope="col">Status</th>
