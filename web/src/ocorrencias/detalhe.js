@@ -15,6 +15,12 @@ export const ACAO = {
 // Sem acesso aparece igual a não encontrada (DESIGN.md). O que não está aqui é falha.
 const CARGA_POR_STATUS = { 401: 'sem_sessao', 403: 'nao_encontrada', 404: 'nao_encontrada' }
 
+export function retornoParaFila(condominioId, filtros) {
+  const params = new URLSearchParams(filtros)
+  if (condominioId != null) params.set('condominio', condominioId)
+  return params.size ? `/ocorrencias/fila?${params}` : '/ocorrencias/fila'
+}
+
 export function estadoInicial() {
   // `tentando`: outra leitura depois da falha, com o botão ainda na tela.
   // `falhaId`: a leitura que falhou por último; acima de zero, veio de uma nova tentativa.

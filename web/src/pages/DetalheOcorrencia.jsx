@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import { ArrowLeft, MapPin } from 'lucide-react'
 import PageHeader from '../components/PageHeader'
 import StatusBadge from '../components/StatusBadge'
@@ -11,7 +11,7 @@ import { podeRevisar } from '../ocorrencias/prioridade'
 import Encaminhamento from '../components/Encaminhamento'
 import { lerToken } from '../lib/supabase'
 import { buscarDetalheDaOcorrencia, revisarPrioridade } from '../services/api'
-import { ACAO, FALHA_AO_CARREGAR, acaoDaCarga, estadoInicial, reducer } from '../ocorrencias/detalhe'
+import { ACAO, FALHA_AO_CARREGAR, acaoDaCarga, estadoInicial, reducer, retornoParaFila } from '../ocorrencias/detalhe'
 import { dataEHora } from '../ocorrencias/data'
 import { STATUS } from '../ocorrencias/status'
 import './DetalheOcorrencia.css'
@@ -29,6 +29,7 @@ async function carregar(numero, cargaId) {
 // Uma ocorrência. Quem usa passa o número como key: ao abrir outra, o estado recomeça e a
 // resposta da anterior é descartada.
 function Ocorrencia({ numero }) {
+    const { state: navegacao } = useLocation()
     const [estado, dispatch] = useReducer(reducer, undefined, estadoInicial)
     const { carga, cargaId, ocorrencia, tentando, falhaId } = estado
     const titulo = useRef(null)
@@ -187,9 +188,7 @@ function Ocorrencia({ numero }) {
     }
 
     // O condomínio vem da ocorrência, nunca da URL.
-    const fila = ocorrencia
-        ? `/ocorrencias/fila?condominio=${ocorrencia.condominio_id}`
-        : '/ocorrencias/fila'
+    const fila = retornoParaFila(ocorrencia?.condominio_id, navegacao?.filtrosDaFila)
 
     return (
         <div className="detalhe-ocorrencia">

@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { ChevronRight, MapPin } from 'lucide-react'
 import StatusBadge from './StatusBadge'
 import CategoriaNaFila from './CategoriaNaFila'
@@ -9,6 +9,7 @@ import './OccurrenceRow.css'
 
 // ORB-94: uma linha da fila em tabela. A categoria e o responsável ficam abaixo do título.
 function OccurrenceRow({ occurrence, categories, onClassify }) {
+    const { search } = useLocation()
     const status = STATUS[occurrence.status]
     const priority = prioridadeVigenteNaFila(occurrence)
     const priorityClass = priority.urgente
@@ -39,7 +40,7 @@ function OccurrenceRow({ occurrence, categories, onClassify }) {
             <td>
                 <div className={priorityClass}>
                     <strong>{priority.titulo}</strong>
-                    {priority.origem && <span className="occurrence-row__reason">{priority.origem}</span>}
+                    {priority.origem && <span className="occurrence-row__origin">{priority.origem}</span>}
                 </div>
             </td>
 
@@ -57,6 +58,7 @@ function OccurrenceRow({ occurrence, categories, onClassify }) {
                 <Link
                     className="occurrence-row__open"
                     to={`/ocorrencias/${occurrence.number}`}
+                    state={{ filtrosDaFila: search }}
                     aria-label={`Abrir ocorrência ${occurrence.number}`}
                 >
                     <ChevronRight size={20} aria-hidden="true" />
