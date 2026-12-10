@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import Button from '../components/Button'
 import Carregando from '../components/Carregando'
 import CondominiumCard from '../components/CondominiumCard'
@@ -445,6 +445,17 @@ function NovaOcorrencia() {
                     Conte o que aconteceu para a administração
                     do condomínio.
                 </p>
+
+                {condominioAtivo?.papel === 'morador' && (
+                    <div className="occurrence-shortcut">
+                        <Link
+                            className="button button--secondary occurrence-shortcut__link"
+                            to={`/ocorrencias/minhas?condominio=${condominioAtivo.id}`}
+                        >
+                            Minhas ocorrências
+                        </Link>
+                    </div>
+                )}
 
                 {carregandoCondominio ? (
                     <Carregando
