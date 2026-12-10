@@ -372,9 +372,10 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
         return {
           papel,
           total: fila.total,
+          // Campos explícitos: a view da fila tem colunas de prioridade que são só do síndico.
           ocorrencias: fila.dados.map(({ numero, local, resumo, status, criado_em, ultima_atualizacao }) => ({
-              numero, local, resumo, status, criado_em, ultima_atualizacao,
-            })),
+            numero, local, resumo, status, criado_em, ultima_atualizacao,
+          })),
         };
       }
 
