@@ -5,8 +5,9 @@ BEGIN;
 SELECT plan(20);
 
 SELECT columns_are('public', 'eventos_ocorrencia',
-  ARRAY['id', 'ocorrencia_id', 'tipo', 'autor_id', 'responsavel_id', 'criado_em', 'nota'],
-  'a tabela ganha a nota');
+  ARRAY['id', 'ocorrencia_id', 'tipo', 'autor_id', 'responsavel_id', 'criado_em', 'nota',
+        'prioridade_anterior', 'prioridade_nova'],
+  'a tabela ganha a nota e as colunas de prioridade');
 SELECT col_type_is('public', 'eventos_ocorrencia', 'nota', 'text', 'a nota é texto');
 SELECT col_is_null('public', 'eventos_ocorrencia', 'responsavel_id', 'o responsável pode ser nulo (na conclusão)');
 SELECT has_index('public', 'eventos_ocorrencia', 'idx_eventos_ocorrencia_uma_conclusao', ARRAY['ocorrencia_id'],
