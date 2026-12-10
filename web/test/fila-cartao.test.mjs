@@ -60,9 +60,9 @@ test('a categoria vem em chip, revisável, com o responsável junto', () => {
 })
 
 test('a prioridade aparece na forma curta, e o urgente tem destaque', () => {
-  assert.match(html(), /Alta<\/strong> · Definida pelo síndico/)
+  assert.match(html(), /Alta<\/strong> Definida pelo síndico/)
   const urgente = html({ prioridade_vigente: { origem: 'ia', nivel: 'urgente', nome: 'Urgente' } })
-  assert.match(urgente, /occurrence-item__priority--urgent[^>]*><strong>Urgente<\/strong> · Sugerida pela IA/)
+  assert.match(urgente, /occurrence-item__priority--urgent[^>]*><strong>Urgente<\/strong> Sugerida pela IA/)
 })
 
 test('sem vigente, informa Sem prioridade', () => {

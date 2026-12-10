@@ -55,6 +55,8 @@
     flex-shrink: 0;
 }
 
+/* O motivo da prioridade (até 200 caracteres) mostra até 2 linhas, com "Ver mais"/"Ver menos" quando
+   passa disso (TextoRecolhivel). */
 .occurrence-item__reason {
     margin: 0;
     color: var(--color-text-secondary);

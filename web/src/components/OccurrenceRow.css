@@ -61,6 +61,8 @@
     color: var(--color-error);
 }
 
+/* O motivo (até 200 caracteres) mostra até 2 linhas, com "Ver mais"/"Ver menos" quando passa disso
+   (TextoRecolhivel). */
 .occurrence-row__reason,
 .occurrence-row__origin {
     margin: 0;

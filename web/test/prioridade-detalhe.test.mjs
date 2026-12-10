@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cardDaPrioridade, podeRevisar, prioridadeVigenteNaFila } from '../src/ocorrencias/prioridade.js'
+import { cardDaPrioridade, mudancaDePrioridade, podeRevisar, prioridadeVigenteNaFila } from '../src/ocorrencias/prioridade.js'
 import { linhasDoHistorico } from '../src/encaminhamento/textos.js'
 
 const vigente = { nivel: 'alta', nome: 'Alta' }
@@ -40,13 +40,33 @@ test('o detalhe explica a revisão humana, a sugestão desatualizada e a indispo
     'Revisão humana Confira a passagem.',
   )
   assert.equal(
-    texto({ estado: 'desatualizada' }),
+    texto({ estado: 'desatualizada', motivo: 'Motivo antigo.' }),
     'Sugestão desatualizada O relato foi atualizado após a análise.',
   )
   assert.equal(texto(null), 'Prioridade indisponível')
 })
 
+for (const [caso, valor] of [
+  ['indisponível', { estado: 'indisponivel' }],
+  ['ausente', undefined],
+  ['em estado desconhecido', { ...sugestao, estado: 'outro' }],
+  ['sem nome', { ...sugestao, nome: null }],
+]) {
+  test(`sugestão ${caso} aparece como indisponível no card`, () => {
+    assert.equal(cardDaPrioridade({ sugestao: valor }, []).texto, 'Prioridade indisponível')
+  })
+}
+
+test('histórico nulo não gera entradas no card', () => {
+  assert.deepEqual(cardDaPrioridade({ vigente }, null).entradas, [])
+})
+
+test('primeira mudança parte de Sem prioridade', () => {
+  assert.equal(mudancaDePrioridade(evento), 'Sem prioridade → Alta')
+})
+
 test('só avulso aberto com dados de prioridade permite revisão, mesmo sem sugestão', () => {
+  assert.equal(podeRevisar({ status: 'registrada', em_incidente: false, prioridade: null }), false)
   for (const status of ['registrada', 'em_andamento', 'resolvida']) {
     for (const em_incidente of [true, false]) {
       assert.equal(
@@ -63,6 +83,26 @@ test('vigente nula ou definida na fila', () => {
     'Sugerida pela IA',
   )
 })
+
+test('o destaque na fila vem do nível vigente, não da sugestão', () => {
+  const urgente = { nivel: 'urgente', nome: 'Urgente' }
+  const fila = (nivel) => prioridadeVigenteNaFila({ prioridade_vigente: nivel, priority: urgente })
+  assert.equal(fila(urgente).titulo, 'Urgente')
+  assert.equal(fila(urgente).urgente, true)
+  assert.equal(fila(vigente).urgente, false)
+  assert.equal(fila(null).urgente, false)
+})
+
+test('a fila usa o nome vigente da API e só mostra o motivo para origem ia', () => {
+  const fila = (origem) => prioridadeVigenteNaFila({
+    prioridade_vigente: { nivel: 'media', nome: 'Média', origem }, priority: sugestao,
+  })
+  assert.equal(fila('ia').titulo, 'Média')
+  assert.equal(fila('ia').texto, sugestao.motivo)
+  assert.equal(fila('sindico').texto, null)
+  assert.equal(prioridadeVigenteNaFila({ prioridade_vigente: null, priority: sugestao }).texto, null)
+})
+
 test('histórico geral não confunde prioridade nem tipo desconhecido com encaminhamento', () => {
   const [outra, linha] = linhasDoHistorico([evento, { ...evento, tipo: 'outro' }])
   assert.deepEqual(linha, {
@@ -70,5 +110,5 @@ test('histórico geral não confunde prioridade nem tipo desconhecido com encami
     detalhe: '01/01/2020, 09:00 · por Ana Silva',
     justificativa: evento.justificativa,
   })
-  assert.doesNotMatch(outra.titulo, /Encaminhada para/)
+  assert.equal(outra.titulo, 'Atualização da ocorrência')
 })

@@ -69,7 +69,7 @@ function Ocorrencia({ numero }) {
             if ([401, 403, 404].includes(status)) dispatch({ tipo: ACAO.CARREGAR_FALHA, cargaId, status })
             if (status === 409) {
                 const carga = await carregar(numero, cargaId)
-                const encerrada = dados.error === 'prioridade_nao_revisavel'
+                const encerrada = dados?.error === 'prioridade_nao_revisavel'
                 if (carga.ocorrencia || encerrada || [401, 403, 404].includes(carga.status)) dispatch(carga)
                 if (encerrada || (carga.ocorrencia && !podeRevisar(carga.ocorrencia))) return { tipo: 'nao_revisavel' }
                 if (carga.ocorrencia) return { tipo: 'desatualizada', prioridade: carga.ocorrencia.prioridade }

@@ -57,7 +57,7 @@ function OccurrenceItem({
                 />
 
                 <div className="occurrence-item__footer">
-                    <span className={priorityClass}><strong>{priority.titulo}</strong>{priority.origem && ` · ${priority.origem}`}</span>
+                    <span className={priorityClass}><strong>{priority.titulo}</strong>{priority.origem && ` ${priority.origem}`}</span>
 
                     <time dateTime={occurrence.createdAt}>
                         {occurrence.date}
