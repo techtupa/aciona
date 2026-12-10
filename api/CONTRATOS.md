@@ -101,7 +101,7 @@ Registra a ocorrência enviada pelo formulário, em nome da pessoa logada.
 
 ## GET /ocorrencias
 
-A fila de um condomínio, das mais recentes para as mais antigas. O síndico recebe a fila inteira, menos os relatos que estão num incidente (ORB-91); o morador, só as ocorrências que ele registrou (a regra é da RLS).
+A fila de um condomínio. Para o síndico, vem das mais recentes para as mais antigas (`criado_em` decrescente), menos os relatos que estão num incidente (ORB-91); para o morador, traz só as ocorrências que ele registrou, ordenadas por `ultima_atualizacao` decrescente e, no empate, por `id` decrescente (ORB-144).
 
 - **Autenticação:** Bearer. Sem ele, 401 `nao_autenticado`.
 - **Entrada** (parâmetros da URL):
@@ -149,7 +149,7 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
   - `prioridade`: **só nos itens do síndico.** O mesmo objeto da [prioridade sugerida](#prioridade-sugerida-orb-95). Não muda a ordem da fila.
   - `responsavel`: **só nos itens do síndico.** `{ "usuario_id", "nome_completo" }` de quem responde pela ocorrência, ou `null` sem [encaminhamento](#encaminhamento-da-ocorrência-orb-116). Para o morador a chave não vem, nem como `null`. Não muda a ordem, a paginação nem o `total`.
   - **Relatos num incidente (ORB-91):** para o síndico, `ocorrencias` e `total` trazem só os relatos fora de incidente ativo; os agrupados aparecem no bloco do incidente, em [`GET /condominios/{condominio_id}/incidentes`](#get-condominioscondominio_idincidentes). O filtro é da consulta da fila, não da view `fila_ocorrencias`: o detalhe, a categoria e a prioridade de um relato agrupado continuam funcionando. Para o morador, nada muda.
-  - **Resposta do morador (ORB-144):** traz só os relatos próprios, na mesma ordem (`criado_em` decrescente), sem `categoria`, `origem`, `classificacao`, `prioridade`, `responsavel` nem `id` interno, e com `ultima_atualizacao`:
+  - **Resposta do morador (ORB-144):** traz só os relatos próprios, ordenados por `ultima_atualizacao` decrescente (e `id` decrescente no empate), sem `categoria`, `origem`, `classificacao`, `prioridade`, `responsavel` nem `id` interno:
 
     ```json
     {
@@ -171,7 +171,7 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
     }
     ```
 
-    `ultima_atualizacao` é a data do último `encaminhamento` ou `conclusao` em `eventos_ocorrencia`, ou `criado_em` quando não há eventos (inclusive numa ocorrência resolvida antiga, anterior ao ORB-133). A API consulta `GET /rest/v1/rpc/andamento_das_ocorrencias?p_ids=` uma vez por página (página vazia não chama a função).
+    `ultima_atualizacao` é a data do último `encaminhamento` ou `conclusao` em `eventos_ocorrencia`, ou `criado_em` quando não há eventos (inclusive numa ocorrência resolvida antiga, anterior ao ORB-133). A API chama `GET /rest/v1/rpc/minhas_ocorrencias?p_condominio_id=...&order=ultima_atualizacao.desc,id.desc`, com `limit`, `offset` e `Prefer: count=exact`.
 - **Erros:**
 
   | Status | Código | Quando | Corpo |
@@ -182,9 +182,9 @@ A fila de um condomínio, das mais recentes para as mais antigas. O síndico rec
   | 400 | `dados_invalidos` | `pagina` ou `por_pagina` fora do formato | `{"error":"dados_invalidos","campos":{"pagina":"Use um número inteiro a partir de 1."}}` (e/ou `por_pagina`: "Use um número de 1 a 100.") |
   | 403 | `sem_acesso` | sem vínculo com o condomínio, ou com papel prestador | `{"error":"sem_acesso","mensagem":"Sua conta não tem acesso a este condomínio."}` |
   | 405 | `method_not_allowed` | `PUT`, `PATCH`, `DELETE` ou `HEAD`. Traz `Allow: GET, POST, OPTIONS` | `{"error":"method_not_allowed"}` |
-  | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, API sem a configuração dele, ou `andamento_das_ocorrencias` sem linha para algum item da página do morador (ex.: vínculo removido entre as duas leituras) | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
+  | 503 | `falha_consulta` | Supabase fora do ar ou sem resposta, erro do banco, ou API sem a configuração dele | `{"error":"falha_consulta","mensagem":"Não foi possível carregar agora. Tente de novo.","recuperavel":true}` |
 
-- **Testes:** `test/ocorrencias-consulta.test.mjs` (contrato) e `test/ocorrencias-servico.test.mjs` (`validarCondominio`, a regra do vínculo e a montagem da lista do morador). A `classificacao` e a `prioridade` de cada item estão em `test/ocorrencias-consulta.test.mjs` e `test/ocorrencias-prioridade-servico.test.mjs`; o `responsavel`, em `test/ocorrencias-consulta.test.mjs`, e no banco em `supabase/tests/38_responsavel_da_ocorrencia.test.sql`. O filtro dos relatos agrupados está em `test/ocorrencias-consulta.test.mjs` e `test/ocorrencias-servico.test.mjs`, e o `incidente_id` da view em `supabase/tests/45_agrupamento_estrutura.test.sql`. A função `andamento_das_ocorrencias` está em `supabase/tests/53_andamento_das_ocorrencias.test.sql`.
+- **Testes:** `test/ocorrencias-consulta.test.mjs` (contrato) e `test/ocorrencias-servico.test.mjs` (`validarCondominio`, a regra do vínculo e a montagem da lista do morador). A `classificacao` e a `prioridade` de cada item estão em `test/ocorrencias-consulta.test.mjs` e `test/ocorrencias-prioridade-servico.test.mjs`; o `responsavel`, em `test/ocorrencias-consulta.test.mjs`, e no banco em `supabase/tests/38_responsavel_da_ocorrencia.test.sql`. O filtro dos relatos agrupados está em `test/ocorrencias-consulta.test.mjs` e `test/ocorrencias-servico.test.mjs`, e o `incidente_id` da view em `supabase/tests/45_agrupamento_estrutura.test.sql`. As funções `minhas_ocorrencias` e `andamento_das_ocorrencias` estão em `supabase/tests/53_andamento_das_ocorrencias.test.sql`.
 
 ## GET /ocorrencias/{numero}
 
