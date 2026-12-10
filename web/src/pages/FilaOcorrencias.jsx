@@ -40,6 +40,7 @@ function toOccurrence(item) {
         date: DATA_NA_FILA.format(new Date(item.criado_em)),
         classification: item.classificacao,
         responsible: item.responsavel,
+        priority: item.prioridade,
         prioridade_vigente: item.prioridade_vigente,
     }
 }

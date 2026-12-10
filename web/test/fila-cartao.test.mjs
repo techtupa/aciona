@@ -75,6 +75,7 @@ test('o link abre o detalhe', () => {
   assert.match(link, /aria-label="Abrir ocorrência AC-0105"/)
 })
 
-test('o motivo da sugestão fica só no detalhe', () => {
+test('o cartão mostra o motivo só enquanto a IA define a prioridade', () => {
+  assert.match(html({ prioridade_vigente: { origem: 'ia', nivel: 'alta', nome: 'Alta' } }), /A água continua se espalhando pela rampa/)
   assert.doesNotMatch(html(), /A água continua se espalhando pela rampa/)
 })

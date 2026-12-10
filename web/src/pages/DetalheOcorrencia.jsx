@@ -73,9 +73,9 @@ function Ocorrencia({ numero }) {
                 if (carga.ocorrencia || encerrada || [401, 403, 404].includes(carga.status)) dispatch(carga)
                 if (encerrada || (carga.ocorrencia && !podeRevisar(carga.ocorrencia))) return { tipo: 'nao_revisavel' }
                 if (carga.ocorrencia) return { tipo: 'desatualizada', prioridade: carga.ocorrencia.prioridade }
-                return { tipo: 'erro', mensagem: FALHA_AO_CARREGAR }
+                return { tipo: 'erro' }
             }
-            return { tipo: 'erro', campos: dados?.campos, mensagem: dados?.mensagem }
+            return { tipo: 'erro', campos: status === 400 ? dados?.campos : undefined }
         } catch {
             return { tipo: 'erro' }
         }

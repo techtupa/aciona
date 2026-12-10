@@ -70,7 +70,7 @@ test('a legenda tem o condomínio e o total', () => {
 
 test('as colunas têm cabeçalho de coluna, na ordem do protótipo', () => {
   const ths = [...html(LINHAS).matchAll(/<th scope="col"[^>]*>(.*?)<\/th>/g)].map((m) => htmlParaTexto(m[1]))
-  assert.deepEqual(ths, ['Ocorrência', 'Prioridade vigente', 'Protocolo', 'Data', 'Status', 'Abrir'])
+  assert.deepEqual(ths, ['Ocorrência', 'Prioridade', 'Protocolo', 'Data', 'Status', 'Abrir'])
 })
 
 test('as linhas seguem a ordem recebida', () => {
@@ -99,6 +99,13 @@ test('a linha tem protocolo, data, status em texto, categoria revisável, respon
   const link = saida.match(/<a [^>]*>/)[0]
   assert.match(link, /href="\/ocorrencias\/AC-0100"/)
   assert.match(link, /aria-label="Abrir ocorrência AC-0100"/)
+})
+
+test('a linha mostra o motivo só enquanto a IA define a prioridade', () => {
+  const extra = { priority: { estado: 'sugerida', nome: 'Alta', motivo: 'Rampa bloqueada.' } }
+  const linha = origem => html([ocorrencia('AC-0099', { origem, nivel: 'alta', nome: 'Alta' }, extra)])
+  assert.match(linha('ia'), /Rampa bloqueada/)
+  assert.doesNotMatch(linha('sindico'), /Rampa bloqueada/)
 })
 
 test('sem vigente não mostra o motivo da sugestão', () => {

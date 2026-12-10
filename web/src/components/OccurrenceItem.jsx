@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router-dom'
+import TextoRecolhivel from './TextoRecolhivel'
 import StatusBadge from './StatusBadge'
 import CategoriaNaFila from './CategoriaNaFila'
 import './OccurrenceItem.css'
@@ -42,6 +43,10 @@ function OccurrenceItem({
                     <MapPin size={16} aria-hidden="true" />
                     <span>{occurrence.location}</span>
                 </div>
+
+                {priority.texto && (
+                    <TextoRecolhivel texto={priority.texto} className="occurrence-item__reason" />
+                )}
 
                 <CategoriaNaFila
                     id={`category-${occurrence.id}`}

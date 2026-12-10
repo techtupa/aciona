@@ -88,7 +88,7 @@ As telas que já existem não seguem os prints em tudo. **Não ajuste uma tela e
 | Número na fila | `--color-primary`, 700 | 12 px, 600, `--color-text-secondary` (`OccurrenceItem`) |
 | Texto do botão | 700 | 600 (`Button`) |
 | Data | "Hoje, 18:42" | `dd/mm/aaaa` na fila e "Hoje, hh:mm" no detalhe (ORB-121), as duas no horário de Brasília |
-| Fila no desktop | Tabela: Ocorrência, Prioridade vigente, Protocolo, Data, Status e "›" | Igual (ORB-94), com o nome das colunas em texto discreto e a categoria compacta ("Revisar categoria") abaixo do título |
+| Fila no desktop | Tabela: Ocorrência, Prioridade vigente, Protocolo, Data, Status e "›" | A coluna se chama “Prioridade” (ORB-136). A categoria compacta fica abaixo do título |
 
 ## Componentes
 
@@ -132,6 +132,11 @@ Os nomes vêm do [glossário](../docs/glossario.md). O texto da tela é este:
 | `classificacao` `confirmada` | Categoria confirmada |
 | `classificacao` `corrigida` | Categoria corrigida pelo síndico |
 | classificação sem dados | Classificação indisponível |
+| M1 · mesmo nível manual, outra justificativa (card) | A prioridade continua {nível}. A justificativa anterior foi mantida. |
+| M2 · `prioridade_alterada` (janela) | A prioridade mudou em outra aba. Confira a prioridade atual antes de salvar de novo. |
+| M3 · `prioridade_nao_revisavel` (card) | Este relato não pode mais ter a prioridade revisada. |
+| M4 · falha ao salvar (janela) | Não foi possível salvar a prioridade. Tente novamente. |
+| M5 · sucesso ou reenvio idêntico (card) | Prioridade salva. |
 | número da ocorrência | `AC-0000` |
 | data | `dd/mm/aaaa`, com `Intl.DateTimeFormat('pt-BR')`; no detalhe, "Hoje, hh:mm", "Ontem, hh:mm" ou `dd/mm/aaaa, hh:mm`, no horário de Brasília (`src/ocorrencias/data.js`) |
 

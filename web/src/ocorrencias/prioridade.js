@@ -3,8 +3,13 @@ import { dataEHora } from './data.js'
 const SEM_PRIORIDADE = 'Sem prioridade'
 const ORIGENS = { sindico: 'Definida pelo síndico', ia: 'Sugerida pela IA' }
 
-export function prioridadeVigenteNaFila({ prioridade_vigente: vigente }) {
-  return { titulo: vigente?.nome ?? SEM_PRIORIDADE, origem: ORIGENS[vigente?.origem], urgente: vigente?.nivel === 'urgente' }
+export function prioridadeVigenteNaFila({ prioridade_vigente: vigente, priority }) {
+  return {
+    titulo: vigente?.nome ?? SEM_PRIORIDADE,
+    origem: ORIGENS[vigente?.origem],
+    urgente: vigente?.nivel === 'urgente',
+    texto: vigente?.origem === 'ia' ? priority?.motivo : null,
+  }
 }
 
 export function mudancaDePrioridade(evento) {
@@ -34,17 +39,7 @@ export function podeRevisar({ status, em_incidente, prioridade }) {
   return Boolean(prioridade) && em_incidente === false && ['registrada', 'em_andamento'].includes(status)
 }
 
-// Prioridade sugerida (ORB-95) como a API devolve → o que a fila mostra. Objeto ausente, estado
-// desconhecido ou sugestão sem nome aparecem como indisponível. O urgente só ganha destaque: a ordem
-// da fila não muda. `curto` é a forma do cartão do mobile: "IA · Alta", ou o próprio estado sem nível.
-const ROTULO = 'Prioridade sugerida pela IA'
-
 const INDISPONIVEL = { estado: 'indisponivel', titulo: 'Prioridade indisponível', texto: null }
-
-export function prioridadeNaFila(prioridade) {
-  const tela = { rotulo: ROTULO, urgente: false, ...telaDoEstado(prioridade) }
-  return { ...tela, curto: tela.estado === 'sugerida' ? `IA · ${tela.titulo}` : tela.titulo }
-}
 
 function telaDoEstado(prioridade) {
   switch (prioridade?.estado) {
@@ -54,7 +49,6 @@ function telaDoEstado(prioridade) {
         estado: 'sugerida',
         titulo: prioridade.nome,
         texto: prioridade.motivo ?? null,
-        urgente: prioridade.nivel === 'urgente',
       }
     case 'revisao_humana':
       return { estado: 'revisao_humana', titulo: 'Revisão humana', texto: prioridade.motivo ?? null }
