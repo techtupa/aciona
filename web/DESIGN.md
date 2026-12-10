@@ -88,7 +88,7 @@ As telas que já existem não seguem os prints em tudo. **Não ajuste uma tela e
 | Número na fila | `--color-primary`, 700 | 12 px, 600, `--color-text-secondary` (`OccurrenceItem`) |
 | Texto do botão | 700 | 600 (`Button`) |
 | Data | "Hoje, 18:42" | `dd/mm/aaaa` na fila e "Hoje, hh:mm" no detalhe (ORB-121), as duas no horário de Brasília |
-| Fila no desktop | Tabela: Ocorrência, Prioridade sugerida pela IA, Protocolo, Data, Status e "›" | Igual (ORB-94), com o nome das colunas em texto discreto e a categoria compacta ("Revisar categoria") abaixo do título |
+| Fila no desktop | Tabela: Ocorrência, Prioridade vigente, Protocolo, Data, Status e "›" | Igual (ORB-94), com o nome das colunas em texto discreto e a categoria compacta ("Revisar categoria") abaixo do título |
 
 ## Componentes
 
@@ -113,6 +113,10 @@ Reaproveite o que existe antes de criar. Componente novo vai em `src/components`
 | Selo de papel no cabeçalho | ainda não existe; hoje o `PageHeader` mostra o papel em texto simples |
 
 A barra de abas e o selo de papel aparecem nos prints, mas **só entram com card próprio**. Um card que usa uma tela com esses elementos (ex.: ORB-110, ORB-112) implementa só o conteúdo da tela e mantém o cabeçalho e a navegação de hoje.
+
+## Janela (dialog)
+
+Use `<dialog>` para uma edição curta que pede confirmação sem sair do detalhe. Abra com `showModal()`: o fundo fica inerte e o foco entra na janela. Esc e Cancelar fecham e devolvem o foco ao acionador. Durante a gravação não feche nem envie de novo. Depois de salvar, leve o foco ao título do card atualizado. No desktop, alinhe os botões à direita: Cancelar secundário, seguido da ação principal; no celular, empilhe os botões.
 
 ## Textos e estados
 
