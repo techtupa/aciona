@@ -10,6 +10,9 @@ const SEM_DESIGNACAO = 'Informe a designação.';
 const PESSOA_INELEGIVEL = 'Escolha uma pessoa elegível para esta área.';
 const AREA_INATIVA = 'Esta área está inativa e não aceita responsável.';
 const NAO_ENCONTRADA = 'Área ou designação não encontrada.';
+const UMA_AREA_SO = 'Use area_id ou area_primeiro.';
+const PAPEL_INVALIDO = 'Use sindico, morador ou prestador.';
+const PAPEIS = ['sindico', 'morador', 'prestador'];
 
 // ORB-57: confere a área do caminho.
 export function validarArea(texto) {
@@ -73,11 +76,33 @@ export function validarBusca(texto) {
   return { busca };
 }
 
+// ORB-116: confere ?area_id= (filtra) e ?area_primeiro= (só ordena). Um ou outro, nunca os dois.
+// Área que não existe não é erro: o filtro devolve a lista vazia, e a ordenação não põe ninguém na frente.
+export function validarFiltroDeArea(areaId, areaPrimeiro) {
+  const campos = {};
+  if (areaId !== null && !FORMATO_ID.test(areaId)) campos.area_id = SEM_AREA;
+  if (areaPrimeiro !== null && !FORMATO_ID.test(areaPrimeiro)) campos.area_primeiro = SEM_AREA;
+  if (areaId !== null && areaPrimeiro !== null) campos.area_primeiro = UMA_AREA_SO;
+  if (Object.keys(campos).length > 0) return { campos };
+  return {
+    ...(areaId === null ? {} : { areaId: Number(areaId) }),
+    ...(areaPrimeiro === null ? {} : { areaPrimeiro: Number(areaPrimeiro) }),
+  };
+}
+
+// ORB-116: confere o ?papel= (um ou mais, separados por vírgula). Sem ele, não há filtro.
+export function validarPapel(texto) {
+  if (texto === null) return {};
+  const papeis = texto.split(',');
+  if (!papeis.every((papel) => PAPEIS.includes(papel))) return { campos: { papel: PAPEL_INVALIDO } };
+  return { papeis };
+}
+
 export function criarServicoCondominios(repositorio) {
   return {
     // Os condomínios da pessoa e o papel dela em cada um. Vínculo sem condomínio visível fica de fora.
-    async listarMeusCondominios(token, paginacao) {
-      const { dados, total, falha } = await repositorio.listarVinculos(token, paginacao);
+    async listarMeusCondominios(token, paginacao, papeis) {
+      const { dados, total, falha } = await repositorio.listarVinculos(token, paginacao, papeis);
       if (falha) return { falha };
       const condominios = dados
         .filter((v) => v.condominios)
@@ -87,8 +112,8 @@ export function criarServicoCondominios(repositorio) {
 
     // ORB-60: quem tem área no condomínio. Só o síndico com conta ativa consulta: o banco confere e recusa com 42501.
     // ORB-65: o telefone (string ou null) vem só aqui; e-mail nunca.
-    async listarPessoasElegiveis(token, condominioId, busca, paginacao) {
-      const { dados, total, falha, erro } = await repositorio.listarPessoasElegiveis(token, condominioId, busca, paginacao);
+    async listarPessoasElegiveis(token, condominioId, filtros, paginacao) {
+      const { dados, total, falha, erro } = await repositorio.listarPessoasElegiveis(token, condominioId, filtros, paginacao);
       if (falha) return { falha };
       if (erro) {
         if (erro.corpo?.code === '42501') return { falha: 'sem_acesso' };

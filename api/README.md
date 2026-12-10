@@ -26,6 +26,7 @@ api/
     saude/              GET /health
     ocorrencias/        rotas.mjs, servico.mjs, repositorio.mjs, sugestao-categoria.mjs e sugestao-perguntas.mjs (prompts da IA)
     integracoes/        ia.mjs: chamada ao provedor de IA
+    agrupamento/        rotas.mjs, servico.mjs, repositorio.mjs e sugestao-agrupamento.mjs (prompt da IA)
     condominios/        rotas.mjs, servico.mjs, repositorio.mjs
     areas/              rotas.mjs, repositorio.mjs
   test/                 testes com node --test
@@ -172,18 +173,19 @@ O prompt, o schema e a validação ficam em [src/ocorrencias/sugestao-categoria.
 
 ## Recuperação das sugestões pendentes (ORB-98)
 
-Quando o morador sai da página antes de o front pedir a sugestão, a ocorrência fica em `a_classificar` sem nenhuma tentativa. Ao abrir a fila, a API recupera essas ocorrências com o mesmo fluxo da sugestão. É o primeiro processamento em segundo plano do Aciona, sem fila de trabalho, worker nem cron. A reserva no banco está no [README do banco](../supabase/README.md#recuperação-das-sugestões-pendentes-ao-abrir-a-fila-orb-98).
+Quando o morador sai da página antes de o front pedir a sugestão, a ocorrência fica em `a_classificar` sem nenhuma tentativa. Ao abrir a fila, a API recupera essas ocorrências com o mesmo fluxo da sugestão. Desde o ORB-102, o lote também faz a primeira análise de prioridade e uma nova tentativa depois de falha temporária, nos dois tipos. É o primeiro processamento em segundo plano do Aciona, sem fila de trabalho, worker nem cron. A reserva no banco está no [README do banco](../supabase/README.md#recuperação-das-sugestões-pendentes-ao-abrir-a-fila-orb-98).
 
 - **Disparo:** só quando um **síndico** abre a **primeira página** da fila (`GET /ocorrencias`). A rota responde primeiro e chama `servico.recuperarSugestoes` sem esperar. **A resposta da fila nunca espera a IA nem muda por causa dela.**
 - **IA desligada:** não reserva nada e não registra tentativa.
 - **Um lote por condomínio por vez**, controlado em memória no processo. A reserva no banco é o que impede chamada duplicada; este controle só evita trabalho repetido.
-- **Lote:** o banco reserva até **5** ocorrências elegíveis, das mais antigas, numa operação só e antes de chamar a IA. Elegíveis são as que estão em `a_classificar`, sem tentativa e criadas há mais de 2 minutos.
-- **Uma de cada vez**, pelo mesmo `sugerirCategoria` da rota do ORB-87: relato do banco, IA, validação e gravação. Uma decisão do síndico tomada depois da reserva é preservada: a ocorrência é pulada sem chamar a IA, ou a gravação não muda nada.
+- **Lote:** o banco reserva até **5** tarefas (`numero`, `tipo`, `tentativa`), somando categoria e prioridade, numa operação só e antes de chamar a IA. A ordem e quem entra estão no [README do banco](../supabase/README.md#nova-tentativa-e-prioridade-no-lote-orb-102): categoria nunca tentada, categoria com falha temporária, prioridade nunca tentada (depois da categoria) e prioridade com falha temporária. Ocorrência resolvida não entra.
+- **Uma de cada vez, na ordem da reserva.** A categoria passa pelo mesmo `sugerirCategoria` da rota do ORB-87, e a prioridade pelo `sugerirPrioridade` do ORB-95, sem encadear uma na outra. Uma decisão do síndico tomada depois da reserva é preservada: a ocorrência é pulada sem chamar a IA, ou a gravação não muda nada. Tarefa de tipo desconhecido vai para o log e é pulada.
+- **Falha (ORB-102):** toda tentativa sem sugestão grava se a falha foi `temporaria` (prazo, rede, HTTP 429 ou 5xx) ou `permanente` (outro 4xx, resposta sem conteúdo ou fora do schema), por `tipoDeFalha` (`src/ocorrencias/falha-ia.mjs`). Vale para as rotas e para o lote.
 - **Erros só vão para o log.** O método nunca rejeita.
-  - Se a sessão do síndico expirar no meio, o lote para. As reservadas que faltam ficam em `a_classificar`, para ele classificar à mão.
+  - Se a sessão do síndico expirar no meio, o lote para. As reservadas que faltam voltam ao lote depois de 30 minutos, sem contar como tentativa (ORB-102); até lá, o síndico pode classificar à mão.
   - A falha de uma ocorrência não impede as outras.
-- **Telemetria:** a mesma linha da sugestão, com `"origem": "lote_fila"`. As linhas da rota do ORB-87 não mudaram.
-- **Fica de fora:** nova tentativa para ocorrências que já tiveram tentativa, como quando a IA falhou na chamada do morador. Configuração de IA por condomínio (ORB-63) e reserva na rota do ORB-87 também ficam de fora.
+- **Telemetria:** a mesma linha da sugestão, com `"origem": "lote_fila"` e o número da `tentativa`. Toda linha de categoria e de prioridade leva também a `falha`.
+- **Fica de fora:** recalcular a prioridade `desatualizada`, configuração de IA por condomínio (ORB-63) e reserva nas rotas do ORB-87 e do ORB-95.
 
 **Como foi testado:**
 
@@ -194,13 +196,15 @@ Quando o morador sai da página antes de o front pedir a sugestão, a ocorrênci
   - um lote por condomínio, com outro condomínio em paralelo;
   - sessão expirada no meio;
   - decisão do síndico no meio;
-  - falhas da reserva e de uma ocorrência.
+  - falhas da reserva e de uma ocorrência;
+  - tarefas de categoria e de prioridade na ordem da reserva, com a tentativa e a falha (ORB-102).
+- `test/falha-ia.test.mjs`: cada status da integração como falha temporária, permanente ou nenhuma.
 - `test/ocorrencias-lote.test.mjs`, pelo HTTP, com Supabase e IA falsos:
   - a fila responde igual com a IA lenta, com erro e desligada, antes da IA;
   - morador e página 2 não abrem lote;
   - duas aberturas seguidas abrem um lote só;
   - sessão recusada no meio não derruba a API.
-- pgTAP `15_reserva_sugestoes`, mais duas sessões `psql` ao mesmo tempo (detalhes no README do banco).
+- pgTAP `15_reserva_sugestoes` e `40_nova_tentativa_ia`, mais duas sessões `psql` ao mesmo tempo (detalhes no README do banco).
 
 ## Sugestão de perguntas complementares (ORB-83)
 
@@ -221,6 +225,26 @@ node --env-file=api/.env api/teste-perguntas.mjs
 ### Avaliação dos modelos
 
 O prompt, o schema e a validação ficam em [src/ocorrencias/sugestao-perguntas.mjs](src/ocorrencias/sugestao-perguntas.mjs). O script `ia/avaliar-perguntas.mjs`, na raiz, usa esse mesmo módulo e a mesma integração para avaliar os relatos fictícios de `docs/ia/casos-perguntas.json`. Os resultados ficam em `docs/ia/resultados/`.
+
+## Sugestão de agrupamento (ORB-91)
+
+O `POST /condominios/{condominio_id}/sugestoes-agrupamento/analisar` compara os relatos abertos do condomínio e sugere juntar os que tratam do mesmo problema num incidente. O síndico confirma ou rejeita. O contrato está em [CONTRATOS.md](CONTRATOS.md#agrupamento-de-relatos-orb-91), e as regras do banco no [README do banco](../supabase/README.md#agrupamento-de-relatos-orb-91).
+
+- **Onde roda:** com o token do síndico, quando o front abre a fila. O morador só lê os próprios relatos e nunca acharia candidatos.
+- **Candidatos:** vêm da `candidatos_agrupamento`, antes da IA (48 h, abertos, fora de incidente, no máximo 10).
+- **Última análise:** a API guarda, por condomínio, os protocolos candidatos da última análise que contou. Relato novo é um protocolo que não estava entre eles; um relato que sai da lista não chama a IA. O grupo só de pendentes e o grupo que o banco não grava (sugestão nula) não contam na primeira vez: com o mesmo conjunto, a IA tem 1 nova tentativa, e na segunda a análise conta. A confirmação (`alterado: true`) apaga a última análise e a nova tentativa do condomínio, para o próximo `analisar` olhar os candidatos que sobraram; a rejeição não apaga. Fica na memória do processo: reiniciar, ou ter mais de uma instância, custa no máximo duas chamadas a mais, porque o banco não grava de novo um grupo já rejeitado.
+- **IA:** schema estrito com o `enum` dos protocolos candidatos, um título de até 80 caracteres e o motivo de até 500. Cada campo vai entre os delimitadores, com o `neutralizarDelimitadores`, e a descrição vai cortada em 400 caracteres. Cada relato diz se já está numa sugestão pendente, e o grupo precisa ter pelo menos 1 fora dela. O servidor confere contra a lista fechada, tira os repetidos, exige pelo menos 2 relatos e trata um grupo só de relatos pendentes como sem grupo.
+- **Falhas:** timeout, 429, outro erro ou resposta fora do formato não gravam nada e não contam como análise. A rota responde 200 com `analisada: false`.
+
+### Telemetria
+
+Uma linha JSON no log por chamada à IA: `evento` (`"sugestao_agrupamento"`), `condominio_id`, `candidatos`, `relatos` (no grupo), `modelo`, `status`, `motivo_invalido`, `tokens_entrada`, `tokens_saida`, `duracao_ms` e `resultado` (`gravada`, `sem_mudanca`, `nao_gravou`, `sem_grupo` ou `indisponivel`). O texto dos relatos, os protocolos, o título e a chave nunca vão para o log.
+
+### Testes
+
+- `test/agrupamento-ia.test.mjs`: o prompt, o schema e a validação.
+- `test/agrupamento-analise.test.mjs`, com repositório e IA falsos: quando a IA não é chamada, a última análise por condomínio, a nova tentativa do grupo só de pendentes ou rejeitado, o relato que sai da lista, a confirmação que libera os candidatos que sobraram, a análise simultânea, timeout, 429, 500 e resposta inválida, cada resultado da gravação e a telemetria.
+- `test/agrupamento-analise-http.test.mjs`, pelo HTTP, com Supabase e IA falsos.
 
 ## Consulta de áreas (ORB-55)
 

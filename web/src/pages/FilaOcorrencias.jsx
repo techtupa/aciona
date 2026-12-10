@@ -1,9 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import PageHeader from '../components/PageHeader'
 import CondominiumSelector from '../components/CondominiumSelector'
 import OccurrenceItem from '../components/OccurrenceItem'
+import OccurrenceTable from '../components/OccurrenceTable'
+import Agrupamento from '../components/Agrupamento'
+import { TEXTOS as AGRUPAMENTO } from '../agrupamento/estado'
+import { useTelaLarga } from '../hooks/useTelaLarga'
 import Button from '../components/Button'
+import Carregando from '../components/Carregando'
 import { lerToken } from '../lib/supabase'
 import {
     buscarMeusCondominios,
@@ -11,14 +16,18 @@ import {
     buscarAreas,
     classificarOcorrencia,
 } from '../services/api'
+import { categoriasDasAreas } from '../ocorrencias/categorias'
+import { FALHA_AO_CARREGAR_A_FILA, focoDepoisDeMostrarMais } from '../ocorrencias/fila'
+import { ACAO_DA_LEITURA, leituraInicial, reducerDaLeitura } from '../leitura/estado'
 import './FilaOcorrencias.css'
 
-// Situação como a API devolve → situação como o OccurrenceItem espera.
-const STATUS_BY_API = {
-    registrada: 'registered',
-    em_andamento: 'progress',
-    resolvida: 'resolved',
-}
+// A fila mostra só a data (dd/mm/aaaa), no horário de Brasília. O dataEHora é do detalhe.
+const DATA_NA_FILA = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+})
 
 function toOccurrence(item) {
     return {
@@ -26,23 +35,49 @@ function toOccurrence(item) {
         number: item.numero,
         summary: item.resumo,
         location: item.local,
-        status: STATUS_BY_API[item.status],
+        status: item.status,
         createdAt: item.criado_em,
+        date: DATA_NA_FILA.format(new Date(item.criado_em)),
         classification: item.classificacao,
+        responsible: item.responsavel,
+        priority: item.prioridade,
     }
 }
 
-const loadingMessage = (
-    <p className="occurrence-queue__empty" role="status">
-        Carregando a fila…
-    </p>
-)
+const loadingMessage = <Carregando className="occurrence-queue__empty" texto="Carregando a fila…" />
 
 const errorMessage = (
     <p className="occurrence-queue__empty" role="alert">
-        Não foi possível carregar a fila. Tente de novo.
+        {FALHA_AO_CARREGAR_A_FILA}
     </p>
 )
+
+// Falha de uma leitura, com a nova tentativa. A `key` recria só o alerta, para a nova falha ser anunciada
+// sem tirar o foco do botão.
+function renderFalha(texto, { falhaId, tentando }, dispatch) {
+    return (
+        <>
+            <p key={falhaId} className="occurrence-queue__empty" role="alert">
+                {texto}
+            </p>
+            <Button
+                variant="secondary"
+                onClick={() => dispatch({ tipo: ACAO_DA_LEITURA.TENTAR_DE_NOVO })}
+                aria-disabled={tentando || undefined}
+            >
+                Tentar novamente
+            </Button>
+        </>
+    )
+}
+
+// Quando a nova tentativa dá certo, o botão sai: o foco vai para o título. Se a página trocou de rota
+// (<Navigate>), o título não existe mais e não há o que focar.
+function useFocoNoTitulo(titulo, recuperou) {
+    useEffect(() => {
+        if (recuperou && document.activeElement === document.body) titulo.current?.focus()
+    }, [titulo, recuperou])
+}
 
 // Devolve { items, total, perPage } quando a página chega, ou só { status } quando a busca falha.
 async function fetchPage(condominiumId, page) {
@@ -71,10 +106,24 @@ async function fetchPage(condominiumId, page) {
 
 // Fila de um condomínio. Quem usa passa o id como key: ao trocar de condomínio, a fila
 // recomeça da primeira página e as respostas do anterior são descartadas.
-function CondominiumQueue({ condominium, categories }) {
+function CondominiumQueue({ condominium, categories, titulo }) {
     const [queue, setQueue] = useState(null)
+    const [firstPage, dispatchFirstPage] = useReducer(reducerDaLeitura, undefined, leituraInicial)
     const [failure, setFailure] = useState(null)
     const [loadingMore, setLoadingMore] = useState(false)
+    const [focusId, setFocusId] = useState(null)
+    const list = useRef(null)
+    const wide = useTelaLarga()
+    // Os relatos agrupados saem da fila: ela é relida quando o agrupamento avisa.
+    const [version, setVersion] = useState(0)
+    const [grouped, setGrouped] = useState(false)
+
+    // O botão "Mostrar mais ocorrências" saiu com o foco: ele vai para o link da ocorrência indicada.
+    useEffect(() => {
+        if (focusId && document.activeElement === document.body) {
+            list.current.querySelector(`a[href="/ocorrencias/${focusId}"]`)?.focus()
+        }
+    }, [focusId])
 
     async function handleClassify(numero, categoriaSlug) {
         try {
@@ -118,13 +167,18 @@ function CondominiumQueue({ condominium, categories }) {
         let active = true
         fetchPage(condominium.id, 1).then((result) => {
             if (!active) return
-            if (result.items) setQueue({ ...result, page: 1 })
-            else setFailure(result)
+            if (result.items) {
+                setQueue({ ...result, page: 1 })
+                setFailure(null)
+            } else setFailure(result)
+            dispatchFirstPage({ tipo: ACAO_DA_LEITURA.RESPONDEU, resposta: result })
         })
         return () => {
             active = false
         }
-    }, [condominium.id])
+    }, [condominium.id, firstPage.tentativa, version])
+
+    useFocoNoTitulo(titulo, firstPage.falhaId > 0 && Boolean(queue))
 
     async function loadMore() {
         if (loadingMore) return
@@ -142,43 +196,78 @@ function CondominiumQueue({ condominium, categories }) {
         const loadedIds = new Set(queue.items.map((occurrence) => occurrence.id))
         const newItems = result.items.filter((occurrence) => !loadedIds.has(occurrence.id))
         setQueue({ ...result, items: [...queue.items, ...newItems], page })
+        const haMais = page * result.perPage < result.total
+        setFocusId(focoDepoisDeMostrarMais({ anteriores: queue.items, novas: newItems, haMais }))
     }
 
-    if (failure?.status === 401) {
+    if (firstPage.resposta?.status === 401 || failure?.status === 401) {
         return <Navigate to="/login" replace />
     }
 
     function renderOccurrences() {
-        if (!queue) return failure ? errorMessage : loadingMessage
-
-        if (queue.items.length === 0) {
+        if (!queue) {
             return (
-                <p className="occurrence-queue__empty">
-                    Nenhuma ocorrência registrada
-                    <br />
-                    Os novos relatos deste condomínio vão aparecer aqui.
-                </p>
+                <div className="occurrence-queue__list">
+                    {firstPage.resposta
+                        ? renderFalha(FALHA_AO_CARREGAR_A_FILA, firstPage, dispatchFirstPage)
+                        : loadingMessage}
+                </div>
             )
         }
 
-        return queue.items.map((occurrence) => (
-            <OccurrenceItem
-                key={occurrence.id}
-                occurrence={occurrence}
-                categories={categories}
-                onClassify={handleClassify}
-            />
-        ))
+        if (queue.items.length === 0) {
+            return (
+                <div className="occurrence-queue__list">
+                    <p className="occurrence-queue__empty">
+                        {grouped ? AGRUPAMENTO.semOutrosRelatos : 'Nenhuma ocorrência registrada'}
+                        <br />
+                        Os novos relatos deste condomínio vão aparecer aqui.
+                    </p>
+                </div>
+            )
+        }
+
+        if (wide) {
+            return (
+                <OccurrenceTable
+                    condominiumName={condominium.name}
+                    total={queue.total}
+                    occurrences={queue.items}
+                    categories={categories}
+                    onClassify={handleClassify}
+                />
+            )
+        }
+
+        return (
+            <div className="occurrence-queue__list">
+                {queue.items.map((occurrence) => (
+                    <OccurrenceItem
+                        key={occurrence.id}
+                        occurrence={occurrence}
+                        categories={categories}
+                        onClassify={handleClassify}
+                    />
+                ))}
+            </div>
+        )
     }
+
+    // Na tabela, o condomínio e o total ficam na legenda; a barra de cima fica só com "Responsáveis".
+    const showTableCaption = wide && queue?.items.length > 0
 
     return (
         <>
-            <div className="occurrence-queue__active">
-                <span>Condomínio ativo:</span>
-                <strong>{condominium.name}</strong>
-                <span className="occurrence-queue__count" role="status">
-                    {queue && (queue.total === 1 ? '1 ocorrência' : `${queue.total} ocorrências`)}
-                </span>
+            <div className={showTableCaption ? 'occurrence-queue__active occurrence-queue__active--table' : 'occurrence-queue__active'}>
+                {!showTableCaption && (
+                    <>
+                        <span>Condomínio ativo:</span>
+                        <strong>{condominium.name}</strong>
+                        <span className="occurrence-queue__count" role="status">
+                            {queue && (queue.total === 1 ? '1 ocorrência' : `${queue.total} ocorrências`)}
+                        </span>
+                    </>
+                )}
                 <Link
                     className="button button--secondary occurrence-queue__action"
                     to={`/responsaveis?condominio=${condominium.id}`}
@@ -187,14 +276,19 @@ function CondominiumQueue({ condominium, categories }) {
                 </Link>
             </div>
 
-            <div className="occurrence-queue__list">
-                {renderOccurrences()}
-            </div>
+            <Agrupamento
+                condominio={condominium}
+                filaCarregada={Boolean(queue)}
+                onFilaMudou={setVersion}
+                onTemGrupos={setGrouped}
+            />
+
+            <div ref={list}>{renderOccurrences()}</div>
 
             {queue && failure && errorMessage}
 
             {queue && queue.page * queue.perPage < queue.total && (
-                <Button variant="secondary" onClick={loadMore} disabled={loadingMore}>
+                <Button variant="secondary" onClick={loadMore} aria-disabled={loadingMore || undefined}>
                     {loadingMore ? 'Carregando…' : 'Mostrar mais ocorrências'}
                 </Button>
             )}
@@ -204,8 +298,15 @@ function CondominiumQueue({ condominium, categories }) {
 
 function FilaOcorrencias() {
     const [searchParams, setSearchParams] = useSearchParams()
-    const [areasResponse, setAreasResponse] = useState(null)
-    const [condominiumsResponse, setCondominiumsResponse] = useState(null)
+    const [areasReading, dispatchAreas] = useReducer(reducerDaLeitura, undefined, leituraInicial)
+    const [condominiumsReading, dispatchCondominiums] = useReducer(
+        reducerDaLeitura,
+        undefined,
+        leituraInicial,
+    )
+    const areasResponse = areasReading.resposta
+    const condominiumsResponse = condominiumsReading.resposta
+    const titulo = useRef(null)
 
     useEffect(() => {
         let active = true
@@ -213,17 +314,19 @@ function FilaOcorrencias() {
         async function loadCondominiums() {
             try {
                 const token = await lerToken()
-                const response = await buscarMeusCondominios(token)
+                const response = await buscarMeusCondominios(token, {
+                    papel: 'sindico',
+                    porPagina: 100,
+                })
 
                 if (active) {
-                    setCondominiumsResponse(response)
+                    dispatchCondominiums({ tipo: ACAO_DA_LEITURA.RESPONDEU, resposta: response })
                 }
             } catch {
                 if (active) {
-                    setCondominiumsResponse({
-                        ok: false,
-                        status: 0,
-                        dados: null,
+                    dispatchCondominiums({
+                        tipo: ACAO_DA_LEITURA.RESPONDEU,
+                        resposta: { ok: false, status: 0, dados: null },
                     })
                 }
             }
@@ -234,7 +337,7 @@ function FilaOcorrencias() {
         return () => {
             active = false
         }
-    }, [])
+    }, [condominiumsReading.tentativa])
 
     useEffect(() => {
         let active = true
@@ -245,14 +348,13 @@ function FilaOcorrencias() {
                 const response = await buscarAreas(token)
 
                 if (active) {
-                    setAreasResponse(response)
+                    dispatchAreas({ tipo: ACAO_DA_LEITURA.RESPONDEU, resposta: response })
                 }
             } catch {
                 if (active) {
-                    setAreasResponse({
-                        ok: false,
-                        status: 0,
-                        dados: null,
+                    dispatchAreas({
+                        tipo: ACAO_DA_LEITURA.RESPONDEU,
+                        resposta: { ok: false, status: 0, dados: null },
                     })
                 }
             }
@@ -263,34 +365,27 @@ function FilaOcorrencias() {
         return () => {
             active = false
         }
-    }, [])
+    }, [areasReading.tentativa])
     const list = condominiumsResponse?.dados?.condominios
     const condominiums =
         condominiumsResponse?.ok && Array.isArray(list)
-            ? list
-                .filter((condominium) => condominium.papel === 'sindico')
-                .map((condominium) => ({
-                    id: String(condominium.id),
-                    name: condominium.nome,
-                }))
+            ? list.map((condominium) => ({
+                id: String(condominium.id),
+                name: condominium.nome,
+            }))
             : null
 
-    const categories =
-        areasResponse?.ok && Array.isArray(areasResponse.dados?.areas)
-            ? areasResponse.dados.areas.flatMap((area) =>
-                (Array.isArray(area.categorias) ? area.categorias : []).map(
-                    (category) => ({
-                        ...category,
-                        areaNome: area.nome,
-                    }),
-                ),
-            )
-            : []
+    const areas = areasResponse?.ok ? areasResponse.dados?.areas : null
+    const categories = Array.isArray(areas) ? categoriasDasAreas(areas) : []
     const requestedId = searchParams.get('condominio')
     const selectedCondominium =
         condominiums?.find((condominium) => condominium.id === requestedId) ??
         condominiums?.[0]
     const selectedId = selectedCondominium?.id
+    const areasFailed = Boolean(areasResponse) && !Array.isArray(areas)
+
+    useFocoNoTitulo(titulo, condominiumsReading.falhaId > 0 && condominiums?.length > 0)
+    useFocoNoTitulo(titulo, areasReading.falhaId > 0 && Array.isArray(areas))
 
     useEffect(() => {
         if (selectedId && selectedId !== requestedId) {
@@ -311,7 +406,9 @@ function FilaOcorrencias() {
 
             <main className="occurrence-queue__main">
                 <header className="occurrence-queue__heading">
-                    <h1>Fila de ocorrências</h1>
+                    <h1 ref={titulo} tabIndex={-1}>
+                        Fila de ocorrências
+                    </h1>
                     <p>
                         Acompanhe as ocorrências dos seus condomínios.
                     </p>
@@ -326,14 +423,24 @@ function FilaOcorrencias() {
                                 onChange={(id) => setSearchParams({ condominio: id })}
                             />
 
+                            {areasFailed &&
+                                renderFalha(
+                                    'Não foi possível carregar as categorias.',
+                                    areasReading,
+                                    dispatchAreas,
+                                )}
+
                             <CondominiumQueue
                                 key={selectedId}
                                 condominium={selectedCondominium}
                                 categories={categories}
+                                titulo={titulo}
                             />
                         </>
+                    ) : condominiumsResponse ? (
+                        renderFalha(FALHA_AO_CARREGAR_A_FILA, condominiumsReading, dispatchCondominiums)
                     ) : (
-                        condominiumsResponse ? errorMessage : loadingMessage
+                        loadingMessage
                     )}
                 </section>
             </main>

@@ -1,0 +1,213 @@
+/* Agrupamento de relatos na fila (ORB-92), como nos prints ORB-90. */
+.agrupamento__cartao {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-12);
+    padding: var(--spacing-16) var(--spacing-20);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-background);
+}
+
+.agrupamento__cartao h2,
+.agrupamento__cartao h3,
+.agrupamento__cartao p,
+.agrupamento__relatos {
+    margin: 0;
+}
+
+.agrupamento__selo {
+    align-self: flex-start;
+    padding: var(--spacing-4) var(--spacing-12);
+    border-radius: 999px;
+    background-color: var(--color-status-progress-background);
+    color: var(--color-status-progress);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.agrupamento__titulo {
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--color-text-primary);
+    overflow-wrap: anywhere;
+}
+
+.agrupamento__subtitulo,
+.agrupamento__outros {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--color-text-primary);
+}
+
+.agrupamento__outros {
+    margin: 0;
+}
+
+.agrupamento__contagem {
+    color: var(--color-primary);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.agrupamento__apoio {
+    color: var(--color-text-secondary);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.agrupamento__cabecalho {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-4);
+    min-width: 0;
+}
+
+.agrupamento__relatos {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-8);
+    padding: 0;
+    list-style: none;
+}
+
+.agrupamento__relato {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: var(--spacing-4) var(--spacing-12);
+    padding: var(--spacing-12) var(--spacing-16);
+    border-radius: var(--radius-md);
+    background-color: var(--color-canvas);
+}
+
+.agrupamento__relato > span {
+    grid-column: 1;
+}
+
+.agrupamento__link {
+    text-decoration: none;
+}
+
+.agrupamento__link:focus-visible,
+.agrupamento__alternar:focus-visible::after,
+.agrupamento__aviso:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+.agrupamento__seta {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    align-self: center;
+    color: var(--color-primary);
+}
+
+.agrupamento__numero {
+    color: var(--color-primary);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.agrupamento__resumo {
+    color: var(--color-text-primary);
+    font-size: 14px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.agrupamento__acoes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-12);
+}
+
+.agrupamento__cartao h3 {
+    margin-bottom: var(--spacing-8);
+}
+
+.agrupamento__alternar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-12);
+    width: 100%;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+/* O alvo do botão cobre a contagem, o título e o local. */
+.agrupamento__alternar::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+}
+
+.agrupamento__alternar[aria-expanded='true'] .agrupamento__indicador {
+    transform: rotate(180deg);
+}
+
+.agrupamento__indicador {
+    flex-shrink: 0;
+    color: var(--color-primary);
+}
+
+.agrupamento__aviso {
+    margin: 0;
+    padding: var(--spacing-12) var(--spacing-16);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-primary-light);
+    color: var(--color-primary);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+/* Vazia, a região viva não ocupa lugar nem o espaço da lista. */
+.agrupamento__aviso:empty {
+    position: absolute;
+    padding: 0;
+    border: 0;
+}
+
+.agrupamento__aviso--erro {
+    background-color: var(--color-error-background);
+    color: var(--color-error);
+}
+
+.agrupamento__falha {
+    color: var(--color-error);
+    font-size: 14px;
+}
+
+/* A mesma largura em que a fila vira tabela (useTelaLarga). */
+@media (min-width: 64rem) {
+    .agrupamento__relato {
+        grid-template-columns: 6rem 1fr auto auto;
+        align-items: center;
+    }
+
+    .agrupamento__relato > span {
+        grid-column: auto;
+    }
+
+    .agrupamento__seta {
+        grid-column: auto;
+        grid-row: auto;
+    }
+
+    .agrupamento__acoes {
+        flex-direction: row;
+        justify-content: flex-end;
+    }
+
+    .agrupamento__acoes .button {
+        width: auto;
+    }
+}

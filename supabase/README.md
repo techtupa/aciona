@@ -20,6 +20,36 @@ npx supabase db reset    # apaga tudo do banco local (inclusive o que foi gravad
 npx supabase test db     # roda os testes de supabase/tests/
 ```
 
+## Testes no CI (ORB-78)
+
+O workflow [`verify-db.yml`](../.github/workflows/verify-db.yml) ("Validar banco") roda os testes pgTAP de `tests/` em todo PR para a `develop` que mexe em `supabase/**` ou no próprio workflow. PR que não mexe nesses caminhos não dispara o check.
+
+O workflow também roda quando o `publicar-stage.yml` muda e falha se a CLI dele for diferente da do CI.
+
+- **Onde roda:** num banco descartável do runner (`supabase db start` e depois `supabase test db`), que aplica as migrações e o seed num banco limpo. Sem segredo, sem `environment` e sem acesso ao Supabase hospedado.
+- **O que a guarda confere:** `Files=` do relatório igual ao número de arquivos de `tests/*.test.sql` (um arquivo ignorado não passa em silêncio) e `Result: PASS`. O resumo da execução mostra a versão da CLI, quantas migrações foram aplicadas no banco limpo, os arquivos, os testes e o resultado.
+- **Só informa:** o check mostra o resultado no PR, mas não é obrigatório. Torná-lo obrigatório é decisão do PO e da administração do repositório (e, com o filtro de caminhos, PRs fora de `supabase/**` ficariam sem o check).
+
+### Por que a CLI do CI é a 2.122.0
+
+É a CLI que aplica as migrações em produção, no job `api` de [`publicar-stage.yml`](../.github/workflows/publicar-stage.yml): o CI testa as migrações com a CLI que vai aplicá-las. O time usa a 3.4.0 no dia a dia. Cada versão traz as próprias imagens (medido no ORB-78: Postgres 17.11.0.006 na 2.122.0 e 17.12.0.002 na 3.4.0), então passar numa não prova a outra. Se a CLI do deploy mudar de versão, o `SUPABASE_CLI_VERSION` do `verify-db.yml` muda junto; o passo "Conferir a CLI com a do deploy" falha se isso não for feito.
+
+### Rodar o mesmo comando localmente
+
+Com a CLI do CI:
+
+```sh
+npx --yes supabase@2.122.0 db start   # banco descartável, com migrações e seed
+npx --yes supabase@2.122.0 test db    # os mesmos testes do CI
+npx --yes supabase@2.122.0 stop       # encerra o banco
+```
+
+Esses comandos usam o `project_id` e as portas do `config.toml`, os mesmos do seu Supabase local. Para reproduzir o CI sem mexer no seu banco, copie `config.toml`, `migrations/`, `tests/` e `seed.sql` para uma pasta fora do repositório, troque o `project_id` e as portas e passe `--workdir <pasta>` nos três comandos.
+
+Com a CLI do time, no Supabase local de sempre: `npx --yes supabase@3.4.0 test db` (veja "Como rodar").
+
+A preparação do Supabase local no CI pode ser reaproveitada pelo ORB-80 (teste ponta a ponta); nada do ORB-80 foi feito aqui.
+
 ## Catálogo de áreas de atendimento (ORB-55)
 
 Definido em `migrations/20261124162740_catalogo_areas_atendimento.sql`. A consulta pela API é o `GET /areas`, descrito no [README da API](../api/README.md#consulta-de-áreas-orb-55).
@@ -98,7 +128,7 @@ Se o time decidir fechar esse caminho, o papel próprio no Postgres é a opção
 | `11_classificacao_estrutura` | Ocorrência nova nasce em `a_classificar` mesmo com categoria no pedido; categoria inválida no registro (400); morador não grava `categoria` direto; fila com todas as ocorrências (geral e do síndico); morador vê na fila só os próprios relatos, com as colunas antigas; fila continua `security_invoker`; estados incoerentes recusados pelo `CHECK` |
 | `12_sugestao_categoria` | Categoria válida (estado, nome e motivo) e inválida; sugestão sem motivo; ausência de sugestão (tentativas registradas); repetição não sobrescreve; número inexistente ou malformado; outro morador do Vista, síndico e morador do Aurora e `anon` bloqueados; síndico do condomínio pode sugerir; fila mostra a sugestão; nenhuma ocorrência duplicada |
 | `13_decisao_sindico` | Morador tentando confirmar; síndico do Aurora no Vista; confirmar (mesmo slug) e corrigir (outro slug) guardando a sugestão; classificação à mão sem sugestão; slug inválido ou vazio; sugestão atrasada depois da decisão (com e sem slug) não muda nada; síndico revê a decisão; fila mostra a decisão; quem decidiu e quando |
-| `14_classificacao_bloqueios` | Bloqueio de escrita direta (morador e síndico) no estado, na categoria e na sugestão; síndico continua mudando o `status`; função auxiliar não executável; trigger protege a decisão e a sugestão mesmo num `UPDATE` do dono da tabela |
+| `14_classificacao_bloqueios` | Bloqueio de escrita direta (morador e síndico) no estado, na categoria e na sugestão; o síndico também não muda o `status` direto (ORB-116); função auxiliar não executável; trigger protege a decisão e a sugestão mesmo num `UPDATE` do dono da tabela |
 
 ## Recuperação das sugestões pendentes ao abrir a fila (ORB-98)
 
@@ -118,14 +148,14 @@ Definida em `migrations/20261202135455_reserva_sugestoes_pendentes.sql`. Recuper
   | Reservada, mas a API caiu no meio | 0 | hora da reserva |
   | Reservada, e o síndico decidiu antes da gravação | 0 | hora da reserva; a decisão fica (a função do ORB-87 só grava em `a_classificar`) |
 
-  Data preenchida com contador 0 quer dizer "reservada, mas sem gravação". Essa ocorrência não volta ao lote e fica para o síndico classificar.
+  Data preenchida com contador 0 quer dizer "reservada, mas sem gravação". No ORB-98, essa ocorrência não voltava ao lote; desde o ORB-102, ela volta depois de 30 minutos, sem contar como tentativa ([seção abaixo](#nova-tentativa-e-prioridade-no-lote-orb-102)).
 - **Limite de 1 a 5, conferido também no banco** (`22023` fora disso). Sem o teto, um síndico chamando a função direto poderia marcar todas as pendentes de uma vez, e elas perderiam a sugestão.
 
 ### Fica de fora
 
-- **Nova tentativa** para ocorrências que já tiveram tentativa, por exemplo quando a IA falhou na chamada do morador. A tentativa já fica registrada, então essa ocorrência não entra no lote. Seria outro card.
+- **Nova tentativa** para ocorrências que já tiveram tentativa, por exemplo quando a IA falhou na chamada do morador. Feita no ORB-102 ([seção abaixo](#nova-tentativa-e-prioridade-no-lote-orb-102)), que também mudou o retorno da reserva para tarefas.
 - **Configuração de IA por condomínio (ORB-63):** vale a global. Com a IA desligada, a API não reserva nada.
-- **Risco aceito:** o síndico pode chamar a função direto, com a chave publishable, sem a API chamar a IA depois. Cada chamada marca até 5 ocorrências do próprio condomínio como reservadas, e elas ficam para ele classificar. Não afeta outro condomínio nem a decisão humana.
+- **Risco aceito:** o síndico pode chamar a função direto, com a chave publishable, sem a API chamar a IA depois. Cada chamada marca até 5 tarefas do próprio condomínio como reservadas, e elas só voltam ao lote 30 minutos depois (ORB-102). Não afeta outro condomínio nem a decisão humana.
 
 ### O que os testes cobrem
 
@@ -141,18 +171,18 @@ Migrações `20261202164935_criar_perfis.sql`, `20261202170500_conta_ativa.sql`,
 
 ### Decisões de modelagem
 
-- **Perfil (`perfis`)**: uma linha por conta do Supabase Auth (`id` é a chave de `auth.users`, apagada junto com ela), com `nome_completo` e `telefone` opcional. Cada pessoa lê só o próprio perfil; ninguém grava pela API (a equipe grava por SQL). Não há `atualizado_em`, de propósito. O nome de quem é elegível chega ao síndico só pela função `pessoas_elegiveis`; telefone e e-mail nunca saem dela.
+- **Perfil (`perfis`)**: uma linha por conta do Supabase Auth (`id` é a chave de `auth.users`, apagada junto com ela), com `nome_completo` e `telefone` opcional. Cada pessoa lê só o próprio perfil; ninguém grava pela API (a equipe grava por SQL). Não há `atualizado_em`, de propósito. O nome de outra pessoa chega ao síndico só por função (`pessoas_elegiveis`, `listar_responsaveis`, `encaminhamento_da_ocorrencia`, `registro_da_ocorrencia`, `historico_da_ocorrencia` e `incidentes_ativos`). A conclusão devolve o nome de quem concluiu também ao responsável que concluiu (`concluir_ocorrencia`), porque é o próprio nome dele. O telefone sai só em `pessoas_elegiveis` (ORB-65), e o e-mail não sai em nenhuma.
 - **Um papel de acesso por pessoa em cada condomínio**: `morador`, `sindico` ou `prestador` (`vinculos.papel`). Quem mora e presta serviço no mesmo condomínio fica como `morador`; a habilidade de prestar serviço é a área (abaixo), não o papel.
 - **Papel `prestador`**: não lê nem registra ocorrências, no banco (as políticas de `ocorrencias` aceitam só `morador` e `sindico`, e `registrar_sugestao_categoria` recusa o prestador) e na API (`GET /ocorrencias` responde 403 `sem_acesso`). As políticas do síndico não mudaram. O prestador continua lendo o próprio vínculo e o próprio condomínio, porque a API precisa do papel; o front ainda não trata esse papel (a jornada é do ORB-99).
 - **Áreas do vínculo (`vinculos_areas`)**: associam áreas do catálogo (ORB-55) ao vínculo, pela chave `(usuario_id, condominio_id, area_id)`. Chave composta para `vinculos` com `ON DELETE CASCADE` (apagar o vínculo apaga as áreas) e para `areas_atendimento` com `RESTRICT` (área em uso não se apaga). Uma pessoa pode ter várias áreas num vínculo e áreas diferentes em condomínios diferentes. A associação vale para qualquer papel e não muda o papel de acesso. RLS ligada e sem nenhum acesso direto para `authenticated`: a leitura é pela função `pessoas_elegiveis`, e a escrita é da equipe, por SQL.
 - **Só áreas ativas contam.** Uma área inativa não recebe associação nova (gatilho `impedir_area_inativa_no_vinculo`), não aparece na lista de áreas de ninguém e, se for a única da pessoa, tira a pessoa da lista de elegíveis. As associações que já existiam ficam gravadas, e a área reativada volta. A regra vem do ORB-54 (área inativa sai de uso). O gatilho é separado do `impedir_area_inativa` do ORB-55 só porque a mensagem é outra: reaproveitá-lo exigiria trocar uma função já publicada.
 - **Elegível** é quem tem pelo menos uma área ativa no vínculo daquele condomínio e tem perfil, em qualquer papel e mesmo com a conta bloqueada (a elegibilidade não depende do login).
-- **`pessoas_elegiveis(condominio_id, busca = NULL)`**: `SECURITY DEFINER` com `SET search_path = ''`, `STABLE`, só `authenticated` executa. Confere por dentro que quem chama é síndico daquele condomínio e que a conta está ativa; `42501` para os outros, inclusive para condomínio que não existe. Devolve `usuario_id`, `nome_completo`, `papel` e `areas` (id e nome), em ordem de nome, com a busca por parte do nome. A paginação e o total vêm do PostgREST (`limit`, `offset`, `Content-Range`).
+- **`pessoas_elegiveis(condominio_id, busca = NULL, area_id = NULL, area_primeiro = NULL)`**: `SECURITY DEFINER` com `SET search_path = ''`, `STABLE`, só `authenticated` executa. Confere por dentro que quem chama é síndico daquele condomínio e que a conta está ativa; `42501` para os outros, inclusive para condomínio que não existe. Devolve `usuario_id`, `nome_completo`, `papel`, `areas` (id e nome), `telefone` e `atende_area`, em ordem de nome, com a busca por parte do nome. `area_id` traz só quem atende a área; `area_primeiro` traz todos, com quem a atende na frente (ORB-116). `atende_area` serve à ordem. A paginação e o total vêm do PostgREST (`limit`, `offset`, `Content-Range`).
 
 ### Conta bloqueada
 
 - **Login**: bloquear uma conta é preencher `auth.users.banned_until`. O Supabase recusa o login (`user_banned`) e a renovação da sessão.
-- **Dados**: o `banned_until` não derruba o token que já foi emitido, que continua valendo no PostgREST até expirar. Por isso o banco confere por conta própria: `conta_ativa()` (`SECURITY DEFINER`, `STABLE`, `search_path` vazio, só `authenticated`) diz se `banned_until` é nulo ou já passou, e uma política `RESTRICTIVE` em `vinculos` (`"vinculos: conta ativa"`) esconde os vínculos de quem está bloqueado. As políticas que consultam `vinculos` herdam o bloqueio. As funções `SECURITY DEFINER` não herdam, então cada uma chama `public.conta_ativa()` depois de conferir o vínculo (`registrar_sugestao_categoria`, `classificar_ocorrencia`, `reservar_sugestoes_pendentes` e `pessoas_elegiveis`). A regra está na decisão 0001.
+- **Dados**: o `banned_until` não derruba o token que já foi emitido, que continua valendo no PostgREST até expirar. Por isso o banco confere por conta própria: `conta_ativa()` (`SECURITY DEFINER`, `STABLE`, `search_path` vazio, só `authenticated`) diz se `banned_until` é nulo ou já passou, e uma política `RESTRICTIVE` em `vinculos` (`"vinculos: conta ativa"`) esconde os vínculos de quem está bloqueado. As políticas que consultam `vinculos` herdam o bloqueio. As funções `SECURITY DEFINER` não herdam, então cada uma chama `public.conta_ativa()` depois de conferir o vínculo (`registrar_sugestao_categoria`, `classificar_ocorrencia`, `reservar_sugestoes_pendentes`, `pessoas_elegiveis`, `definir_responsavel`, `desassociar_responsavel`, `listar_responsaveis`, `registrar_sugestao_prioridade`, `encaminhar_ocorrencia`, `encaminhamento_da_ocorrencia`, `registro_da_ocorrencia`, `historico_da_ocorrencia` e `concluir_ocorrencia`; `encaminhamento_da_ocorrencia`, `registro_da_ocorrencia` e `historico_da_ocorrencia`, que complementam uma consulta já autorizada, não devolvem linha em vez de recusar, e `concluir_ocorrencia` recusa a conta bloqueada com `P0002`, como um número que não existe; e, do agrupamento, `registrar_sugestao_agrupamento`, `confirmar_sugestao_agrupamento`, `rejeitar_sugestao_agrupamento` e `incidentes_ativos`, que recusam com `42501`). A regra está na decisão 0001.
 - **Cadastro público desligado** (`enable_signup = false` em `config.toml`): só a equipe cria contas. Isso vale para o banco local; na nuvem o ajuste é do painel (Authentication, Sign In / Providers), e o teste de acesso se repete depois de publicar.
 
 ### Procedimento da equipe
@@ -169,9 +199,9 @@ Migrações `20261202164935_criar_perfis.sql`, `20261202170500_conta_ativa.sql`,
 | Arquivo em `tests/` | Cobertura |
 | --- | --- |
 | `16_perfis` | Estrutura e restrições do perfil (nome obrigatório, telefone opcional, sem e-mail nem nascimento); RLS ligada; cada pessoa lê só o próprio; sem criar, mudar nem apagar pela API; `anon` não lê; apagar a conta apaga o perfil |
-| `17_conta_ativa` | `conta_ativa()` só para `authenticated`; conta bloqueada com token válido não lê vínculo, condomínio nem fila, não registra e não muda status; bloqueio vencido vale como ativo; desbloqueada volta ao normal; conta que não existe no Auth não é ativa |
+| `17_conta_ativa` | `conta_ativa()` só para `authenticated`; conta bloqueada com token válido não lê vínculo, condomínio nem fila e não registra; o `status` não muda por `UPDATE` direto, com a conta bloqueada ou não; bloqueio vencido vale como ativo; desbloqueada volta ao normal; conta que não existe no Auth não é ativa |
 | `18_classificacao_conta_ativa` | `registrar_sugestao_categoria` e `classificar_ocorrencia` recusam conta bloqueada |
-| `19_seed_perfis` | O seed traz perfil de cada conta, a conta provisionada bloqueada e sem vínculo, o prestador bloqueado do Vista com Elétrica e Hidráulica, e a moradora com uma área; o síndico vê as duas pessoas |
+| `19_seed_perfis` | O seed traz perfil de cada conta (10), a conta provisionada bloqueada e sem vínculo, o prestador bloqueado do Vista com Elétrica e Hidráulica, a moradora com uma área, o prestador ativo só no Vista e a Ana (prestadora no Vista, moradora no Aurora), os dois sem área; o João, prestador ativo só no Vista, com Elétrica; o síndico vê as três pessoas elegíveis |
 | `20_papel_prestador` | O prestador não lê nem registra ocorrências, mesmo com conta ativa; morador e síndico seguem iguais |
 | `21_sugestao_recusa_prestador` | A sugestão de categoria recusa o prestador, inclusive no caminho de quem registrou o relato |
 | `22_reserva_conta_ativa` | `reservar_sugestoes_pendentes` recusa conta bloqueada; o prestador não a alcança |
@@ -250,3 +280,215 @@ Definido em `migrations/20261204024345_complementos_ocorrencia.sql`. O contrato 
 | Arquivo em `tests/` | Cobertura |
 | --- | --- |
 | `32_complementos_ocorrencia` | Estrutura, RLS e privilégios por coluna; assinatura única de `registrar_ocorrencia`; retrocompatibilidade sem complementos ou com lista vazia; gravação de 1 e 2 pares preservando `descricao` intacta; reenvio idempotente sem duplicar nem sobrescrever; recusas `23514`/`22001` e `23505` (função e tabela); isolamento entre moradores e condomínios (Vista × Aurora), bloqueio de `prestador`, conta banida, `INSERT` direto posterior e `UPDATE`/`DELETE`; cascata ao apagar ocorrência |
+
+## Prioridade sugerida (ORB-95)
+
+Definida em `migrations/20261205175518_sugestao_prioridade.sql`. O contrato está em [CONTRATOS.md](../api/CONTRATOS.md#prioridade-sugerida-orb-95).
+
+| `sugestao_prioridade` | Significado |
+| --- | --- |
+| nulo | Sem sugestão: não tentada, IA desligada, ou a IA falhou, demorou ou respondeu fora da escala |
+| `urgente`, `alta`, `media`, `baixa` | O nível sugerido pela IA. `urgente` é só um rótulo: não reordena a fila nem avisa ninguém (escalar é o ORB-16) |
+| `revisao_humana` | O relato não permite saber qual é o problema, ou falta um fato que pode levar a `alta` ou `urgente` (critérios do ORB-14). Fica no lugar do nível |
+
+### Decisões de modelagem
+
+- **Colunas em `ocorrencias`**, como a classificação do ORB-87: `sugestao_prioridade`, `prioridade_motivo`, `prioridade_modelo`, `prioridade_sugerida_em`, `prioridade_tentativas`, `prioridade_tentada_em` e `prioridade_base`. Nenhuma tem `GRANT` de `INSERT` ou `UPDATE`: só a função abaixo grava. Por isso não há gatilho de proteção como o `proteger_classificacao`.
+- **Sugestão completa garantida por `CHECK`.** Com nível, sempre há motivo, data e base; sem nível, nenhum dos três. O nível fica na lista fechada da escala.
+- **Tentativa separada da revisão humana.** Tentada sem sugestão (`prioridade_tentativas > 0`, `sugestao_prioridade` nulo) é falha temporária; `revisao_humana` é uma resposta da IA. A nova tentativa e o limite compartilhado de chamadas são do ORB-102.
+- **Base do que foi analisado, em vez de `atualizado_em`.** O `atualizado_em` muda quando a categoria é classificada; a base não. `base_do_relato(id)` é o md5 de local, descrição e complementos (pergunta e resposta, em ordem). A função de gravação guarda a base que a API leu; a fila compara com a base atual e marca `prioridade_desatualizada`. Hoje ninguém edita o relato pela API (`ocorrencias` não tem `GRANT UPDATE`, e os complementos também não): a regra protege a edição que vier depois.
+- **`relato_para_prioridade(id)`**, com o acesso de quem chama: local, descrição, complementos (`jsonb`, em ordem) e a base, numa leitura só. A RLS de `complementos_ocorrencia` já deixa o síndico do condomínio e o autor lerem; o prestador, a conta bloqueada e outro condomínio não recebem linha.
+- **`registrar_sugestao_prioridade(numero, nivel, motivo, modelo, base)`**, `SECURITY DEFINER` com `SET search_path = ''`, com as regras de acesso da sugestão de categoria (`20261202200000_sugestao_recusa_prestador.sql`): síndico do condomínio, ou o autor com vínculo de morador ou síndico, e conta ativa. Trava a linha (`FOR UPDATE`) e:
+  - não sobrescreve uma sugestão já gravada (devolve o estado atual, inclusive desatualizada);
+  - com `nivel` nulo, registra só a tentativa;
+  - com `base` diferente da atual (o relato mudou enquanto a IA respondia), descarta a resposta e registra só a tentativa.
+  - Erros: `P0002` = número não encontrado (404), `42501` = sem acesso, `22023` = nível fora da escala, sem motivo ou sem base.
+- **Fila.** `fila_ocorrencias` parte da versão do ORB-87; as colunas antigas ficam na mesma ordem e entram, no fim, `sugestao_prioridade`, `prioridade_motivo` e `prioridade_desatualizada`. A ordem da fila não muda. `base_do_relato` é executável por quem está logado porque a fila (`security_invoker`) a chama com o acesso de quem consulta.
+- **Risco aceito**, o mesmo da categoria: com a chave publishable, o síndico ou o autor pode chamar `registrar_sugestao_prioridade` direto e gravar um nível escrito por ele, com a base atual. O alcance é o relato que ele já enxerga, e a sugestão continua sendo só um rótulo.
+
+### Fica de fora
+
+- Nova tentativa após falha e o limite de 5 chamadas compartilhado com a categoria: feitos no ORB-102 ([seção abaixo](#nova-tentativa-e-prioridade-no-lote-orb-102)).
+- Nova análise de uma sugestão desatualizada.
+- Decisão do síndico sobre a prioridade (ORB-15) e incidentes com vários relatos (ORB-90).
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `33_sugestao_prioridade` | Colunas da fila e de `ocorrencias` (as antigas na mesma ordem); sem gravação direta; `anon` sem `EXECUTE`; auxiliar não executável; leitura do relato com complementos e base (md5); os quatro níveis e a revisão humana; repetição não sobrescreve; nível fora da escala, sem motivo e sem base; tentativa sem nível; número inexistente; outro morador, síndico do Aurora, prestador, conta bloqueada e `anon` não gravam nem leem; síndico do condomínio grava; a classificação de categoria não muda; descrição ou resposta complementar alterada marca desatualizada; resposta com base antiga descartada e contada como tentativa |
+
+## Entrada do prestador e contas bloqueadas (ORB-111)
+
+Sem migração: o banco já recusava o prestador e a conta bloqueada. O card acrescentou duas contas ao seed e um teste que prova os dois casos na mesma conta. Contas fictícias, senha de teste do seed, ativas e sem área (por isso não mudam as pessoas elegíveis):
+
+| Conta | Perfil | Vínculos |
+| --- | --- | --- |
+| `prestador.ativo@teste.local` | Pedro Prestador Ativo | prestador no Vista |
+| `ana.vista.aurora@teste.local` | Ana Vista Aurora | prestadora no Vista e moradora no Aurora |
+
+Um banco local que já existe recebe as duas contas rodando só esse trecho do `seed.sql` (as inserções têm `ON CONFLICT DO NOTHING`), sem `db reset`.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `34_mesma_conta_papeis_diferentes` | A mesma conta com dois papéis: prestadora no Vista e moradora no Aurora lê e registra no Aurora e é recusada no Vista (`registrar_ocorrencia`, `ocorrencias` e `fila_ocorrencias`); bloqueada, perde vínculos, condomínios, ocorrências e o registro, com o token antigo; liberada, volta conforme os vínculos e o Vista continua recusado |
+
+## Prestador de Elétrica no seed (ORB-118)
+
+Sem migração. Conta fictícia, com a senha de teste do seed, para a validação do encaminhamento: o síndico delega a uma pessoa que consegue entrar. A Elétrica do Vista continua designada ao prestador bloqueado.
+
+| Conta | Perfil | Vínculos |
+| --- | --- | --- |
+| `prestador.eletrica@teste.local` | João Lima | prestador no Vista, com Elétrica |
+
+Um banco local que já existe recebe a conta rodando no `seed.sql` o trecho das contas até as áreas do vínculo (as inserções têm `ON CONFLICT DO NOTHING`), sem `db reset`.
+
+## Encaminhamento da ocorrência (ORB-116)
+
+Definido em `migrations/20261207061215_encaminhamento_de_ocorrencias.sql`: o histórico `eventos_ocorrencia`, as funções `encaminhar_ocorrencia` e `encaminhamento_da_ocorrencia`, o `responsavel` na fila e a área em `pessoas_elegiveis`. As regras e o porquê estão na [decisão 0004](../docs/decisoes/0004-encaminhamento-da-ocorrencia.md); o contrato, em [CONTRATOS.md](../api/CONTRATOS.md#encaminhamento-da-ocorrência-orb-116).
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `36_eventos_ocorrencia` | Estrutura, índice, RLS e sem acesso direto; histórico imutável (`DELETE` e `UPDATE` barrados, só o autor pode virar nulo); `RESTRICT` na ocorrência e no responsável |
+| `37_encaminhar_ocorrencia` | Assumir (inclusive com o usuário nulo) e delegar; repetição sem segundo evento; outro responsável e resolvida (`23505`); não elegíveis com a mesma recusa; morador, prestador, outro condomínio, conta bloqueada e `anon` recusados |
+| `38_responsavel_da_ocorrencia` | O síndico vê o responsável e o autor na fila e na função, com o desempate pela maior `id`; morador, prestador, outro condomínio e conta bloqueada não veem, sem erro; ocorrência sem encaminhamento continua na fila |
+| `39_pessoas_elegiveis_area` | `area_id` filtra; `area_primeiro` ordena sem tirar ninguém; sem os dois, a lista de antes; área inativa ou inexistente |
+
+A corrida entre duas sessões está em `docs/evidencias/2026-12-07-orb-116-corrida-encaminhamento.txt`.
+
+## Peso de prioridade por categoria (ORB-119)
+
+Definido em `migrations/20261207204357_peso_prioridade.sql`. Cada categoria do catálogo (ORB-55) ganha um peso de referência para a prioridade sugerida (ORB-95):
+
+| Peso | Sinal | Categorias |
+| --- | --- | --- |
+| 0 | Neutro | `limpeza`, `barulho`, `lazer`, `jardim`, `outros` |
+| 1 | Verificar dano ativo ou interrupção sem alternativa | `hidraulica`, `elevador`, `portaria`, `garagem` |
+| 2 | Conferir sinais de risco físico | `eletrica`, `estrutura`, `gas`, `seguranca` |
+
+### Decisões de modelagem
+
+- **Coluna em `categorias`:** `peso_prioridade SMALLINT NOT NULL DEFAULT 0`, de 0 a 2. A migração só acrescenta a coluna e preenche os pesos 1 e 2 pelo `slug`; slugs, nomes, ordem e áreas não mudam. Categoria nova entra com peso 0.
+- **Qual categoria vale:** `relato_para_prioridade` devolve também `categoria`, `categoria_nome` e `peso_prioridade`, pela regra `COALESCE(categoria, sugestao_categoria)`: a decidida pelo síndico (confirmada ou corrigida), senão a sugerida pela IA. Sem nenhuma, categoria nula e peso 0.
+- **Categoria usada na análise:** `registrar_sugestao_prioridade` ganhou `p_categoria` (opcional) e grava em `ocorrencias.prioridade_categoria` só junto com uma sugestão válida. Na tentativa sem nível, com a base diferente ou com sugestão já gravada, não grava. Categoria fora do catálogo é recusada com `22023`. A função não confere se a categoria ainda é a vigente: guarda o que a análise viu, e gravar uma categoria qualquer pela RPC é o mesmo risco aceito para o nível (ORB-87).
+- **A categoria não entra na base** (`base_do_relato`). Se o síndico corrigir a categoria depois da análise, a prioridade não fica desatualizada; a ocorrência guarda em `prioridade_categoria` a categoria que valeu. Recalcular quando a categoria mudar ficou fora do ORB-102.
+- **O peso entra no prompt só como dica.** A API manda o nome da categoria e o sinal do peso; o nível continua decidido pelos fatos do relato ([contrato](../api/CONTRATOS.md#prioridade-sugerida-orb-95)). O banco não usa o peso para calcular nada.
+- **Assinaturas novas:** as duas funções foram recriadas (`DROP` e `CREATE`), com `EXECUTE` só para `authenticated`. A chamada de 5 argumentos continua valendo, porque `p_categoria` tem padrão nulo.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `35_peso_prioridade` | Tipo, não nulo, padrão 0 e limites do peso; os 13 pesos por `slug`; as 13 categorias nas mesmas áreas; FK e privilégios de `prioridade_categoria` e a regra de só existir com sugestão; assinatura antiga removida e `EXECUTE` só para `authenticated`; a categoria decidida, a só sugerida e nenhuma (peso 0) na leitura; a categoria gravada com a sugestão, nula sem categoria, sem gravar na tentativa sem nível, com base diferente ou na repetição; categoria fora do catálogo recusada; corrigir a categoria depois não muda a base nem deixa a prioridade desatualizada; síndico do Aurora, prestador, conta bloqueada e `anon` não gravam nem leem |
+
+## Nova tentativa e prioridade no lote (ORB-102)
+
+Definido em `migrations/20261207205940_nova_tentativa_ia.sql`. O lote da fila (ORB-98) passa a reservar tarefas de categoria e de prioridade e a dar uma nova tentativa depois de uma falha temporária. A parte da API está no [README da API](../api/README.md#recuperação-das-sugestões-pendentes-orb-98).
+
+### Decisões de modelagem
+
+- **Motivo da última falha, por tipo:** `sugestao_falha` e `prioridade_falha` (`temporaria` ou `permanente`), sem `GRANT` de escrita. Ficam nulas quando a última tentativa deu certo, inclusive `a_classificar` por falta de informação e `revisao_humana`, e quando nunca houve tentativa. O `CHECK` `ocorrencias_falha_sem_sugestao` impede falha junto com uma sugestão. Quem decide o tipo é a API (temporária: prazo, rede, HTTP 429 ou 5xx; permanente: outro 4xx ou resposta fora do schema).
+- **As duas funções de gravação recebem `p_falha`** (opcional, `DROP` e `CREATE`, partindo dos corpos mais recentes): `registrar_sugestao_categoria` de `20261202200000_sugestao_recusa_prestador.sql` e `registrar_sugestao_prioridade` de `20261207204357_peso_prioridade.sql`. Falha fora da lista, ou junto com categoria ou nível, é recusada com `22023`. A resposta descartada porque o relato mudou não é falha: a tentativa conta, sem motivo.
+- **`reservar_sugestoes_pendentes(condominio_id, limite = 5)`** passa a devolver `(numero, tipo, tentativa)`, com `DROP` e `CREATE` a partir de `20261202210000_reserva_exige_conta_ativa.sql`: síndico do condomínio, `conta_ativa()` e limite de 1 a 5, como antes. `tipo` é `categoria` ou `prioridade`; `tentativa` é o número da tentativa que a tarefa vai fazer.
+- **Quem entra, nesta ordem, e as mais antigas primeiro em cada grupo** (ocorrência `resolvida` nunca entra):
+
+  | Grupo | Tarefa | Condição |
+  | --- | --- | --- |
+  | 1 | categoria | `a_classificar`, nunca tentada (`sugestao_tentada_em` nulo), criada há mais de 2 minutos; ou reservada e nunca gravada há mais de 30 minutos |
+  | 2 | categoria | `a_classificar`, 1 tentativa, falha `temporaria` há 10 minutos ou mais |
+  | 3 | prioridade | sem sugestão, nunca tentada (criada há mais de 2 minutos, ou reservada e nunca gravada há mais de 30 minutos), com a categoria já tentada (sugerida, decidida ou falhou) ou reservada nesta mesma chamada |
+  | 4 | prioridade | sem sugestão, 1 tentativa, falha `temporaria` há 10 minutos ou mais |
+
+- **Limite de 5 somando os dois tipos, categoria primeiro.** Toda tarefa de prioridade vem depois de todas as de categoria. Assim, a prioridade de um relato do grupo 1 só entra no mesmo lote se a categoria dele coube antes, e usa a categoria recém-sugerida (ou o peso neutro, se ela falhar).
+- **Retomada:** o que não coube continua elegível e entra na próxima abertura, das mais antigas para as mais novas. Nada se perde (7 pendentes: 5 na 1ª abertura e 2 na 2ª).
+- **A prioridade espera a categoria.** Uma categoria reservada por outra abertura, mas ainda sem gravação, segura a prioridade do relato até a gravação. A espera tem limite: a categoria reservada e nunca gravada volta ao lote depois de 30 minutos.
+- **Reserva órfã volta depois de 30 minutos.** Se a reserva marca o `*_tentada_em` e a gravação não acontece (a sessão expirou no meio do lote, a API caiu, uma exceção no loop), o contador continua em 0. Passados 30 minutos, a tarefa volta pelo grupo 1 ou 3, ainda como 1ª tentativa: não conta como tentativa extra. Os 30 minutos dão folga a um lote ainda em andamento. A nova tentativa reservada e não gravada já volta pelo grupo 2 ou 4, porque o contador continua em 1.
+- **Uma tentativa extra por tipo.** Com 2 tentativas, a ocorrência sai do lote: a categoria fica `a_classificar` e a prioridade `indisponivel`, para tratamento manual. A falha permanente não volta.
+- **Reserva atômica, como no ORB-98:** `FOR UPDATE SKIP LOCKED` nas candidatas e a marca no mesmo comando (`sugestao_tentada_em` ou `prioridade_tentada_em`), com um `UPDATE` só por linha, mesmo quando a ocorrência tem as duas tarefas. A marca é o que faz a nova tentativa esperar outros 10 minutos e o que impede duas abas de pegar a mesma tarefa. O `SKIP LOCKED` trava todas as candidatas do condomínio, não só as 5 escolhidas: uma segunda reserva ao mesmo tempo volta vazia, e o que sobrou entra na abertura seguinte.
+
+### Fica de fora
+
+- Recalcular a prioridade `desatualizada` e recalcular a prioridade quando a categoria muda.
+- Intervalo e limite nas rotas de sugestão. A rota de categoria (`POST /ocorrencias/{numero}/sugestao-categoria`) chama a IA de novo sempre que a ocorrência está em `a_classificar`, passando por cima dos 10 minutos e das 2 tentativas; já era assim antes deste card. A rota de prioridade também chama de novo enquanto não há sugestão. Só o lote respeita o intervalo e o limite.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `40_nova_tentativa_ia` | Colunas, valores aceitos, falha sem sugestão e sem escrita direta; assinaturas novas, antigas removidas e `EXECUTE` só para `authenticated`; morador e síndico do Aurora recusados sem marcar nada; os quatro grupos com o limite de 5 e categoria primeiro; o intervalo de 9 e de 10 minutos nos dois tipos; a prioridade esperando a categoria e entrando depois de uma falha dela; falha permanente, 2 tentativas, falta de informação, revisão humana e resolvida fora; a segunda falha encerrando; a reserva órfã de 31 minutos de volta como 1ª tentativa, sem somar tentativa, e a de 29 minutos fora; 7 pendentes em 5 + 2 no Aurora, sem repetir; gravação e limpeza da falha nas duas funções e as recusas `22023` |
+
+Os testes `15`, `22`, `33` e `35` foram ajustados à assinatura nova e às prioridades pendentes. A corrida entre duas sessões está em `docs/evidencias/2026-12-07-orb-102-corrida-reserva.txt`.
+
+## Quem registrou a ocorrência (ORB-120)
+
+Definido em `migrations/20261208005232_registro_da_ocorrencia.sql`: a função `registro_da_ocorrencia(p_id)`, `SECURITY DEFINER`, só para `authenticated`. Devolve `registrado_por` (`usuario_id` e `nome_completo`, sem telefone) ao síndico do condomínio com a conta ativa; para os outros, nenhuma linha. Sem `criado_por`, vem nulo. O contrato está em [CONTRATOS.md](../api/CONTRATOS.md#get-ocorrenciasnumero).
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `41_registro_da_ocorrencia` | Assinatura, `SECURITY DEFINER`, `STABLE`, `search_path` vazio e `anon` sem execução; o síndico recebe o nome, sem telefone; sem `criado_por` e quem registrou sem perfil; a moradora que registrou, o síndico de outro condomínio, o prestador e o síndico bloqueado não recebem linha, sem erro |
+
+## Conclusão e histórico da ocorrência (ORB-133)
+
+Definido em `migrations/20261208185407_conclusao_da_ocorrencia.sql`:
+- **Em `eventos_ocorrencia`:** o tipo `conclusao`, a coluna `nota`, o `responsavel_id` aceitando nulo, o `CHECK` dos campos de cada tipo, o índice único `idx_eventos_ocorrencia_uma_conclusao` e o gatilho `proteger_historico_ocorrencia` protegendo também a `nota`.
+- **`concluir_ocorrencia(p_numero, p_nota)`:** `SECURITY DEFINER`, só para `authenticated`. Concluem o síndico do condomínio e o responsável do último encaminhamento com vínculo no condomínio, os dois com a conta ativa. Grava `resolvida` e o evento juntos, com `FOR UPDATE`.
+- **`historico_da_ocorrencia(p_id)`:** `SECURITY DEFINER`, `STABLE`, só para `authenticated`. Devolve o histórico e a conclusão ao síndico do condomínio com a conta ativa; para os outros, nenhuma linha. Reaproveita a `registro_da_ocorrencia`.
+
+As regras e o porquê estão na [decisão 0004](../docs/decisoes/0004-encaminhamento-da-ocorrencia.md) (item 11); o contrato, em [CONTRATOS.md](../api/CONTRATOS.md#post-ocorrenciasnumeroconclusao). A corrida entre duas sessões está em `docs/evidencias/2026-12-08-orb-133-corrida-conclusao.txt`.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `36_eventos_ocorrencia` | Ajustado: a lista de colunas tem a `nota` |
+| `42_conclusao_no_historico` | A `nota` e o `responsavel_id` nulo; o índice único só da conclusão; o `CHECK` de cada tipo (encaminhamento sem responsável ou com nota, conclusão sem nota ou com responsável, espaço ou quebra de linha nas pontas, 1001 caracteres); a segunda conclusão recusada pelo banco; encaminhamentos sem limite; a nota imutável, inclusive junto com o autor virando nulo |
+| `43_concluir_ocorrencia` | Assinatura, `SECURITY DEFINER`, `search_path` vazio e `anon` sem execução; a responsável prestadora (sem enxergar a ocorrência pela RLS) e a moradora concluem; quem conclui sem perfil recebe o autor com o nome nulo; o síndico conclui uma registrada e a de uma responsável sem vínculo, em seu próprio nome; a repetição sem segundo evento; outra nota, outra pessoa e a resolvida antiga (`23505`); a conclusão não muda o responsável e a concluída não é encaminhada; a nota vazia, só com espaços, nula ou com 1001 caracteres (`22023`) e os 1000 caracteres com espaços nas pontas; quem registrou (`42501`); morador sem atribuição, prestador sem atribuição, responsável de outra ocorrência, responsável sem vínculo, contas bloqueadas, outro condomínio, quem registrou e virou prestador e números inexistentes (`P0002`, sem dizer se o número existe); autor e data do servidor |
+| `44_historico_da_ocorrencia` | Assinatura, `SECURITY DEFINER`, `STABLE`, `search_path` vazio e `anon` sem execução; o registro primeiro e os eventos por data e id; autor que saiu do Auth e responsável sem perfil; a conclusão à parte, igual à do histórico; a resolvida antiga só com o registro e sem quem registrou; quem registrou, a prestadora que concluiu, outro condomínio e a síndica bloqueada sem linha e sem erro |
+
+## Agrupamento de relatos (ORB-91)
+
+Definido em `migrations/20261208211420_agrupamento_de_relatos.sql` (PR 1: o banco e as rotas) e `migrations/20261209131034_candidatos_e_grupo_rejeitado_agrupamento.sql` (PR 2: os candidatos da IA e o grupo rejeitado).
+
+### Decisões de modelagem
+
+- **Quatro tabelas, só de leitura para o síndico do condomínio** (RLS, e a política `"vinculos: conta ativa"` esconde quem está bloqueado), sem escrita direta para ninguém: `sugestoes_agrupamento`, `sugestao_agrupamento_ocorrencias`, `incidentes` e `incidente_ocorrencias`.
+- **Chaves compostas com `condominio_id`** em todos os vínculos, com `ocorrencias (id, condominio_id)` único: o banco recusa um relato do Aurora numa sugestão ou num incidente do Vista.
+- **Um incidente por relato** (`UNIQUE (ocorrencia_id)` em `incidente_ocorrencias`), em vez de uma coluna `ocorrencias.incidente_id`, que o morador leria pelo PostgREST (o mesmo motivo da decisão 0004).
+- **Uma sugestão pendente por relato:** índice único parcial `idx_sugestao_agrupamento_uma_pendente`, sobre a coluna `pendente` do vínculo, que as funções mantêm igual ao estado da sugestão.
+- **O incidente não tem estado:** desfazer não faz parte desta entrega, então todo incidente é ativo.
+- **A base** (`base_da_sugestao`) é calculada na hora: o `md5` do id, do status, do incidente e do `base_do_relato` de cada relato. A sugestão decidida guarda a base usada (`base_decidida`), porque depois de confirmar a base atual muda (o vínculo ao incidente entra nela), e é a base guardada que reconhece a repetição.
+- **A fila ganha `incidente_id`** no fim de `fila_ocorrencias`, por `LEFT JOIN`. O filtro dos relatos agrupados fica no `GET /ocorrencias` do síndico, não na view, que o detalhe, a categoria e a prioridade também leem. Para o morador, a coluna vem sempre nula pela RLS.
+
+### Funções
+
+- `registrar_sugestao_agrupamento(condominio_id, numeros, titulo, motivo)`, `SECURITY DEFINER`: pelo menos 2 relatos do condomínio, abertos e fora de incidente (os números repetidos contam uma vez), título de 1 a 80 e motivo de 1 a 500 caracteres, sem os espaços das pontas. Se o grupo não toca nenhuma sugestão pendente, nasce uma; se toca uma, ela cresce (entram os relatos novos, e o título e o motivo mudam; sem relato novo, nada muda); se toca duas ou mais, nada muda. Trava as pendentes tocadas e depois os relatos, em ordem de id, e confere de novo: se algo mudou no meio, `23505` sem gravar. Se o conjunto que ficaria pendente (o grupo, ou a pendente tocada com os relatos novos) é exatamente o de uma sugestão rejeitada do condomínio, também não grava e devolve `(NULL, false)`, como no grupo que toca duas pendentes; com um relato a mais, ou só uma parte do grupo rejeitado, grava. A IA a chama pelo `analisar`.
+- `candidatos_agrupamento(condominio_id)` (lê pela RLS do síndico): os relatos do condomínio abertos, das últimas 48 h e fora de incidente, os 10 mais recentes, do mais antigo ao mais novo, com a descrição inteira, a categoria (a decidida, senão a sugerida) e se o relato já está numa sugestão pendente. É o que a API manda para a IA.
+- `confirmar_sugestao_agrupamento(condominio_id, sugestao_id, base)` e `rejeitar_sugestao_agrupamento(...)`, `SECURITY DEFINER`: travam a sugestão e depois os relatos, em ordem de id. Base diferente, ou sugestão já decidida de outro jeito, é `23505`; a mesma base numa sugestão já decidida do mesmo jeito devolve `alterado: false`. Confirmar cria o incidente com quem confirmou, tirado do token.
+- `sugestoes_pendentes(condominio_id)` (lê pela RLS) e `incidentes_ativos(condominio_id)` (`SECURITY DEFINER`, pelo nome de quem confirmou, sem telefone): no máximo 20, as mais recentes.
+- Todas recusam com `42501` quem não é síndico do condomínio com a conta ativa, inclusive condomínio que não existe, e sugestão de outro condomínio é `P0002`. As de apoio (`sindico_ativo_do_condominio`, `relatos_agrupados` e `base_da_sugestao`) não são `SECURITY DEFINER`.
+
+As rotas estão em [CONTRATOS.md](../api/CONTRATOS.md#agrupamento-de-relatos-orb-91). A corrida entre duas sessões está em `docs/evidencias/2026-12-08-orb-91-corrida-agrupamento.txt`.
+
+### Seed
+
+Seis relatos recentes, com deslocamentos fixos a partir de agora (o resto do seed sorteia de 0 a 60 dias, e a janela de comparação é de 48 h): no Vista, 3 de alagamento na garagem, 1 parecido sem relação (vazamento numa pia) e 1 de alagamento já resolvido; no Aurora, 1 de alagamento. E uma sugestão pendente com os 3 de alagamento do Vista. Rodar o seed de novo não duplica nada.
+
+### O que os testes cobrem
+
+| Arquivo em `tests/` | Cobertura |
+| --- | --- |
+| `33_sugestao_prioridade` | Ajustado: a fila tem o `incidente_id` no fim |
+| `45_agrupamento_estrutura` | As 4 tabelas, as chaves compostas, um incidente por relato, uma sugestão pendente por relato, os `CHECK`s de estado, título e motivo; RLS e privilégios (só `SELECT`); o síndico lê só o próprio condomínio, e a moradora, o prestador e a síndica bloqueada não leem nada; o `incidente_id` na fila do síndico e nulo para a moradora |
+| `46_base_da_sugestao` | A base igual para os mesmos relatos em qualquer ordem; muda com o status, a edição, o complemento, o relato novo e o incidente; não muda com um relato de fora |
+| `47_registrar_sugestao_agrupamento` | Assinatura e `SECURITY DEFINER`; nasce, cresce, não muda sem relato novo e não junta duas pendentes; o mesmo conjunto de uma rejeitada não volta, e os relatos dela entram numa nova; repetidos, um só, resolvido, agrupado, do Aurora, inexistente e fora do formato (`22023`); título e motivo; moradora, prestador, síndica bloqueada, síndica do Aurora e condomínio inexistente (`42501`) |
+| `48_confirmar_sugestao_agrupamento` | Base diferente e sem base; o incidente com os relatos no formato do contrato, quem confirmou e a base guardada; repetir (`alterado` false), repetir com outra base e rejeitar depois (`23505`); o relato resolvido na pendente; outro condomínio e inexistente (`P0002`); quem não confirma (`42501`); relato agrupado não volta a ser sugerido |
+| `49_rejeitar_sugestao_agrupamento` | Base diferente e vazia; rejeitar, repetir e repetir com outra base; confirmar depois de rejeitar e rejeitar depois de confirmar (`23505`); outro condomínio e inexistente (`P0002`); quem não rejeita (`42501`) |
+| `50_leituras_agrupamento` | As 20 pendentes mais recentes com a base atual e os relatos; os incidentes com quem confirmou (sem perfil, sem nome; fora do Auth, nulo) e no máximo 20; moradora, prestador, síndica bloqueada, outro condomínio e condomínio inexistente (`42501`) |
+| `51_candidatos_agrupamento` | Assinatura, sem `SECURITY DEFINER`; os 10 mais recentes, abertos, das últimas 48 h (47 h entra, 49 h não) e fora de incidente; a descrição inteira, a categoria decidida ou sugerida e a sugestão pendente; síndica bloqueada, moradora, prestador, síndica do Aurora e condomínio inexistente (`42501`). O grupo rejeitado: o mesmo conjunto, em outra ordem e com repetido, e o de uma rejeitada que tinha crescido não gravam; uma parte e um a mais gravam; a pendente que ficaria igual a uma rejeitada não cresce |
+

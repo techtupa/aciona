@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import Button from '../components/Button'
+import Carregando from '../components/Carregando'
 import CondominiumCard from '../components/CondominiumCard'
 import FeedbackMessage from '../components/FeedbackMessage'
 import Input from '../components/Input'
@@ -9,7 +10,8 @@ import Textarea from '../components/Textarea'
 import PerguntasComplementares from '../components/PerguntasComplementares'
 import { lerToken, supabase } from '../lib/supabase'
 import { LIMITE_DESCRICAO, LIMITE_LOCAL } from '../ocorrencias/perguntas'
-import { ACAO, derivar, estadoInicial, reducer } from '../ocorrencias/fluxo'
+import { PAPEIS_DE_OCORRENCIA } from '../ocorrencias/papeis'
+import { ACAO, ETAPA, derivar, estadoInicial, reducer } from '../ocorrencias/fluxo'
 import {
     buscarMeusCondominios,
     criarOcorrencia,
@@ -72,12 +74,40 @@ function NovaOcorrencia() {
     const vista = derivar(estado)
 
     const formRef = useRef(null)
+    const perguntasTituloRef = useRef(null)
+    const confirmacaoTituloRef = useRef(null)
+    const etapaAnteriorRef = useRef(estado.etapa)
+    const [focoErro, setFocoErro] = useState(null)
     const avaliandoRef = useRef(false)
     const enviandoRef = useRef(false)
     const avaliacaoAbortRef = useRef(null)
     const avaliacaoSeqRef = useRef(0)
     const envioSeqRef = useRef(0)
     const montadoRef = useRef(true)
+
+    useEffect(() => {
+        const entrouNasPerguntas =
+            etapaAnteriorRef.current === ETAPA.AVALIANDO &&
+            estado.etapa === ETAPA.PERGUNTAS
+
+        if (entrouNasPerguntas && vista.mostrandoPerguntas) {
+            perguntasTituloRef.current?.focus()
+        }
+
+        etapaAnteriorRef.current = estado.etapa
+    }, [estado.etapa, vista.mostrandoPerguntas])
+
+    useEffect(() => {
+        if (focoErro) {
+            focarPrimeiroCampoInvalido(formRef.current, focoErro.errosCampos)
+        }
+    }, [focoErro])
+
+    useEffect(() => {
+        if (estado.numeroConfirmado) {
+            confirmacaoTituloRef.current?.focus()
+        }
+    }, [estado.numeroConfirmado])
 
     useEffect(() => {
         montadoRef.current = true
@@ -114,7 +144,10 @@ function NovaOcorrencia() {
                 return
             }
 
-            const resposta = await buscarMeusCondominios(token)
+            const resposta = await buscarMeusCondominios(token, {
+                papel: PAPEIS_DE_OCORRENCIA.join(','),
+                porPagina: 100,
+            })
             if (!ativo) return
 
             if (resposta.status === 401) {
@@ -137,13 +170,9 @@ function NovaOcorrencia() {
             }
 
             if (condominios.length === 0) {
-                setEstadoCondominio({
-                    param: condominioParam,
-                    carregando: false,
-                    condominio: null,
-                    erro: 'Sua conta ainda não está ligada a nenhum condomínio. Fale com o síndico.',
-                    podeTentarNovamente: false,
-                })
+                await supabase.auth.signOut({ scope: 'local' })
+                if (!ativo) return
+                navigate('/login', { replace: true, state: { aviso: 'sem_acesso' } })
                 return
             }
 
@@ -265,8 +294,6 @@ function NovaOcorrencia() {
                 // a ocorrência fica "a classificar" e o síndico escolhe. Vale também para o reenvio (ja_existia),
                 // porque a primeira resposta pode ter se perdido antes deste pedido.
                 sugerirCategoria(token, numero)
-            } else if (resposta.status === 400 && resposta.dados?.campos) {
-                focarPrimeiroCampoInvalido(formRef.current, resposta.dados.campos)
             }
 
             dispatch({
@@ -274,6 +301,10 @@ function NovaOcorrencia() {
                 envioId: pedido.id,
                 resposta,
             })
+
+            if (resposta.status === 400 && resposta.dados?.campos) {
+                setFocoErro({ errosCampos: resposta.dados.campos })
+            }
         } catch {
             if (!montadoRef.current || envioSeqRef.current !== seq) return
             dispatch({
@@ -335,13 +366,14 @@ function NovaOcorrencia() {
         const acaoResultado = {
             tipo: ACAO.AVALIACAO_RESULTADO,
             avaliacaoId: pedido.id,
+            idSolicitacao: gerarIdSolicitacao(),
             resposta,
         }
         const proximo = reducer(estadoAposSubmeter, acaoResultado)
         dispatch(acaoResultado)
 
         if (resposta.status === 400 && proximo.errosCampos) {
-            focarPrimeiroCampoInvalido(formRef.current, proximo.errosCampos)
+            setFocoErro({ errosCampos: proximo.errosCampos })
         }
 
         if (proximo.pedidoEnvio) {
@@ -366,7 +398,7 @@ function NovaOcorrencia() {
         dispatch(acao)
 
         if (!proximo.pedidoAvaliacao && !proximo.pedidoEnvio) {
-            focarPrimeiroCampoInvalido(formRef.current, proximo.errosCampos)
+            setFocoErro({ errosCampos: proximo.errosCampos })
             return
         }
 
@@ -380,30 +412,6 @@ function NovaOcorrencia() {
         }
     }
 
-    const handleEnviarComoEsta = async () => {
-        if (enviandoRef.current || !condominioAtivo) {
-            return
-        }
-
-        cancelarAvaliacaoEmAndamento()
-
-        const acao = {
-            tipo: ACAO.ENVIAR_COMO_ESTA,
-            idSolicitacao: gerarIdSolicitacao(),
-        }
-        const proximo = reducer(estado, acao)
-        if (proximo === estado) return
-
-        dispatch(acao)
-
-        if (!proximo.pedidoEnvio) {
-            focarPrimeiroCampoInvalido(formRef.current, proximo.errosCampos)
-            return
-        }
-
-        await executarEnvio(condominioAtivo.id, proximo.pedidoEnvio)
-    }
-
     return (
         <main className="occurrence-page">
             <PageHeader userRole={userRole} />
@@ -412,18 +420,16 @@ function NovaOcorrencia() {
                 <h2>Registrar ocorrência</h2>
 
                 <p>
-                    Conte o que aconteceu para a administração
-                    do condomínio.
+                    {vista.mostrandoPerguntas
+                        ? 'Você pode editar o relato antes de enviar.'
+                        : 'Conte o que aconteceu para a administração do condomínio.'}
                 </p>
 
                 {carregandoCondominio ? (
-                    <div
+                    <Carregando
                         className="occurrence-status"
-                        role="status"
-                        aria-live="polite"
-                    >
-                        Carregando seu condomínio…
-                    </div>
+                        texto="Carregando seu condomínio…"
+                    />
                 ) : erroCondominio ? (
                     <FeedbackMessage
                         variant="error"
@@ -447,6 +453,7 @@ function NovaOcorrencia() {
                     <FeedbackMessage
                         variant="success"
                         title="Ocorrência registrada"
+                        titleRef={confirmacaoTituloRef}
                     >
                         <p>
                             Seu relato para o Condomínio{' '}
@@ -487,7 +494,7 @@ function NovaOcorrencia() {
                                 atualizarCampoTexto(ACAO.ATUALIZAR_LOCAL, event.target.value)
                             }
                             maxLength={LIMITE_LOCAL}
-                            readOnly={vista.enviando}
+                            readOnly={vista.camposTravados}
                             required
                             error={estado.errosCampos.local}
                         />
@@ -503,7 +510,7 @@ function NovaOcorrencia() {
                                 atualizarCampoTexto(ACAO.ATUALIZAR_DESCRICAO, event.target.value)
                             }
                             maxLength={LIMITE_DESCRICAO}
-                            readOnly={vista.enviando}
+                            readOnly={vista.camposTravados}
                             required
                             error={estado.errosCampos.descricao}
                         />
@@ -524,7 +531,8 @@ function NovaOcorrencia() {
                                 respostas={estado.respostas}
                                 erros={estado.errosCampos.respostas}
                                 erroGeral={estado.errosCampos.complementosGeral}
-                                readOnly={vista.enviando}
+                                readOnly={vista.camposTravados}
+                                titleRef={perguntasTituloRef}
                                 onRespostaChange={atualizarRespostaComplementar}
                             />
                         )}
@@ -551,20 +559,9 @@ function NovaOcorrencia() {
                         )}
 
                         <div className="occurrence-actions">
-                            <Button type="submit" disabled={vista.botaoPrincipalDesabilitado}>
+                            <Button type="submit" aria-disabled={vista.botaoPrincipalDesabilitado || undefined}>
                                 {vista.textoBotaoPrincipal}
                             </Button>
-
-                            {vista.mostrarBotaoComoEsta && (
-                                <Button
-                                    type="button"
-                                    variant="secondary"
-                                    disabled={vista.enviando}
-                                    onClick={handleEnviarComoEsta}
-                                >
-                                    Enviar como está
-                                </Button>
-                            )}
                         </div>
                     </form>
                 )}

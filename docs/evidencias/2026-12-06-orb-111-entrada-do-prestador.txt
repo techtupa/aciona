@@ -1,0 +1,66 @@
+ORB-111 — entrada do prestador e contas bloqueadas, validação local — 2026-12-06
+
+Objetivo: provar, na tela real e na API real, contra o stack local, a entrada do prestador (aviso no login), o destino pelos papéis, o bloqueio no login
+novo e a sessão aberta antes do bloqueio. Só local; a validação no ambiente hospedado não foi feita aqui.
+
+Ambiente: Supabase local (banco em 127.0.0.1:54322, Auth em 127.0.0.1:54321, sem db reset), API em 127.0.0.1:3000 e front em localhost:5173
+(o CORS da API exige essa origem), subidos e encerrados por PID nesta rodada. A API subiu com a integração de IA desligada (chaves vazias), para o texto
+de teste não sair para um provedor externo. Senha e tokens não aparecem aqui: os tokens foram usados em script, sem imprimir.
+
+Antes de rodar: o banco local estava sem duas migrações da develop (20261204024345 e 20261205175518). A CLI recusou o "migration up" simples por ordem;
+foi aplicado com --include-all, sem db reset. As duas contas novas do seed entraram só pelo trecho novo do seed.sql (psql, em transação).
+
+Contas (dados fictícios, ativas, sem área):
+- prestador.ativo@teste.local: Pedro Prestador Ativo, prestador no Vista.
+- ana.vista.aurora@teste.local: Ana Vista Aurora, prestadora no Vista e moradora no Aurora.
+Contas que já existiam: morador.vista, sindico.vista (síndico do Vista e do Aurora), sem.vinculo, prestador.vista (bloqueada).
+
+Sinal do bloqueio no Auth local (curl, só status e código):
+- prestador.vista (bloqueada), senha certa: 400, error_code user_banned.
+- morador.vista, senha errada: 400, error_code invalid_credentials.
+
+1. Telas, só com teclado (foco no e-mail, digitar, Tab, senha, Enter), em 390 px e no desktop
+   1. prestador.ativo: fica no /login. "Vínculo de prestador confirmado" / "Você já está vinculado como prestador. A área de atendimentos ficará disponível
+      quando for liberada." (role status). Só o botão "Usar outra conta", sem "Entrar". E-mail mantido, senha vazia, nenhuma sessão guardada no navegador,
+      foco no botão. Ok.
+   1b. "Usar outra conta", com Enter e com o clique do mouse: limpa e-mail, senha, aviso e erros, volta o "Entrar" e o foco vai para o e-mail. Ok.
+   2. prestador.vista (bloqueada): "Sua conta está bloqueada" / "Fale com o síndico para verificar seu acesso." (role alert), botão "Entrar". Ok.
+   3. sem.vinculo: "Seu acesso ao Aciona não está disponível" / "Fale com o síndico.", e-mail e senha vazios. Ok.
+   4. senha errada: "E-mail ou senha incorretos" / "Confira os dados e tente novamente.", os dois campos com aria-invalid e aria-describedby ligado à mensagem. Ok.
+   5. API parada (processo encerrado por PID): login correto no Auth, vínculos sem resposta: "Não foi possível carregar o acesso" / "Tente entrar novamente em
+      instantes.", botão "Tentar novamente", senha mantida. Ok.
+   6. ana: entra em /ocorrencias/nova?condominio=2 (Aurora); a tela cita o Aurora e não cita o Vista. Ok.
+   7. sindico.vista: /ocorrencias/fila?condominio=1. Ok.
+   8. morador.vista: /ocorrencias/nova?condominio=1. Ok.
+   10a. ana abre /ocorrencias/nova?condominio=1 (Vista): "Sua conta não tem acesso a este condomínio.", sem formulário. Ok.
+   10b. ana abre /ocorrencias/fila: cai em /ocorrencias/nova, no formulário do Aurora. Ok.
+
+2. Sessão aberta antes do bloqueio (Ana), na tela e na API com o token antigo
+   9a. Ana logada no formulário do Aurora.
+   UPDATE auth.users SET banned_until = now() + interval '1 day' WHERE email = 'ana.vista.aurora@teste.local'  -> UPDATE 1.
+   API com o token antigo: GET /meus-condominios 200, total 0, lista vazia; POST /ocorrencias no Aurora 403 sem_acesso; GET /ocorrencias?condominio_id=2 403
+   sem_acesso; login novo no Auth 400 user_banned.
+   9b. Recarregar a página: cai no /login com "Seu acesso ao Aciona não está disponível", campos vazios. 9c. Recarregar o login: o aviso não volta.
+   9d. Login novo, conta bloqueada: "Sua conta está bloqueada".
+   UPDATE auth.users SET banned_until = NULL WHERE email = 'ana.vista.aurora@teste.local'  -> UPDATE 1.
+   API com o mesmo token antigo: GET /meus-condominios 200, total 2 (Vista prestador, Aurora morador); GET /ocorrencias?condominio_id=2 200.
+   9e. Login de novo: volta ao formulário do Aurora, sem o Vista. Ana terminou com banned_until vazio.
+
+3. Papéis na API (Ana ativa; Pedro ativo), token sem imprimir
+   - Ana: GET /meus-condominios 200 (Vista prestador, Aurora morador). POST /ocorrencias no Vista 403 sem_acesso; GET /ocorrencias?condominio_id=1 403 sem_acesso.
+     POST /ocorrencias no Aurora 201 (AC-0615, ja_existia false); GET /ocorrencias?condominio_id=2 200, total 1.
+   - Pedro: GET /meus-condominios 200, só o Vista como prestador; GET /ocorrencias e POST /ocorrencias no Vista, 403 sem_acesso.
+
+4. Banco
+   npx --yes supabase@3.4.0 test db: Files=35, Tests=607, Result: PASS. Inclui o 19 (contagens novas) e o novo 34_mesma_conta_papeis_diferentes (21 asserções).
+   O critério 6 (prestador bloqueado continua elegível) já é coberto pelos testes 24, 26, 19 e 31.
+
+Defeito encontrado e corrigido nesta rodada: apertar Enter em "Usar outra conta" enviava o formulário vazio, porque o React reaproveitava o mesmo <button> e o
+type virava submit no meio do clique. Corrigido com uma key em cada botão e conferido de novo com Enter e com o mouse (1b).
+
+Foco após o redirecionamento ao login (9b): fica no corpo da página, e a mensagem é anunciada pelo role="alert". O foco no login depois do redirecionamento
+não é escopo do ORB-111.
+
+Prints (fora do repositório, em ~/aciona-pr/orb-111/, um em 390 px e um no desktop de cada): 01-prestador-ativo, 01b-usar-outra-conta, 02-conta-bloqueada,
+03-acesso-indisponivel, 04-credenciais-incorretas, 05-falha-temporaria, 06-ana-formulario-aurora, 07-sindico-fila, 08-morador-formulario, 09a-ana-logada,
+09b-recarrega-estado-3, 09c-login-sem-aviso, 09d-login-novo-bloqueada, 09e-ana-volta-ao-formulario, 10a-ana-vista-sem-acesso, 10b-ana-fila-vai-ao-formulario-aurora.

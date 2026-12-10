@@ -1,3 +1,4 @@
+
 import Textarea from './Textarea'
 import { LIMITE_RESPOSTA, MAX_PERGUNTAS } from '../ocorrencias/perguntas'
 import './PerguntasComplementares.css'
@@ -8,6 +9,7 @@ function PerguntasComplementares({
     erros = {},
     erroGeral = '',
     readOnly = false,
+    titleRef,
     onRespostaChange,
 }) {
     if (!Array.isArray(perguntas) || perguntas.length === 0) {
@@ -20,13 +22,16 @@ function PerguntasComplementares({
             aria-labelledby="complementary-questions-title"
         >
             <div className="complementary-questions__header">
-                <h3 id="complementary-questions-title">
-                    Podemos entender um pouquinho melhor?
+                <h3
+                    id="complementary-questions-title"
+                    ref={titleRef}
+                    tabIndex={titleRef ? -1 : undefined}
+                >
+                    Perguntas complementares
                 </h3>
 
                 <p>
-                    Suas respostas são opcionais e podem ajudar a administração
-                    a compreender melhor o ocorrido.
+                    Se quiser, responda antes de enviar.
                 </p>
             </div>
 
@@ -59,10 +64,6 @@ function PerguntasComplementares({
                     {erroGeral}
                 </p>
             )}
-
-            <p className="complementary-questions__hint">
-                Você também pode enviar a ocorrência sem responder.
-            </p>
         </section>
     )
 }

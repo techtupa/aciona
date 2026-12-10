@@ -1,0 +1,23 @@
+ORB-130 — botões e carregando da nova ocorrência, rodada local — 2026-12-09
+
+Resultado: 10 de 10 casos de tela PASSARAM (5 em 1280 px e 5 em 390 px). Testes do front: 423 de 423; lint e build sem erro. Produção: NÃO EXECUTADO.
+
+Revisão
+- feat/ORB-130-nova-ocorrencia-botoes a partir da develop 93eba3b.
+
+Ambiente
+- Supabase local descartável, CLI 2.122.0, project_id "aciona-hoje-desc" (API 57321, banco 57322), db reset antes de cada execução.
+- API real (server.mjs) sem variáveis OPENAI_*, Vite do próprio checkout e Chrome sem interface. Rotas interceptadas só para atrasar ou devolver 503.
+- Roteiro com playwright-core fora do repositório (~/aciona-pr/orb-130-nova/tela.mjs), morador do Vista.
+
+Casos (1280 e 390 px)
+1. Carregando do condomínio: componente Carregando (progress ligado ao texto), sem role=status, sem rolagem lateral — PASSOU.
+2. Carga do condomínio com 503: mensagem e "Tentar novamente"; a nova tentativa abre o formulário — PASSOU. Foco depois do 503: no body (a mensagem não recebe foco; fora do escopo do card).
+3. Botão principal com aria-disabled (sem o atributo disabled) em "Enviando…"; clique duplo e mais dois cliques forçados: um só POST /ocorrencias — PASSOU.
+4. "Enviar como está" durante a avaliação, com clique duplo: um só POST /ocorrencias — PASSOU. Durante o envio o botão sai da tela.
+5. Envio com 503: mensagem em texto, o botão principal vira "Tentar novamente" com o foco nele, campos continuam preenchidos; a nova tentativa registra — PASSOU.
+
+Teste unitário novo: em avaliando e em enviando, SUBMETER e ENVIAR_COMO_ESTA devolvem o mesmo estado (web/test/fluxo-ocorrencia.test.mjs).
+
+Não executado
+- Leitor de tela, aparelho móvel real, outros navegadores e produção.

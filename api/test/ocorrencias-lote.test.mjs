@@ -12,6 +12,7 @@ const LINHA = {
   numero: 'AC-0001', categoria: null, local: 'Teto', resumo: 'Mancha de água',
   status: 'registrada', origem: 'formulario', criado_em: '2026-11-19T12:00:00Z',
   classificacao: 'a_classificar', categoria_slug: null, sugestao_slug: null, sugestao_nome: null, sugestao_motivo: null,
+  sugestao_prioridade: null, prioridade_motivo: null, prioridade_desatualizada: false,
 };
 const FILA_ESPERADA = {
   condominio_id: 1, papel: 'sindico', pagina: 1, por_pagina: 20, total: 1,
@@ -19,6 +20,8 @@ const FILA_ESPERADA = {
     numero: 'AC-0001', categoria: null, local: 'Teto', resumo: 'Mancha de água',
     status: 'registrada', origem: 'formulario', criado_em: '2026-11-19T12:00:00Z',
     classificacao: { estado: 'a_classificar', sugestao: null, categoria: null },
+    prioridade: { estado: 'indisponivel', nivel: null, nome: null, motivo: null },
+    responsavel: null,
   }],
 };
 const vinculo = (papel = 'sindico') => ({ corpo: [{ papel }] });
@@ -26,7 +29,7 @@ const fila = { cabecalhos: { 'Content-Range': '0-0/1' }, corpo: [LINHA] };
 
 // O lote de uma ocorrência reservada: reserva, estado, relato, catálogo e gravação.
 const LOTE_DE_UMA = [
-  { corpo: [{ numero: 'AC-0042' }] },
+  { corpo: [{ numero: 'AC-0042', tipo: 'categoria', tentativa: 1 }] },
   { corpo: [{ ...LINHA, numero: 'AC-0042' }] },
   { corpo: [{ local: 'Rampa da garagem', descricao: 'O ralo transbordou.' }] },
   { corpo: [{ slug: 'hidraulica', nome: 'Vazamentos e hidráulica' }, { slug: 'outros', nome: 'Outros' }] },
@@ -97,7 +100,7 @@ describe('GET /ocorrencias com a IA ligada: lote de sugestões pendentes', () =>
     assert.deepEqual(await resposta.json(), FILA_ESPERADA);
     await aguardar(() => cenario.supabase.pedidos.length === 7, 'o lote deveria registrar a tentativa');
     assert.deepEqual(JSON.parse(cenario.supabase.pedidos[6].corpo), {
-      p_numero: 'AC-0042', p_slug: null, p_motivo: null, p_modelo: 'modelo-teste',
+      p_numero: 'AC-0042', p_slug: null, p_motivo: null, p_modelo: 'modelo-teste', p_falha: 'temporaria',
     });
   });
 
@@ -136,7 +139,7 @@ describe('GET /ocorrencias com a IA ligada: lote de sugestões pendentes', () =>
   test('sessão recusada no meio do lote: para, sem derrubar a API', async () => {
     cenario.supabase.responder(
       vinculo(), fila,
-      { corpo: [{ numero: 'AC-0042' }, { numero: 'AC-0043' }] },
+      { corpo: [{ numero: 'AC-0042', tipo: 'categoria', tentativa: 1 }, { numero: 'AC-0043', tipo: 'categoria', tentativa: 1 }] },
       { status: 401, corpo: { message: 'JWT expired' } },
     );
     assert.equal((await pedirFila()).status, 200);

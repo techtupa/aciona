@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, test } from 'node:test'
-import { criarOcorrencia, sugerirPerguntas } from '../src/services/api.js'
+import { buscarDetalheDaOcorrencia, criarOcorrencia, sugerirPerguntas } from '../src/services/api.js'
 
 const TOKEN = 'token-de-teste'
 let chamadas
@@ -49,7 +49,10 @@ describe('sugerirPerguntas', () => {
     assert.equal(opcoes.method, 'POST')
     assert.equal(opcoes.headers.Authorization, `Bearer ${TOKEN}`)
     assert.equal(opcoes.headers['Content-Type'], 'application/json')
-    assert.equal(opcoes.signal, controlador.signal)
+    // O sinal enviado junta o de quem chama com o do prazo.
+    assert.equal(opcoes.signal.aborted, false)
+    controlador.abort()
+    assert.equal(opcoes.signal.aborted, true)
     assert.deepEqual(JSON.parse(opcoes.body), {
       condominio_id: 1,
       local: 'Rampa da garagem',
@@ -144,5 +147,22 @@ describe('criarOcorrencia', () => {
       const r = await criarOcorrencia(TOKEN, base)
       assert.deepEqual(r, { ok: false, status, dados: corpo })
     }
+  })
+})
+
+describe('buscarDetalheDaOcorrencia', () => {
+  test('faz GET em /ocorrencias/{numero} com o token', async () => {
+    responder(200, { numero: 'AC-0017' })
+    const r = await buscarDetalheDaOcorrencia(TOKEN, 'AC-0017')
+    assert.match(chamadas[0].url, /\/ocorrencias\/AC-0017$/)
+    assert.equal(chamadas[0].opcoes.method, undefined)
+    assert.equal(chamadas[0].opcoes.headers.Authorization, `Bearer ${TOKEN}`)
+    assert.deepEqual(r, { ok: true, status: 200, dados: { numero: 'AC-0017' } })
+  })
+
+  test('o número que vem da URL vai codificado', async () => {
+    responder(404, { error: 'nao_encontrada' })
+    await buscarDetalheDaOcorrencia(TOKEN, 'a/b?c')
+    assert.match(chamadas[0].url, /\/ocorrencias\/a%2Fb%3Fc$/)
   })
 })

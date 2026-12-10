@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, test } from 'node:test'
 import {
+  buscarMeusCondominios,
   buscarPessoasElegiveis,
   buscarResponsaveis,
   definirResponsavel,
@@ -42,17 +43,45 @@ describe('buscarResponsaveis', () => {
   })
 })
 
-describe('buscarPessoasElegiveis', () => {
-  test('pede a página com por_pagina=100', async () => {
-    responder(200, { pessoas: [] })
-    await buscarPessoasElegiveis(TOKEN, 3, 2)
-    assert.match(chamadas[0].url, /\/condominios\/3\/pessoas-elegiveis\?pagina=2&por_pagina=100$/)
+describe('buscarMeusCondominios', () => {
+  test('sem filtros, não manda parâmetro nenhum', async () => {
+    responder(200, { condominios: [] })
+    await buscarMeusCondominios(TOKEN)
+    assert.match(chamadas[0].url, /\/meus-condominios$/)
+    assert.equal(chamadas[0].opcoes.headers.Authorization, `Bearer ${TOKEN}`)
   })
 
-  test('começa pela página 1 quando não se diz qual', async () => {
+  test('manda o papel e o por_pagina pedidos', async () => {
+    responder(200, { condominios: [] })
+    await buscarMeusCondominios(TOKEN, { papel: 'sindico', porPagina: 1 })
+    assert.match(chamadas[0].url, /\/meus-condominios\?papel=sindico&por_pagina=1$/)
+  })
+
+  test('mais de um papel chega à API separado por vírgula', async () => {
+    responder(200, { condominios: [] })
+    await buscarMeusCondominios(TOKEN, { papel: 'morador,sindico' })
+    const { searchParams } = new URL(chamadas[0].url, 'http://api.teste')
+    assert.deepEqual([...searchParams], [['papel', 'morador,sindico']])
+  })
+})
+
+describe('buscarPessoasElegiveis', () => {
+  test('sem filtros, não manda parâmetro nenhum', async () => {
     responder(200, { pessoas: [] })
     await buscarPessoasElegiveis(TOKEN, 3)
-    assert.match(chamadas[0].url, /pagina=1&por_pagina=100$/)
+    assert.match(chamadas[0].url, /\/condominios\/3\/pessoas-elegiveis$/)
+  })
+
+  test('manda a página, o por_pagina e a área pedidos', async () => {
+    responder(200, { pessoas: [] })
+    await buscarPessoasElegiveis(TOKEN, 3, { pagina: 2, porPagina: 100, areaId: 7 })
+    assert.match(chamadas[0].url, /\/condominios\/3\/pessoas-elegiveis\?pagina=2&por_pagina=100&area_id=7$/)
+  })
+
+  test('parâmetro ausente não vai na URL', async () => {
+    responder(200, { pessoas: [] })
+    await buscarPessoasElegiveis(TOKEN, 3, { porPagina: 1 })
+    assert.match(chamadas[0].url, /\/condominios\/3\/pessoas-elegiveis\?por_pagina=1$/)
   })
 })
 

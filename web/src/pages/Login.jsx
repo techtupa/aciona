@@ -1,11 +1,21 @@
 
-import { useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import Button from '../components/Button'
+import FeedbackMessage from '../components/FeedbackMessage'
 import Input from '../components/Input'
 import Brand from '../components/Brand'
 import { supabase } from '../lib/supabase'
 import { buscarMeusCondominios } from '../services/api'
+import { destinoDaEntrada } from '../login/entrada'
+import {
+  BOTOES,
+  ESTADO_LOGIN,
+  MENSAGENS,
+  botaoDeEntrar,
+  estadoDoAviso,
+  estadoDoErroDeLogin,
+} from '../login/mensagens'
 import hero from '../assets/hero.png'
 import './Login.css'
 import { UserRound, Building2, Eye, EyeOff } from 'lucide-react'
@@ -17,37 +27,61 @@ const CONTAS = {
 
 function Login() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const campoEmail = useRef(null)
   const campoSenha = useRef(null)
+  const botaoOutraConta = useRef(null)
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
   const [senhaVisivel, setSenhaVisivel] = useState(false)
   const [errosCampos, setErrosCampos] = useState({ email: '', senha: '' })
-  const [erro, setErro] = useState('')
+  // Aviso da tela: um dos ESTADO_LOGIN, ou null. Pode vir de outra tela, no state da navegação.
+  const [estado, setEstado] = useState(() => estadoDoAviso(location.state?.aviso))
   const [entrando, setEntrando] = useState(false)
   const [contaEscolhida, setContaEscolhida] = useState(null)
   const [aviso, setAviso] = useState('')
+
+  // O aviso que outra tela mandou já está no estado: limpa o histórico para um reload não mostrá-lo de novo.
+  useEffect(() => {
+    if (location.state?.aviso) navigate(location.pathname, { replace: true, state: null })
+  }, [location.pathname, location.state, navigate])
+
+  // O aviso de prestador leva o foco para o botão que sai dele.
+  useEffect(() => {
+    if (estado === ESTADO_LOGIN.PRESTADOR) botaoOutraConta.current?.focus()
+  }, [estado])
 
   // Preenche só o e-mail: a senha é sempre digitada por quem entra.
   function escolherConta(perfil) {
     setEmail(CONTAS[perfil].email)
     setErrosCampos({ email: '', senha: '' })
-    setErro('')
+    setEstado(null)
     setContaEscolhida(perfil)
     setAviso(`E-mail de ${CONTAS[perfil].nome} preenchido. Digite a senha e use o botão Entrar.`)
     campoSenha.current.focus()
   }
 
-  // Encerra a sessão e mostra o motivo, para ninguém ficar logado sem condomínio.
-  async function falhar(mensagem) {
+  // Encerra a sessão e mostra o motivo, para ninguém ficar logado sem acesso.
+  async function falhar(novoEstado) {
     await supabase.auth.signOut({ scope: 'local' })
     setEntrando(false)
-    setErro(mensagem)
+    setEstado(novoEstado)
+  }
+
+  function usarOutraConta() {
+    setEmail('')
+    setSenha('')
+    setErrosCampos({ email: '', senha: '' })
+    setEstado(null)
+    setContaEscolhida(null)
+    setAviso('')
+    campoEmail.current.focus()
   }
 
   async function handleSubmit(event) {
     event.preventDefault()
     if (entrando) return
-    setErro('')
+    setEstado(null)
 
     const emailValido = event.currentTarget.elements.email.validity.valid && email.trim() !== ''
     const novosErros = {
@@ -64,32 +98,36 @@ function Login() {
     const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: senha })
     if (error) {
       setEntrando(false)
-      setErro(
-        error.status === 400
-          ? 'E-mail ou senha incorretos.'
-          : 'Não foi possível entrar agora. Tente de novo em instantes.',
-      )
-      return
-    }
-
-    const resposta = await buscarMeusCondominios(data.session.access_token)
-    const condominios = resposta.dados?.condominios
-    if (!resposta.ok || !Array.isArray(condominios)) {
-      await falhar('Não foi possível carregar seus condomínios. Tente de novo.')
-      return
-    }
-    if (condominios.length === 0) {
-      await falhar('Sua conta ainda não está ligada a nenhum condomínio. Fale com o síndico.')
+      setEstado(estadoDoErroDeLogin(error))
       return
     }
 
     // O papel decide a primeira tela, e o condomínio vai na URL para a página saber qual abrir,
-    // mesmo depois de recarregar. O síndico começa pelo primeiro condomínio que administra.
-    const doSindico = condominios.find((c) => c.papel === 'sindico')
-    const inicial = doSindico ?? condominios[0]
-    const destino = doSindico ? '/ocorrencias/fila' : '/ocorrencias/nova'
-    navigate(`${destino}?condominio=${inicial.id}`)
+    // mesmo depois de recarregar.
+    const destino = await destinoDaEntrada((papel) =>
+      buscarMeusCondominios(data.session.access_token, { papel, porPagina: 1 }),
+    )
+    if (destino.tipo === 'falha') {
+      await falhar(ESTADO_LOGIN.FALHA)
+      return
+    }
+    if (destino.tipo === 'fila' || destino.tipo === 'formulario') {
+      const rota = destino.tipo === 'fila' ? '/ocorrencias/fila' : '/ocorrencias/nova'
+      navigate(`${rota}?condominio=${destino.condominioId}`)
+      return
+    }
+    // Nos estados de prestador e de acesso indisponível a senha sai da tela; no segundo, o e-mail também.
+    setSenha('')
+    if (destino.tipo === 'sem-acesso') setEmail('')
+    await falhar(destino.tipo === 'aviso-prestador' ? ESTADO_LOGIN.PRESTADOR : ESTADO_LOGIN.SEM_ACESSO)
   }
+
+  const entrar = botaoDeEntrar(estado, entrando)
+
+  // Credenciais incorretas marcam os dois campos e os ligam à mensagem.
+  const camposInvalidos = estado === ESTADO_LOGIN.CREDENCIAIS
+    ? { 'aria-invalid': true, 'aria-describedby': 'login-feedback' }
+    : {}
 
   return (
     <main className="login-page">
@@ -102,6 +140,14 @@ function Login() {
           <p className="login-subtitle">
             Acesse sua conta para continuar.
           </p>
+
+          {estado && (
+            <div className="login-feedback">
+              <FeedbackMessage id="login-feedback" variant={MENSAGENS[estado].variante} title={MENSAGENS[estado].titulo}>
+                {MENSAGENS[estado].texto}
+              </FeedbackMessage>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="login-form" noValidate>
             <Input
@@ -118,6 +164,8 @@ function Login() {
               autoComplete="email"
               required
               error={errosCampos.email}
+              ref={campoEmail}
+              {...camposInvalidos}
             />
 
             <Input
@@ -135,6 +183,7 @@ function Login() {
               required
               error={errosCampos.senha}
               ref={campoSenha}
+              {...camposInvalidos}
               adornment={
                 <button
                   type="button"
@@ -150,11 +199,17 @@ function Login() {
               }
             />
 
-            {erro && <p className="login-error" role="alert">{erro}</p>}
-
-            <Button type="submit" disabled={entrando}>
-              {entrando ? 'Entrando…' : 'Entrar'}
-            </Button>
+            {/* As keys evitam que o React reaproveite o mesmo <button> e troque o type para submit no meio do clique. */}
+            {estado === ESTADO_LOGIN.PRESTADOR ? (
+              <Button key="outra-conta" variant="secondary" onClick={usarOutraConta} ref={botaoOutraConta}>
+                {BOTOES.outraConta}
+              </Button>
+            ) : (
+              // Segue focável durante a entrada; quem impede a segunda é o handleSubmit.
+              <Button key="entrar" type="submit" aria-disabled={entrar.indisponivel || undefined}>
+                {entrar.texto}
+              </Button>
+            )}
           </form>
 
           <div className="login-demo">

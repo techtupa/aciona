@@ -1,0 +1,183 @@
+ORB-116 — corrida entre duas sessões ao encaminhar a mesma ocorrência — 2026-12-07
+
+Objetivo: mostrar, com duas sessões psql de verdade, que o FOR UPDATE na ocorrência deixa passar um só encaminhamento:
+quem chega depois espera, lê o que a primeira gravou e recebe 23505 (outra pessoa), que a API traduz em 409
+responsavel_alterado, ou alterado = false (a mesma pessoa), sem segundo evento. O pgTAP roda numa sessão só e não
+prova isso.
+
+Como foi feito (só num Supabase local descartável: projeto aciona-orb116, contêiner supabase_db_aciona-orb116,
+127.0.0.1:54422; o alvo foi mostrado antes de cada comando):
+  1. Cópia de config.toml, seed.sql, migrations/ e tests/ para uma pasta fora do repositório, com project_id e portas
+     próprios.
+  2. npx --yes supabase@3.4.0 db start --workdir <cópia>
+  3. npx --yes supabase@3.4.0 db reset --local --workdir <cópia>    (as migrações da branch e o seed.sql)
+  4. bash corrida.sh (no fim deste arquivo). Cada sessão é um psql próprio, com a sua transação, como o síndico do
+     Vista (SET LOCAL ROLE authenticated e request.jwt.claims). A S1 começa, chama encaminhar_ocorrencia e segura a
+     transação aberta por 3 s antes do COMMIT; a S2 começa 1 s depois. Cada caso usa uma ocorrência registrada
+     diferente. Não houve preparo: Paulo e Marina já são elegíveis no Vista pelo seed.
+
+Resultado esperado e observado:
+  - A. Pessoas diferentes (AC-0020): a S1 delega para o Paulo (alterado = t). A S2, que pede a Marina às 06:20:54.832,
+    espera a S1 terminar (commit às 06:20:56.836) e é recusada com 23505. A transação dela fecha às 06:20:56.838, 2 ms
+    depois; como houve erro, esse COMMIT é um rollback. Fica um evento, do Paulo.
+  - B. A mesma pessoa (AC-0336): a S1 delega para o Paulo (alterado = t). A S2, que pede às 06:20:57.988, só recebe a
+    resposta às 06:21:00.023, depois do commit da S1 (06:21:00.017), com alterado = f, e faz o commit às 06:21:00.025.
+    Fica um evento.
+  - Nos dois casos a ocorrência termina em_andamento. Em A, os comandos da S2 depois do erro recebem 25P02
+    ("current transaction is aborted"), o esperado numa transação com erro; a API não chega a isso, porque cada chamada
+    da função é uma transação própria.
+
+Limites: não passou pela API (a tradução do 23505 em 409 é dos testes de api/test), e a corrida é a de duas sessões no
+mesmo banco, não de duas instâncias da API. Não cobre Assumir contra Delegar nem uma resolução ao mesmo tempo.
+
+Saída:
+
+    === A. Pessoas diferentes: a S1 delega para o Paulo e a S2 para a Marina (AC-0020)
+    [S1]  marco |     hora     
+    [S1] -------+--------------
+    [S1]  pede  | 06:20:53.823
+    [S1] (1 row)
+    [S1] 
+    [S1]  numero  |    status    |      responsavel      | alterado 
+    [S1] ---------+--------------+-----------------------+----------
+    [S1]  AC-0020 | em_andamento | Paulo Prestador Vista | t
+    [S1] (1 row)
+    [S1] 
+    [S1]    marco   |     hora     
+    [S1] -----------+--------------
+    [S1]  respondeu | 06:20:53.831
+    [S1] (1 row)
+    [S1] 
+    [S1]  marco  |     hora     
+    [S1] --------+--------------
+    [S1]  commit | 06:20:56.836
+    [S1] (1 row)
+    [S1] 
+    [S2]  marco |     hora     
+    [S2] -------+--------------
+    [S2]  pede  | 06:20:54.832
+    [S2] (1 row)
+    [S2] 
+    [S2] ERROR:  23505: Esta ocorrência já tem responsável ou foi resolvida. Atualize e tente de novo.
+    [S2] CONTEXT:  PL/pgSQL function public.encaminhar_ocorrencia(text,uuid) line 35 at RAISE
+    [S2] LOCATION:  exec_stmt_raise, pl_exec.c:3913
+    [S2] ERROR:  25P02: current transaction is aborted, commands ignored until end of transaction block
+    [S2] LOCATION:  exec_simple_query, postgres.c:1141
+    [S2] ERROR:  25P02: current transaction is aborted, commands ignored until end of transaction block
+    [S2] LOCATION:  exec_simple_query, postgres.c:1141
+    [S2]  marco  |     hora     
+    [S2] --------+--------------
+    [S2]  commit | 06:20:56.838
+    [S2] (1 row)
+    [S2] 
+    --- status e histórico depois da corrida:
+     numero  |    status    |      responsavel      |      tipo      
+    ---------+--------------+-----------------------+----------------
+     AC-0020 | em_andamento | Paulo Prestador Vista | encaminhamento
+    (1 row)
+
+
+    === B. A mesma pessoa: as duas delegam para o Paulo (AC-0336)
+    [S1]  marco |     hora     
+    [S1] -------+--------------
+    [S1]  pede  | 06:20:56.971
+    [S1] (1 row)
+    [S1] 
+    [S1]  numero  |    status    |      responsavel      | alterado 
+    [S1] ---------+--------------+-----------------------+----------
+    [S1]  AC-0336 | em_andamento | Paulo Prestador Vista | t
+    [S1] (1 row)
+    [S1] 
+    [S1]    marco   |     hora     
+    [S1] -----------+--------------
+    [S1]  respondeu | 06:20:56.977
+    [S1] (1 row)
+    [S1] 
+    [S1]  marco  |     hora     
+    [S1] --------+--------------
+    [S1]  commit | 06:21:00.017
+    [S1] (1 row)
+    [S1] 
+    [S2]  marco |     hora     
+    [S2] -------+--------------
+    [S2]  pede  | 06:20:57.988
+    [S2] (1 row)
+    [S2] 
+    [S2]  numero  |    status    |      responsavel      | alterado 
+    [S2] ---------+--------------+-----------------------+----------
+    [S2]  AC-0336 | em_andamento | Paulo Prestador Vista | f
+    [S2] (1 row)
+    [S2] 
+    [S2]    marco   |     hora     
+    [S2] -----------+--------------
+    [S2]  respondeu | 06:21:00.023
+    [S2] (1 row)
+    [S2] 
+    [S2]  marco  |     hora     
+    [S2] --------+--------------
+    [S2]  commit | 06:21:00.025
+    [S2] (1 row)
+    [S2] 
+    --- status e histórico depois da corrida:
+     numero  |    status    |      responsavel      |      tipo      
+    ---------+--------------+-----------------------+----------------
+     AC-0336 | em_andamento | Paulo Prestador Vista | encaminhamento
+    (1 row)
+
+corrida.sh:
+
+    #!/usr/bin/env bash
+    # Corrida entre duas sessões psql no banco descartável aciona-orb116 (127.0.0.1:54422).
+    # Cada sessão é um psql próprio, com a sua transação, como o síndico do Vista.
+    BANCO=supabase_db_aciona-orb116
+    PSQL="docker exec -i $BANCO psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=0"
+    SINDICO='{"sub":"00000000-0000-0000-0000-0000000000a2","role":"authenticated"}'
+    PAULO=00000000-0000-0000-0000-0000000000a7
+    MARINA=00000000-0000-0000-0000-0000000000a1
+
+    # as duas ocorrências do Vista ainda registradas mais antigas, uma por caso
+    mapfile -t NUMEROS < <($PSQL -At -c "SELECT formatar_numero(o.id) FROM ocorrencias o
+      JOIN condominios c ON c.id = o.condominio_id
+      WHERE c.nome = 'Vista' AND o.status = 'registrada' ORDER BY o.id LIMIT 2")
+    [ "${#NUMEROS[@]}" -eq 2 ] || { echo "faltam ocorrências registradas"; exit 1; }
+
+    # sessao <nome> <segundos antes do COMMIT> <chamada SQL>
+    sessao() {
+      $PSQL <<SQL 2>&1 | sed "s/^/[$1] /"
+    \set VERBOSITY verbose
+    BEGIN;
+    SET LOCAL ROLE authenticated;
+    \o /dev/null
+    SELECT set_config('request.jwt.claims', '$SINDICO', true);
+    \o
+    SELECT 'pede' AS marco, to_char(clock_timestamp(), 'HH24:MI:SS.MS') AS hora;
+    $3
+    SELECT 'respondeu' AS marco, to_char(clock_timestamp(), 'HH24:MI:SS.MS') AS hora;
+    \o /dev/null
+    SELECT pg_sleep($2);
+    \o
+    COMMIT;
+    SELECT 'commit' AS marco, to_char(clock_timestamp(), 'HH24:MI:SS.MS') AS hora;
+    SQL
+    }
+
+    # chamada <numero> <pessoa>
+    chamada() {
+      echo "SELECT numero, status, responsavel ->> 'nome_completo' AS responsavel, alterado FROM encaminhar_ocorrencia('$1', '$2');"
+    }
+
+    # cenario <titulo> <numero> <pessoa da S1> <pessoa da S2>
+    cenario() {
+      echo; echo "=== $1 ($2)"
+      sessao S1 3 "$(chamada "$2" "$3")" &
+      sleep 1
+      sessao S2 0 "$(chamada "$2" "$4")" &
+      wait
+      echo "--- status e histórico depois da corrida:"
+      $PSQL -c "SELECT formatar_numero(o.id) AS numero, o.status, p.nome_completo AS responsavel, e.tipo
+        FROM ocorrencias o JOIN eventos_ocorrencia e ON e.ocorrencia_id = o.id JOIN perfis p ON p.id = e.responsavel_id
+        WHERE formatar_numero(o.id) = '$2' ORDER BY e.id"
+    }
+
+    cenario "A. Pessoas diferentes: a S1 delega para o Paulo e a S2 para a Marina" "${NUMEROS[0]}" "$PAULO" "$MARINA"
+    cenario "B. A mesma pessoa: as duas delegam para o Paulo" "${NUMEROS[1]}" "$PAULO" "$PAULO"

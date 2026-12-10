@@ -23,6 +23,7 @@ Revise o PR #nn, do card ORB-nn.
 3. Confira se o PR cumpre cada critério e não faz mais do que o card pede.
 4. Se uma rota mudou, confira se o api/CONTRATOS.md mudou junto e bate com o código e os testes.
 5. Confira se há teste novo para a regra nova e se ele falharia sem a mudança.
-6. Procure no diff segredo e service_role.
-7. Responda com o que está certo, o que precisa mudar (arquivo e linha) e o que é só sugestão.
+6. Confira o resultado do CI no PR: se a pasta alterada tem check (web/ → "Validar front", api/ → "Validar API", supabase/ → "Validar banco"), veja se rodou e se está verde. Check vermelho ou ausente vira "precisa mudar"; não aceite o "testes: X de X" do template no lugar dele.
+7. Procure no diff segredo e service_role.
+8. Responda com o que está certo, o que precisa mudar (arquivo e linha) e o que é só sugestão.
 ```

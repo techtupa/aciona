@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { CATEGORIAS } from './catalogo.mjs';
+import { CATEGORIAS, PESOS_PRIORIDADE } from './catalogo.mjs';
 
 const pasta = new URL('../supabase/migrations/', import.meta.url);
 const criacao = '20261117181303_criar_categorias.sql';
@@ -24,4 +24,14 @@ test('nenhuma migração posterior inclui, apaga ou renomeia categorias', () => 
     assert.doesNotMatch(sql, /DELETE\s+FROM\s+(public\.)?categorias\b/i, arquivo);
     assert.doesNotMatch(sql, /UPDATE\s+(public\.)?categorias\b[^;]*\bSET\s+(nome|slug)\b/i, arquivo);
   }
+});
+
+// ORB-119: os pesos da avaliação da prioridade são os da migração (sem UPDATE, o peso é o padrão 0).
+test('os pesos de prioridade da avaliação batem com a migração', () => {
+  const sql = readFileSync(new URL('20261207204357_peso_prioridade.sql', pasta), 'utf8');
+  const doBanco = Object.fromEntries(CATEGORIAS.map(({ slug }) => [slug, 0]));
+  for (const [, peso, lista] of sql.matchAll(/UPDATE categorias SET peso_prioridade = (\d) WHERE slug IN \(([^)]+)\)/g)) {
+    for (const [, slug] of lista.matchAll(/'([^']+)'/g)) doBanco[slug] = Number(peso);
+  }
+  assert.deepEqual(PESOS_PRIORIDADE, doBanco);
 });

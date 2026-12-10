@@ -45,11 +45,12 @@
     gap: 20px;
 }
 
-.login-error {
-    margin: 0;
-    color: var(--color-error);
-    font-size: 14px;
-    font-weight: 600;
+.login-feedback {
+    margin-bottom: var(--spacing-20);
+}
+
+.login-feedback .feedback-message {
+    margin-top: 0;
     text-align: left;
 }
 

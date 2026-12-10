@@ -1,0 +1,68 @@
+ORB-118 — Assumir e Delegar pela API, rodada local — 2026-12-08
+
+Objetivo: conferir, na API real e contra um banco local, o encaminhamento das ocorrências (história ORB-20): assumir, delegar,
+responsável e histórico, sugestão por categoria, acesso entre condomínios e papéis, concorrência e reenvio.
+
+Resultado: 13 casos PASSARAM, nenhum FALHOU e 1 NÃO EXECUTADO (caso 7, sem IA no local). Roteiro com código de saída 0.
+pgTAP: 41 arquivos, 793 testes, PASS.
+
+As rodadas de tela e de produção NÃO foram feitas: ficam para depois do #78 e da publicação.
+
+Revisão
+- feat/ORB-118-integracao-encaminhamento em 88950ad, a partir da origin/develop em f2817f4, com a árvore limpa.
+
+Ambiente
+- Supabase local descartável, CLI 2.122.0, project_id "aciona-orb118-desc", numa cópia de supabase/ fora do repositório; no config.toml
+  da cópia mudam só o project_id e as portas (API 56321, banco 56322). supabase start sem os serviços que a rodada não usa.
+  29 migrações e o seed, sem erro. Parado no fim com stop --no-backup.
+- API: api/teste-encaminhamento.mjs sobe o server.mjs numa porta livre de 127.0.0.1, sem IA, com Node 24.16.0. Chamada direta, sem navegador.
+- Eventos do histórico contados por psql, em transação só de leitura.
+- Contas do seed: morador.vista, sindico.vista, sindico.aurora, prestador.ativo e prestador.eletrica, todas @teste.local.
+  Senha e tokens não aparecem aqui.
+
+pgTAP, antes do roteiro
+- Com o seed da origin/develop e o teste 19 desta branch: FAIL, 8 das 19 asserções do 19_seed_perfis (1 a 3, 11 e 16 a 19), por falta
+  da conta do João. Nenhum outro arquivo falhou.
+- Com o seed desta branch, depois de supabase db reset: PASS, 41 arquivos, 793 testes.
+
+Estado de partida (seed recém-aplicado; conferido pelo caso 0)
+- Elegíveis do Vista: João Lima (prestador, Elétrica), Marina Moradora Vista (moradora, Jardinagem e áreas externas) e Paulo Prestador
+  Vista (prestador, conta bloqueada, Elétrica e Hidráulica).
+- Responsáveis do Vista: Elétrica com o Paulo; Hidráulica e Geral e triagem sem responsável.
+
+Ocorrências de teste (registradas pela moradora no Vista, descrição "Teste ORB-118: …")
+- AC-0469 a AC-0477. O número vem da sequência do banco: a "AC-0104" do card, a lâmpada no hall, é a AC-0469 nesta rodada.
+- Do seed: AC-0031 (em atendimento, sem responsável, caso 12) e AC-0020 (de outra pessoa, caso 9).
+
+Casos
+0.  Logins e estado de partida — PASSOU.
+1.  Lâmpada no hall delegada ao João (AC-0469) — PASSOU: relida, em atendimento, responsável João, autor Sérgio, data e 1 evento;
+    a fila do síndico mostra o responsável.
+2.  Assumir (AC-0470) — PASSOU: o nome vem do GET /meu-perfil ("Sérgio Síndico Vista"); em atendimento, responsável Sérgio, 1 evento.
+3.  Categoria confirmada e sugestão aceita (AC-0471) — PASSOU: sugestão e responsável Paulo, com a conta bloqueada; 1 evento.
+4.  Confirmar e trocar a categoria sem encaminhar (AC-0472) — PASSOU: a sugestão vai de Elétrica com o Paulo a Hidráulica sem
+    responsável; continua registrada, sem responsável e sem evento.
+5.  Lista paginada de pessoas elegíveis (por_pagina=1, Elétrica primeiro) — PASSOU: João, Paulo e depois Marina, com as áreas de cada um.
+6a. Hidráulica, sem responsável (AC-0473) — PASSOU: quem atende a área vem primeiro; delegada à Marina, que não a atende.
+6b. "Outros", Geral e triagem sem responsável (AC-0474) — PASSOU: lista em ordem de nome, ninguém primeiro; delegada à Marina.
+6c. Sem categoria decidida nem sugerida (AC-0475) — PASSOU: lista em ordem de nome; delegada ao João.
+7.  Só com a sugestão de categoria da IA — NÃO EXECUTADO: o ambiente local não tem a IA configurada. Nenhuma ocorrência criada.
+8.  Vista × Aurora (AC-0472) — PASSOU: o síndico do Aurora recebe 404 no GET e no PUT; delegar à moradora do Aurora responde 400
+    dados_invalidos; a ocorrência não muda. A lista do Vista não traz gente do Aurora.
+9.  Papéis — PASSOU: a moradora recebe 403 na que registrou (AC-0472) e 404 na de outra pessoa (AC-0020); o prestador de conta ativa
+    (AC-0472) e o João, responsável pela AC-0469, recebem 404; a fila da moradora (7 itens) não traz a chave "responsavel".
+10. Dois PUT em paralelo para pessoas diferentes (AC-0476) — PASSOU: 200 (João) e 409 responsavel_alterado (Marina); assumir depois
+    também dá 409 e nada muda; 1 evento.
+11. Dois PUT iguais em paralelo (AC-0477) — PASSOU: os dois 200, um com alterado true e o outro false; 1 evento.
+12. Ocorrência do seed em atendimento, sem responsável (AC-0031) — PASSOU: aceita o encaminhamento, o status não muda; 1 evento.
+
+Limites
+- Casos 10 e 11: o roteiro envia os dois pedidos juntos, mas não prova que eles se cruzaram dentro do banco. A corrida com duas sessões
+  psql está em docs/evidencias/2026-12-07-orb-116-corrida-encaminhamento.txt.
+- Caso 8: o card cita uma pessoa elegível do Aurora que só existe em produção; no local, a moradora do Aurora não tem área.
+
+Não executado
+- Caso 7 (acima).
+- Tela, para depois do #78: detalhe pela fila no desktop e em 390 px, alternar Assumir e Delegar sem mudar a rolagem, Voltar para a fila,
+  ocorrência resolvida sem as ações, falha que preserva a escolha, duas abas, duplo clique e teclado.
+- Produção, para depois da publicação.

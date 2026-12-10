@@ -106,6 +106,32 @@ async function sugerirCategoria(request, response, parametros, { numero }) {
     return;
   }
   sendJson(response, 200, resultado.resposta);
+
+  // ORB-119: com a categoria já respondida (sugerida, decidida ou a_classificar), pede a prioridade, que lê a
+  // categoria que vale. Fica aqui, e não no serviço, para o lote da fila (ORB-98) não encadear. O resultado
+  // não muda a resposta: falha vai só para o log.
+  servico.sugerirPrioridade(token, numero, { origem: 'rota_categoria' })
+    .then((prioridade) => {
+      if (prioridade.falha) console.error('Prioridade encadeada: falha em', numero, prioridade.falha);
+    })
+    .catch((erro) => console.error('Prioridade encadeada: erro inesperado.', erro?.message));
+}
+
+// ORB-95: POST /ocorrencias/{numero}/sugestao-prioridade — a rota de categoria já encadeia a prioridade
+// (ORB-119); esta continua para pedir de novo (ORB-102) e para os testes. Sem corpo: a API lê relato,
+// complementos e a categoria que vale do banco, pede a prioridade à IA e grava.
+async function sugerirPrioridade(request, response, parametros, { numero }) {
+  const token = lerToken(request);
+  if (!token) {
+    sendJson(response, 401, SEM_LOGIN);
+    return;
+  }
+  const resultado = await servico.sugerirPrioridade(token, numero);
+  if (resultado.falha) {
+    responderFalha(response, resultado);
+    return;
+  }
+  sendJson(response, 200, resultado.resposta);
 }
 
 // ORB-87: PATCH /ocorrencias/{numero}/categoria — o síndico confirma ou corrige: { "categoria": "<slug>" }.
@@ -128,6 +154,77 @@ async function classificarOcorrencia(request, response, parametros, { numero }) 
   sendJson(response, 200, resultado.resposta);
 }
 
+// ORB-120: GET /ocorrencias/{numero} — o relato completo e os complementos, para o síndico.
+async function consultarOcorrencia(request, response, parametros, { numero }) {
+  const token = lerToken(request);
+  if (!token) {
+    sendJson(response, 401, SEM_LOGIN);
+    return;
+  }
+  const resultado = await servico.consultarDetalhe(token, numero);
+  if (resultado.falha) {
+    responderFalha(response, resultado);
+    return;
+  }
+  sendJson(response, 200, resultado.resposta);
+}
+
+// ORB-116: GET /ocorrencias/{numero}/encaminhamento — o responsável atual e quem encaminhou, para o síndico.
+async function consultarEncaminhamento(request, response, parametros, { numero }) {
+  const token = lerToken(request);
+  if (!token) {
+    sendJson(response, 401, SEM_LOGIN);
+    return;
+  }
+  const resultado = await servico.consultarEncaminhamento(token, numero);
+  if (resultado.falha) {
+    responderFalha(response, resultado);
+    return;
+  }
+  sendJson(response, 200, resultado.resposta);
+}
+
+// ORB-116: PUT /ocorrencias/{numero}/encaminhamento — { "acao": "assumir" } ou
+// { "acao": "delegar", "usuario_id": "<uuid>" }.
+async function encaminharOcorrencia(request, response, parametros, { numero }) {
+  const token = lerToken(request);
+  if (!token) {
+    sendJson(response, 401, SEM_LOGIN);
+    return;
+  }
+  const lido = await lerJson(request);
+  if (lido.erro) {
+    sendJson(response, lido.erro, lido.corpo);
+    return;
+  }
+  const resultado = await servico.encaminhar(token, numero, lido.dados);
+  if (resultado.falha) {
+    responderFalha(response, resultado);
+    return;
+  }
+  sendJson(response, 200, resultado.resposta);
+}
+
+// ORB-133: POST /ocorrencias/{numero}/conclusao — { "nota": "..." }. O síndico ou o responsável conclui.
+async function concluirOcorrencia(request, response, parametros, { numero }) {
+  const token = lerToken(request);
+  if (!token) {
+    sendJson(response, 401, SEM_LOGIN);
+    return;
+  }
+  const lido = await lerJson(request);
+  if (lido.erro) {
+    sendJson(response, lido.erro, lido.corpo);
+    return;
+  }
+  const resultado = await servico.concluir(token, numero, lido.dados);
+  if (resultado.falha) {
+    responderFalha(response, resultado);
+    return;
+  }
+  sendJson(response, 200, resultado.resposta);
+}
+
 export const rotaOcorrencias = {
   caminho: '/ocorrencias',
   metodos: { GET: listarOcorrencias, POST: registrarOcorrencia },
@@ -138,12 +235,32 @@ export const rotaSugestaoPerguntas = {
   metodos: { POST: sugerirPerguntas },
 };
 
+export const rotaDetalhe = {
+  caminho: '/ocorrencias/:numero',
+  metodos: { GET: consultarOcorrencia },
+};
+
 export const rotaSugestaoCategoria = {
   caminho: '/ocorrencias/:numero/sugestao-categoria',
   metodos: { POST: sugerirCategoria },
 };
 
+export const rotaSugestaoPrioridade = {
+  caminho: '/ocorrencias/:numero/sugestao-prioridade',
+  metodos: { POST: sugerirPrioridade },
+};
+
 export const rotaCategoria = {
   caminho: '/ocorrencias/:numero/categoria',
   metodos: { PATCH: classificarOcorrencia },
+};
+
+export const rotaEncaminhamento = {
+  caminho: '/ocorrencias/:numero/encaminhamento',
+  metodos: { GET: consultarEncaminhamento, PUT: encaminharOcorrencia },
+};
+
+export const rotaConclusao = {
+  caminho: '/ocorrencias/:numero/conclusao',
+  metodos: { POST: concluirOcorrencia },
 };
