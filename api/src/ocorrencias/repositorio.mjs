@@ -17,10 +17,10 @@ export const repositorioOcorrencias = {
       + `&condominio_id=eq.${condominioId}${semAgrupados ? '&incidente_id=is.null' : ''}&order=criado_em.desc,id.desc`,
     token, { paginacao }),
 
-  // ORB-144: relatos próprios do morador, sem colunas de triagem nem subconsultas do síndico.
-  // O id fica só interno para cruzar com andamento_das_ocorrencias.
+  // ORB-144: relatos próprios do morador num condomínio, ordenados pela última atualização (desempate por id).
+  // Sem select de propósito: o PostgREST precisa de id e ultima_atualizacao para ordenar; o serviço retira o id.
   listarProprias: (token, condominioId, paginacao) => consultar(
-    `fila_ocorrencias?select=id,numero,local,resumo,status,criado_em&condominio_id=eq.${condominioId}&order=criado_em.desc,id.desc`,
+    `rpc/minhas_ocorrencias?p_condominio_id=${condominioId}&order=ultima_atualizacao.desc,id.desc`,
     token, { paginacao }),
 
   // ORB-144: última atualização (encaminhamento/conclusão ou criado_em) e conclusão dos relatos próprios.

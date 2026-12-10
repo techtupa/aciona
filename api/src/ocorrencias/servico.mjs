@@ -296,21 +296,15 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       const { papel } = vinculo.dados[0];
       if (!PAPEIS_DE_OCORRENCIA.includes(papel)) return { falha: 'sem_acesso' };
 
-      // 2. Morador (ORB-144): só os relatos próprios, sem triagem, com ultima_atualizacao de andamento_das_ocorrencias.
+      // 2. Morador (ORB-144): só os relatos próprios, ordenados por ultima_atualizacao, sem id nem triagem.
       if (papel === 'morador') {
         const fila = await repositorio.listarProprias(token, condominioId, paginacao);
         if (fila.falha) return fila;
-        if (fila.dados.length === 0) return { papel, total: fila.total, ocorrencias: [] };
-        const andamento = await repositorio.buscarAndamento(token, fila.dados.map((linha) => linha.id));
-        if (andamento.falha) return andamento;
-        const porId = new Map(andamento.dados.map((item) => [item.id, item]));
-        const ocorrencias = [];
-        for (const { id, numero, local, resumo, status, criado_em } of fila.dados) {
-          const item = porId.get(id);
-          if (!item) return { falha: 'falha_consulta' };
-          ocorrencias.push({ numero, local, resumo, status, criado_em, ultima_atualizacao: item.ultima_atualizacao });
-        }
-        return { papel, total: fila.total, ocorrencias };
+        return {
+          papel,
+          total: fila.total,
+          ocorrencias: fila.dados.map(({ id, ...item }) => item),
+        };
       }
 
       // 3. A fila do síndico. ORB-91: vê os relatos agrupados no bloco do incidente, não na lista.

@@ -28,9 +28,11 @@ const vinculo = (papel = 'sindico') => ({ corpo: [{ papel }] });
 const fila = { cabecalhos: { 'Content-Range': '0-0/1' }, corpo: [LINHA] };
 const filaMorador = {
   cabecalhos: { 'Content-Range': '0-0/1' },
-  corpo: [{ id: 1, numero: 'AC-0001', local: 'Teto', resumo: 'Mancha de água', status: 'registrada', criado_em: '2026-11-19T12:00:00Z' }],
+  corpo: [{
+    id: 1, numero: 'AC-0001', local: 'Teto', resumo: 'Mancha de água',
+    status: 'registrada', criado_em: '2026-11-19T12:00:00Z', ultima_atualizacao: '2026-11-19T12:00:00Z',
+  }],
 };
-const andamentoMorador = { corpo: [{ id: 1, ultima_atualizacao: '2026-11-19T12:00:00Z', conclusao: null }] };
 
 // O lote de uma ocorrência reservada: reserva, estado, relato, catálogo e gravação.
 const LOTE_DE_UMA = [
@@ -110,11 +112,11 @@ describe('GET /ocorrencias com a IA ligada: lote de sugestões pendentes', () =>
   });
 
   test('morador: a fila responde e nenhum lote é aberto', async () => {
-    cenario.supabase.responder(vinculo('morador'), filaMorador, andamentoMorador);
+    cenario.supabase.responder(vinculo('morador'), filaMorador);
     const resposta = await pedirFila();
     assert.equal((await resposta.json()).papel, 'morador');
     await pausa(150);
-    assert.deepEqual(caminhos(cenario.supabase), ['vinculos', 'fila_ocorrencias', 'rpc/andamento_das_ocorrencias']);
+    assert.deepEqual(caminhos(cenario.supabase), ['vinculos', 'rpc/minhas_ocorrencias']);
     assert.equal(ia.pedidos.length, 0);
   });
 
@@ -154,7 +156,7 @@ describe('GET /ocorrencias com a IA ligada: lote de sugestões pendentes', () =>
     assert.equal(ia.pedidos.length, 0);
 
     // a API continua de pé
-    cenario.supabase.responder(vinculo('morador'), filaMorador, andamentoMorador);
+    cenario.supabase.responder(vinculo('morador'), filaMorador);
     assert.equal((await pedirFila()).status, 200);
   });
 });
