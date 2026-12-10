@@ -11,9 +11,8 @@ const BASE_SELECT = 'fila_ocorrencias?select=numero,categoria,local,resumo,statu
   + 'classificacao,categoria_slug,sugestao_slug,sugestao_nome,sugestao_motivo,'
   + 'sugestao_prioridade,prioridade_motivo,prioridade_desatualizada';
 // ORB-91: o síndico não recebe os relatos que estão num incidente; o filtro é da consulta, não da view.
-// ORB-135: só o síndico recebe prioridade_vigente e ordenação por peso_vigente; para o morador, nada muda.
 const FILA = `${BASE_SELECT},prioridade_vigente,prioridade_origem,responsavel&condominio_id=eq.1&incidente_id=is.null&order=peso_vigente.desc,criado_em.desc,id.desc`;
-const FILA_MORADOR = `${BASE_SELECT},responsavel&condominio_id=eq.1&order=criado_em.desc,id.desc`;
+const FILA_MORADOR = 'rpc/minhas_ocorrencias?p_condominio_id=1&order=ultima_atualizacao.desc,id.desc';
 
 describe('GET /ocorrencias', () => {
   let cenario;
@@ -70,13 +69,68 @@ describe('GET /ocorrencias', () => {
     conferirPedido(cenario.supabase.pedidos[1], `${FILA}&limit=20&offset=0`, { contagem: true });
   });
 
-  test('o morador não recebe a chave prioridade_vigente nem responsavel, nem nulas', async () => {
-    cenario.supabase.responder({ corpo: [{ papel: 'morador' }] }, { cabecalhos: { 'Content-Range': '0-1/2' }, corpo: linhas });
+  const morador = { corpo: [{ papel: 'morador' }] };
+  const linhasMorador = [{
+    id: 1, numero: 'AC-0001', local: 'Rampa', resumo: 'Água na rampa',
+    status: 'resolvida', criado_em: '2026-11-19T12:00:00Z', ultima_atualizacao: '2026-11-20T16:20:00Z',
+  }, {
+    id: 2, numero: 'AC-0002', local: 'Portão', resumo: 'Portão travando',
+    status: 'em_andamento', criado_em: '2026-11-20T12:00:00Z', ultima_atualizacao: '2026-11-20T14:10:00Z',
+  }];
+  const ocorrenciasMorador = [
+    {
+      numero: 'AC-0001', local: 'Rampa', resumo: 'Água na rampa',
+      status: 'resolvida', criado_em: '2026-11-19T12:00:00Z', ultima_atualizacao: '2026-11-20T16:20:00Z',
+    },
+    {
+      numero: 'AC-0002', local: 'Portão', resumo: 'Portão travando',
+      status: 'em_andamento', criado_em: '2026-11-20T12:00:00Z', ultima_atualizacao: '2026-11-20T14:10:00Z',
+    },
+  ];
+
+  test('morador: consulta minhas_ocorrencias com ordem por ultima_atualizacao e responde sem id nem triagem', async () => {
+    cenario.supabase.responder(morador, { cabecalhos: { 'Content-Range': '0-1/2' }, corpo: linhasMorador });
     await conferirJson(await pedirFila(), 200, {
-      condominio_id: 1, papel: 'morador', pagina: 1, por_pagina: 20, total: 2,
-      ocorrencias: ocorrencias.map(({ prioridade_vigente, responsavel, ...item }) => item),
+      condominio_id: 1, papel: 'morador', pagina: 1, por_pagina: 20, total: 2, ocorrencias: ocorrenciasMorador,
     });
+    assert.equal(cenario.supabase.pedidos.length, 2);
     conferirPedido(cenario.supabase.pedidos[1], `${FILA_MORADOR}&limit=20&offset=0`, { contagem: true });
+  });
+
+  test('morador: a fila não expõe prioridade_vigente mesmo se a consulta devolver o campo', async () => {
+    cenario.supabase.responder(morador, {
+      cabecalhos: { 'Content-Range': '0-0/1' }, corpo: [{ ...linhasMorador[0], prioridade_vigente: 'alta' }],
+    });
+    await conferirJson(await pedirFila(), 200, {
+      condominio_id: 1, papel: 'morador', pagina: 1, por_pagina: 20, total: 1, ocorrencias: [ocorrenciasMorador[0]],
+    });
+  });
+
+  test('morador: repassa paginação para minhas_ocorrencias', async () => {
+    cenario.supabase.responder(morador, { cabecalhos: { 'Content-Range': '5-6/7' }, corpo: linhasMorador });
+    await conferirJson(await pedirFila('condominio_id=1&pagina=2&por_pagina=5'), 200, {
+      condominio_id: 1, papel: 'morador', pagina: 2, por_pagina: 5, total: 7, ocorrencias: ocorrenciasMorador,
+    });
+    assert.equal(cenario.supabase.pedidos.length, 2);
+    conferirPedido(cenario.supabase.pedidos[1], `${FILA_MORADOR}&limit=5&offset=5`, { contagem: true });
+  });
+
+  test('morador: página vazia devolve lista vazia', async () => {
+    cenario.supabase.responder(morador, { cabecalhos: { 'Content-Range': '*/0' }, corpo: [] });
+    await conferirJson(await pedirFila(), 200, {
+      condominio_id: 1, papel: 'morador', pagina: 1, por_pagina: 20, total: 0, ocorrencias: [],
+    });
+    assert.equal(cenario.supabase.pedidos.length, 2);
+  });
+
+  test('morador: página além da última (PGRST103) devolve lista vazia com total', async () => {
+    cenario.supabase.responder(morador, {
+      status: 416, cabecalhos: { 'Content-Range': '*/2' }, corpo: { code: 'PGRST103' },
+    });
+    await conferirJson(await pedirFila('condominio_id=1&pagina=999'), 200, {
+      condominio_id: 1, papel: 'morador', pagina: 999, por_pagina: 20, total: 2, ocorrencias: [],
+    });
+    assert.equal(cenario.supabase.pedidos.length, 2);
   });
 
   test('repassa a paginação pedida ao banco', async () => {
@@ -131,7 +185,11 @@ describe('GET /ocorrencias', () => {
     assert.equal(cenario.supabase.pedidos.length, 1);
   });
 
-  for (const [consulta, antes] of [['do vínculo', []], ['da fila', [vinculado]]]) {
+  for (const [consulta, antes] of [
+    ['do vínculo', []],
+    ['da fila', [vinculado]],
+    ['da lista do morador', [morador]],
+  ]) {
     for (const [nome, retorno] of SESSAO_RECUSADA) {
       test(`sessão expirada na consulta ${consulta} (${nome}) responde 401`, async () => {
         cenario.supabase.responder(...antes, retorno);

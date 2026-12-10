@@ -1,7 +1,7 @@
-// Roteiro ponta a ponta do ORB-122 (história ORB-110) contra o Supabase LOCAL, com as contas do seed.
-// Registra relatos fictícios no Vista ("Teste ORB-122: …") com 0, 1 e 2 complementos, como moradora e como
-// síndico, e confere o detalhe pela API: texto integral, ordem dos pares, quem registrou e quem não tem acesso.
-// Termina com código 1 se algum caso falhar.
+// Roteiro ponta a ponta do ORB-122 (história ORB-110) e do ORB-144 (consulta do morador) contra o Supabase LOCAL,
+// com as contas do seed. Registra relatos fictícios no Vista ("Teste ORB-122: …") com 0, 1 e 2 complementos, como
+// moradora e como síndico, e confere o detalhe pela API: texto integral, ordem dos pares, quem registrou, o recorte
+// do morador que registrou e quem não tem acesso. Termina com código 1 se algum caso falhar.
 //
 // O script sobe a própria API (server.mjs, numa porta livre), sem IA: o registro aceita os pares sem chamá-la.
 //
@@ -156,6 +156,7 @@ async function conferirDetalhe({ numero, descricao, local, complementos }, autor
   const { criado_em: criadoEm, historico, ...resto } = corpo;
   assert.ok(!Number.isNaN(Date.parse(criadoEm)), 'O detalhe precisa ter a data do registro.');
   assert.deepEqual(resto, {
+    papel: 'sindico',
     numero,
     condominio_id: condominioId,
     condominio: 'Vista',
@@ -219,13 +220,27 @@ await caso('6. o síndico do Aurora recebe 404, igual a um número que não exis
   assert.deepEqual(inexistente, doVista);
 });
 
-await caso('7. moradora: 403 na que ela registrou e 404 na de outra pessoa', async () => {
+await caso('7. moradora: 200 na que ela registrou, só com os campos de consulta, e 404 na de outra pessoa', async () => {
   const propria = await consultar(registros.A.numero, tokens.morador);
   const alheia = await consultar(registros.D.numero, tokens.morador);
   detalhe(`${registros.A.numero}: ${propria.status} ${JSON.stringify(propria.corpo)} | ${registros.D.numero}: ${alheia.status}`);
-  assert.deepEqual(propria, {
-    status: 403, corpo: { error: 'sem_acesso', mensagem: 'Sua conta não tem acesso a este condomínio.' },
+  assert.equal(propria.status, 200);
+  const { criado_em: criadoEm, ultima_atualizacao: ultimaAtualizacao, ...resto } = propria.corpo;
+  assert.ok(!Number.isNaN(Date.parse(criadoEm)), 'O detalhe do morador precisa ter a data do registro.');
+  assert.equal(ultimaAtualizacao, criadoEm, 'Sem eventos, ultima_atualizacao deve ser o criado_em.');
+  assert.deepEqual(resto, {
+    papel: 'morador',
+    numero: registros.A.numero,
+    condominio_id: condominioId,
+    condominio: 'Vista',
+    local: registros.A.local,
+    resumo: registros.A.descricao.slice(0, 120),
+    status: 'registrada',
+    conclusao: null,
   });
+  for (const interno of ['descricao', 'complementos', 'registrado_por', 'historico']) {
+    assert.equal(Object.hasOwn(propria.corpo, interno), false, `Não deveria expor ${interno} ao morador.`);
+  }
   assert.deepEqual(alheia, { status: 404, corpo: NAO_ENCONTRADA });
 });
 

@@ -77,13 +77,13 @@ function NovaOcorrencia() {
     const perguntasTituloRef = useRef(null)
     const confirmacaoTituloRef = useRef(null)
     const etapaAnteriorRef = useRef(estado.etapa)
+    const [focoErro, setFocoErro] = useState(null)
     const avaliandoRef = useRef(false)
     const enviandoRef = useRef(false)
     const avaliacaoAbortRef = useRef(null)
     const avaliacaoSeqRef = useRef(0)
     const envioSeqRef = useRef(0)
     const montadoRef = useRef(true)
-    const focarErroServidorRef = useRef(false)
 
     useEffect(() => {
         const entrouNasPerguntas =
@@ -98,11 +98,10 @@ function NovaOcorrencia() {
     }, [estado.etapa, vista.mostrandoPerguntas])
 
     useEffect(() => {
-        if (!focarErroServidorRef.current) return
-
-        focarErroServidorRef.current = false
-        focarPrimeiroCampoInvalido(formRef.current, estado.errosCampos)
-    }, [estado.errosCampos])
+        if (focoErro) {
+            focarPrimeiroCampoInvalido(formRef.current, focoErro.errosCampos)
+        }
+    }, [focoErro])
 
     useEffect(() => {
         if (estado.numeroConfirmado) {
@@ -295,8 +294,6 @@ function NovaOcorrencia() {
                 // a ocorrência fica "a classificar" e o síndico escolhe. Vale também para o reenvio (ja_existia),
                 // porque a primeira resposta pode ter se perdido antes deste pedido.
                 sugerirCategoria(token, numero)
-            } else if (resposta.status === 400) {
-                focarErroServidorRef.current = true
             }
 
             dispatch({
@@ -304,6 +301,10 @@ function NovaOcorrencia() {
                 envioId: pedido.id,
                 resposta,
             })
+
+            if (resposta.status === 400 && resposta.dados?.campos) {
+                setFocoErro({ errosCampos: resposta.dados.campos })
+            }
         } catch {
             if (!montadoRef.current || envioSeqRef.current !== seq) return
             dispatch({
@@ -365,14 +366,15 @@ function NovaOcorrencia() {
         const acaoResultado = {
             tipo: ACAO.AVALIACAO_RESULTADO,
             avaliacaoId: pedido.id,
+            idSolicitacao: gerarIdSolicitacao(),
             resposta,
         }
         const proximo = reducer(estadoAposSubmeter, acaoResultado)
-        if (resposta.status === 400) {
-            focarErroServidorRef.current = true
-        }
-
         dispatch(acaoResultado)
+
+        if (resposta.status === 400 && proximo.errosCampos) {
+            setFocoErro({ errosCampos: proximo.errosCampos })
+        }
 
         if (proximo.pedidoEnvio) {
             await executarEnvio(condominioId, proximo.pedidoEnvio)
@@ -396,7 +398,7 @@ function NovaOcorrencia() {
         dispatch(acao)
 
         if (!proximo.pedidoAvaliacao && !proximo.pedidoEnvio) {
-            focarPrimeiroCampoInvalido(formRef.current, proximo.errosCampos)
+            setFocoErro({ errosCampos: proximo.errosCampos })
             return
         }
 
@@ -410,30 +412,6 @@ function NovaOcorrencia() {
         }
     }
 
-    const handleEnviarComoEsta = async () => {
-        if (enviandoRef.current || !condominioAtivo) {
-            return
-        }
-
-        cancelarAvaliacaoEmAndamento()
-
-        const acao = {
-            tipo: ACAO.ENVIAR_COMO_ESTA,
-            idSolicitacao: gerarIdSolicitacao(),
-        }
-        const proximo = reducer(estado, acao)
-        if (proximo === estado) return
-
-        dispatch(acao)
-
-        if (!proximo.pedidoEnvio) {
-            focarPrimeiroCampoInvalido(formRef.current, proximo.errosCampos)
-            return
-        }
-
-        await executarEnvio(condominioAtivo.id, proximo.pedidoEnvio)
-    }
-
     return (
         <main className="occurrence-page">
             <PageHeader userRole={userRole} />
@@ -442,8 +420,9 @@ function NovaOcorrencia() {
                 <h2>Registrar ocorrência</h2>
 
                 <p>
-                    Conte o que aconteceu para a administração
-                    do condomínio.
+                    {vista.mostrandoPerguntas
+                        ? 'Você pode editar o relato antes de enviar.'
+                        : 'Conte o que aconteceu para a administração do condomínio.'}
                 </p>
 
                 {carregandoCondominio ? (
@@ -515,7 +494,7 @@ function NovaOcorrencia() {
                                 atualizarCampoTexto(ACAO.ATUALIZAR_LOCAL, event.target.value)
                             }
                             maxLength={LIMITE_LOCAL}
-                            readOnly={vista.enviando}
+                            readOnly={vista.camposTravados}
                             required
                             error={estado.errosCampos.local}
                         />
@@ -531,7 +510,7 @@ function NovaOcorrencia() {
                                 atualizarCampoTexto(ACAO.ATUALIZAR_DESCRICAO, event.target.value)
                             }
                             maxLength={LIMITE_DESCRICAO}
-                            readOnly={vista.enviando}
+                            readOnly={vista.camposTravados}
                             required
                             error={estado.errosCampos.descricao}
                         />
@@ -552,7 +531,7 @@ function NovaOcorrencia() {
                                 respostas={estado.respostas}
                                 erros={estado.errosCampos.respostas}
                                 erroGeral={estado.errosCampos.complementosGeral}
-                                readOnly={vista.enviando}
+                                readOnly={vista.camposTravados}
                                 titleRef={perguntasTituloRef}
                                 onRespostaChange={atualizarRespostaComplementar}
                             />
@@ -583,17 +562,6 @@ function NovaOcorrencia() {
                             <Button type="submit" aria-disabled={vista.botaoPrincipalDesabilitado || undefined}>
                                 {vista.textoBotaoPrincipal}
                             </Button>
-
-                            {vista.mostrarBotaoComoEsta && (
-                                <Button
-                                    type="button"
-                                    variant="secondary"
-                                    aria-disabled={vista.enviando || undefined}
-                                    onClick={handleEnviarComoEsta}
-                                >
-                                    Enviar como está
-                                </Button>
-                            )}
                         </div>
                     </form>
                 )}

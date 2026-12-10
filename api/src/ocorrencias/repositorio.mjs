@@ -22,6 +22,16 @@ export const repositorioOcorrencias = {
       + `&order=${ordenarPorPrioridade ? 'peso_vigente.desc,' : ''}criado_em.desc,id.desc`,
     token, { paginacao }),
 
+  // ORB-144: relatos próprios do morador num condomínio, ordenados pela última atualização (desempate por id).
+  // Sem select de propósito: o PostgREST precisa de id e ultima_atualizacao para ordenar; o serviço retira o id.
+  listarProprias: (token, condominioId, paginacao) => consultar(
+    `rpc/minhas_ocorrencias?p_condominio_id=${condominioId}&order=ultima_atualizacao.desc,id.desc`,
+    token, { paginacao }),
+
+  // ORB-144: última atualização (encaminhamento/conclusão ou criado_em) e conclusão dos relatos próprios.
+  buscarAndamento: (token, ids) => consultar(
+    `rpc/andamento_das_ocorrencias?p_ids=${encodeURIComponent(`{${ids.join(',')}}`)}`, token),
+
   // Grava pelo banco: a RLS decide se a pessoa pode gravar nesse condomínio.
   registrar: (token, ocorrencia) => gravarPorRpc('registrar_ocorrencia', {
     p_condominio_id: ocorrencia.condominioId,
