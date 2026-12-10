@@ -1,0 +1,137 @@
+.minhas-ocorrencias {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background-color: var(--color-canvas);
+}
+
+.minhas-ocorrencias__main {
+  width: 100%;
+  max-width: calc(1080px + 2 * var(--spacing-20));
+  margin: 0 auto;
+  padding: var(--spacing-32) var(--spacing-20);
+}
+
+.minhas-ocorrencias__cabecalho {
+  margin-bottom: var(--spacing-24);
+}
+
+.minhas-ocorrencias__cabecalho h1 {
+  margin: 0 0 var(--spacing-8);
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.minhas-ocorrencias__cabecalho h1:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.minhas-ocorrencias__cabecalho p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+.minhas-ocorrencias__secao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-20);
+}
+
+.minhas-ocorrencias__contexto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-12);
+}
+
+.minhas-ocorrencias__resumo-condominio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-8);
+  color: var(--color-text-primary);
+  font-size: 14px;
+}
+
+.minhas-ocorrencias__resumo-condominio strong {
+  color: var(--color-primary);
+}
+
+.minhas-ocorrencias__contagem {
+  color: var(--color-text-secondary);
+}
+
+.minhas-ocorrencias__acao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: auto;
+  text-decoration: none;
+}
+
+.minhas-ocorrencias__cartoes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-12);
+}
+
+.minhas-ocorrencias__estado,
+.minhas-ocorrencias__vazio {
+  margin: 0;
+  padding: var(--spacing-32) var(--spacing-16);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-background);
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  text-align: center;
+}
+
+.minhas-ocorrencias__vazio p {
+  margin: 0;
+}
+
+.minhas-ocorrencias__vazio-titulo {
+  margin-bottom: var(--spacing-8);
+  color: var(--color-text-primary);
+  font-weight: 700;
+}
+
+.minhas-ocorrencias__acao-falha {
+  margin-top: var(--spacing-12);
+}
+
+.minhas-ocorrencias__acao-falha .button {
+  width: auto;
+}
+
+.minhas-ocorrencias__mais {
+  display: flex;
+  justify-content: center;
+}
+
+@media (min-width: 761px) {
+  .minhas-ocorrencias__mais .button {
+    width: auto;
+    min-width: 240px;
+  }
+}
+
+@media (max-width: 480px) {
+  .minhas-ocorrencias__main {
+    padding: var(--spacing-24) var(--spacing-20);
+  }
+
+  .minhas-ocorrencias__cabecalho h1 {
+    font-size: 26px;
+  }
+
+  .minhas-ocorrencias__acao {
+    width: 100%;
+  }
+}
