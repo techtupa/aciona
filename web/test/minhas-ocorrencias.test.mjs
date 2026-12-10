@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import {
   FALHA_AO_CARREGAR,
+  SEM_ACESSO_CONDOMINIO,
   decidirCondominio,
   extrairPagina,
   lerCondominioIdDaUrl,
@@ -146,5 +147,12 @@ describe('montagem e paginação da lista de Minhas ocorrências', () => {
 
   test('mensagem padrão de falha segue o padrão do app', () => {
     assert.equal(FALHA_AO_CARREGAR, 'Não foi possível carregar suas ocorrências.')
+  })
+
+  test('mensagem de condomínio sem acesso segue o texto aprovado', () => {
+    assert.equal(
+      SEM_ACESSO_CONDOMINIO,
+      'Sua conta não tem acesso ao condomínio deste link.',
+    )
   })
 })

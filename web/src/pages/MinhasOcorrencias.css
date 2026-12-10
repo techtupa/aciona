@@ -110,6 +110,13 @@
   width: auto;
 }
 
+.minhas-ocorrencias__opcoes-sem-acesso {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-12);
+  margin-top: var(--spacing-12);
+}
+
 .minhas-ocorrencias__mais {
   display: flex;
   justify-content: center;

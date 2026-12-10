@@ -2,6 +2,7 @@ import { dataEHora } from './data.js'
 
 // Regras puras da lista "Minhas ocorrências" do morador (ORB-145).
 export const FALHA_AO_CARREGAR = 'Não foi possível carregar suas ocorrências.'
+export const SEM_ACESSO_CONDOMINIO = 'Sua conta não tem acesso ao condomínio deste link.'
 
 export function lerCondominioIdDaUrl(valor) {
   if (typeof valor !== 'string' || !/^[1-9][0-9]{0,8}$/.test(valor)) {

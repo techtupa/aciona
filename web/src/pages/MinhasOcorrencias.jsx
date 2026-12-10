@@ -13,6 +13,7 @@ import { buscarMeusCondominios, buscarOcorrencias } from '../services/api'
 import { focoDepoisDeMostrarMais } from '../ocorrencias/fila'
 import {
   FALHA_AO_CARREGAR,
+  SEM_ACESSO_CONDOMINIO,
   decidirCondominio,
   extrairPagina,
   mesclarPaginas,
@@ -294,7 +295,21 @@ function MinhasOcorrencias() {
               variant="error"
               title="Não foi possível abrir suas ocorrências"
             >
-              <p>Sua conta não tem acesso a este condomínio.</p>
+              <p>{SEM_ACESSO_CONDOMINIO}</p>
+              <nav
+                className="minhas-ocorrencias__opcoes-sem-acesso"
+                aria-label="Escolha um condomínio"
+              >
+                {condominios.map((item) => (
+                  <Link
+                    key={item.id}
+                    className="button button--secondary minhas-ocorrencias__acao"
+                    to={`/ocorrencias/minhas?condominio=${item.id}`}
+                  >
+                    Ver Minhas ocorrências de {item.name}
+                  </Link>
+                ))}
+              </nav>
             </FeedbackMessage>
           ) : (
             <>
