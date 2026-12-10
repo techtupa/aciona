@@ -1,3 +1,4 @@
+import { mudancaDePrioridade } from '../ocorrencias/prioridade.js'
 import { dataEHora } from '../ocorrencias/data.js'
 import { rotuloDoResponsavel, TEXTOS as DE_RESPONSAVEIS } from '../responsaveis/textos.js'
 
@@ -92,11 +93,16 @@ function linhaDoEvento(evento, local, agora) {
     return { titulo: comAutor('Registrada'), detalhe: juntar(quando, local) }
   }
   if (evento.tipo === 'conclusao') return { titulo: comAutor('Concluída'), detalhe: quando }
+  const detalhe = juntar(quando, autor && `por ${autor}`)
+  if (evento.tipo === 'prioridade') {
+    return { titulo: `Prioridade: ${mudancaDePrioridade(evento)}`, detalhe, justificativa: evento.justificativa }
+  }
+  if (evento.tipo !== 'encaminhamento') return { titulo: 'Atualização da ocorrência', detalhe }
   if (evento.autor && evento.autor.usuario_id === evento.responsavel?.usuario_id) {
     return { titulo: comAutor('Assumida'), detalhe: quando }
   }
   const nome = rotuloDoResponsavel(evento.responsavel)
-  return { titulo: `Encaminhada para ${nome}`, detalhe: juntar(quando, autor && `por ${autor}`) }
+  return { titulo: `Encaminhada para ${nome}`, detalhe }
 }
 
 // O histórico na tela, do evento mais novo para o mais antigo (a API manda na ordem contrária).

@@ -41,6 +41,7 @@ function toOccurrence(item) {
         classification: item.classificacao,
         responsible: item.responsavel,
         priority: item.prioridade,
+        prioridade_vigente: item.prioridade_vigente,
     }
 }
 

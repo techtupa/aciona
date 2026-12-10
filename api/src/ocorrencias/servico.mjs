@@ -38,6 +38,13 @@ const NOTA_VAZIA = 'Descreva o que foi feito.';
 const NOTA_LONGA = 'Use no máximo 1000 caracteres.';
 const NOTA_MAX = 1000;
 
+// ORB-135: revisão de prioridade pelo síndico.
+const MAIOR_ID = 2147483647;
+const NIVEIS_VALIDOS = new Set(NIVEIS.map((n) => n.slug));
+const NIVEL_INVALIDO = 'Escolha uma prioridade válida.';
+const JUSTIFICATIVA_VAZIA = 'Informe a justificativa.';
+const VERSAO_INVALIDA = 'Informe a versão atual da prioridade, ou null se ainda não houve decisão.';
+
 // ORB-98: até 5 sugestões pendentes por abertura da fila. O banco também recusa mais que isso.
 const LIMITE_LOTE = 5;
 
@@ -73,16 +80,39 @@ function montarPrioridade({ sugestao_prioridade: nivel, prioridade_motivo: motiv
   return { estado: 'sugerida', nivel, nome: NOME_DO_NIVEL[nivel], motivo };
 }
 
+// ORB-135: prioridade vigente resumida da fila (só para o síndico) e bloco completo do detalhe/revisão.
+function montarPrioridadeVigente(nivel, origem) {
+  if (!nivel) return null;
+  return { nivel, nome: NOME_DO_NIVEL[nivel], origem };
+}
+
+function montarPrioridadeDetalhe({
+  sugestao_prioridade, prioridade_motivo, prioridade_desatualizada,
+  prioridade_vigente = null, prioridade_origem = null, decisao = null, versao = null,
+}) {
+  return {
+    sugestao: montarPrioridade({ sugestao_prioridade, prioridade_motivo, prioridade_desatualizada }),
+    vigente: prioridade_vigente ? { nivel: prioridade_vigente, nome: NOME_DO_NIVEL[prioridade_vigente] } : null,
+    origem: prioridade_origem ?? null,
+    decisao: decisao ?? null,
+    versao: versao ?? null,
+  };
+}
+
 // ORB-116: o responsável só existe nos itens do síndico; para o morador a chave não vai.
+// ORB-135: prioridade_vigente também é exclusiva do síndico.
 function itemDaFila({
   classificacao, categoria_slug, sugestao_slug, sugestao_nome, sugestao_motivo,
-  sugestao_prioridade, prioridade_motivo, prioridade_desatualizada, responsavel = null, ...item
+  sugestao_prioridade, prioridade_motivo, prioridade_desatualizada,
+  prioridade_vigente = null, prioridade_origem = null, peso_vigente, responsavel = null, ...item
 }, papel) {
   return {
     ...item,
     classificacao: montarClassificacao({ classificacao, categoria: item.categoria, categoria_slug, sugestao_slug, sugestao_nome, sugestao_motivo }),
     prioridade: montarPrioridade({ sugestao_prioridade, prioridade_motivo, prioridade_desatualizada }),
-    ...(papel === 'sindico' ? { responsavel } : {}),
+    ...(papel === 'sindico'
+      ? { prioridade_vigente: montarPrioridadeVigente(prioridade_vigente, prioridade_origem), responsavel }
+      : {}),
   };
 }
 
@@ -138,6 +168,45 @@ function interpretarErroDaConclusao({ status, corpo }) {
     return { falha: 'dados_invalidos', campos: { nota: corpo.message === NOTA_LONGA ? NOTA_LONGA : NOTA_VAZIA } };
   }
   console.error('Erro do banco ao concluir:', status, corpo);
+  return { falha: 'falha_gravacao' };
+}
+
+// ORB-135: nível (um dos 4), justificativa (1..1000 sem espaços nas pontas) e versao (obrigatória: null ou inteiro positivo).
+function validarRevisaoPrioridade(dados) {
+  const campos = {};
+  const corpo = dados !== null && typeof dados === 'object' && !Array.isArray(dados) ? dados : {};
+
+  if (typeof corpo.nivel !== 'string' || !NIVEIS_VALIDOS.has(corpo.nivel)) {
+    campos.nivel = NIVEL_INVALIDO;
+  }
+
+  const justificativa = typeof corpo.justificativa === 'string' ? corpo.justificativa.trim() : '';
+  if (!justificativa) campos.justificativa = JUSTIFICATIVA_VAZIA;
+  else if ([...justificativa].length > NOTA_MAX) campos.justificativa = NOTA_LONGA;
+
+  const versao = corpo.versao;
+  const versaoValida = versao === null || (Number.isInteger(versao) && versao >= 1 && versao <= MAIOR_ID);
+  if (!versaoValida) campos.versao = VERSAO_INVALIDA;
+
+  if (Object.keys(campos).length > 0) return { campos };
+  return { nivel: corpo.nivel, justificativa, versao };
+}
+
+// ORB-135: tradução dos erros da função revisar_prioridade.
+function interpretarErroDaRevisaoPrioridade({ status, corpo }) {
+  const codigo = corpo?.code;
+  if (codigo === 'P0002') return { falha: 'nao_encontrada' };
+  if (codigo === '42501') return { falha: 'sem_acesso' };
+  if (codigo === '23505') return { falha: 'prioridade_alterada' };
+  if (codigo === '55000') return { falha: 'prioridade_nao_revisavel' };
+  if (codigo === '22023') {
+    if (corpo.message === NIVEL_INVALIDO) return { falha: 'dados_invalidos', campos: { nivel: NIVEL_INVALIDO } };
+    if (corpo.message === JUSTIFICATIVA_VAZIA || corpo.message === NOTA_LONGA) {
+      return { falha: 'dados_invalidos', campos: { justificativa: corpo.message } };
+    }
+    return { falha: 'dados_invalidos', campos: { versao: VERSAO_INVALIDA } };
+  }
+  console.error('Erro do banco ao revisar prioridade:', status, corpo);
   return { falha: 'falha_gravacao' };
 }
 
@@ -303,12 +372,15 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
         return {
           papel,
           total: fila.total,
-          ocorrencias: fila.dados.map(({ id, ...item }) => item),
+          // Campos explícitos: a view da fila tem colunas de prioridade que são só do síndico.
+          ocorrencias: fila.dados.map(({ numero, local, resumo, status, criado_em, ultima_atualizacao }) => ({
+            numero, local, resumo, status, criado_em, ultima_atualizacao,
+          })),
         };
       }
 
       // 3. A fila do síndico. ORB-91: vê os relatos agrupados no bloco do incidente, não na lista.
-      const fila = await repositorio.listarFila(token, condominioId, paginacao, { semAgrupados: true });
+      const fila = await repositorio.listarFila(token, condominioId, paginacao, { semAgrupados: true, ordenarPorPrioridade: true });
       if (fila.falha) return fila;
       return { papel, total: fila.total, ocorrencias: fila.dados.map((linha) => itemDaFila(linha, papel)) };
     },
@@ -566,18 +638,26 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       }
       if (papel !== 'sindico') return { falha: 'nao_encontrada' };
 
-      const [relato, registro, linhaDoTempo] = await Promise.all([
+      const [relato, registro, linhaDoTempo, prioridadeVigente] = await Promise.all([
         repositorio.buscarRelatoCompleto(token, id),
         repositorio.buscarRegistro(token, id),
         repositorio.buscarHistorico(token, id),
+        repositorio.buscarPrioridadeVigente(token, id),
       ]);
       if (relato.falha) return relato;
       if (relato.dados.length === 0) return { falha: 'nao_encontrada' };
       if (registro.falha) return registro;
       if (linhaDoTempo.falha) return linhaDoTempo;
+      if (prioridadeVigente.falha) return prioridadeVigente;
       const { registrado_por = null } = registro.dados[0] ?? {};
       const { historico = null, conclusao = null } = linhaDoTempo.dados[0] ?? {};
-      return { resposta: { papel: 'sindico', ...linha, ...relato.dados[0], registrado_por, historico, conclusao } };
+      const pv = prioridadeVigente.dados[0] ?? {};
+      return {
+        resposta: {
+          papel, ...linha, ...relato.dados[0], registrado_por, historico, conclusao,
+          em_incidente: Boolean(pv.em_incidente), prioridade: montarPrioridadeDetalhe(pv),
+        },
+      };
     },
 
     // ORB-116: quem responde pela ocorrência e quem encaminhou. Só o síndico consulta.
@@ -635,6 +715,28 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       if (!gravada) return { falha: 'falha_gravacao' };
       const { numero: protocolo, status, conclusao, historico, alterado } = gravada;
       return { resposta: { numero: protocolo, status, conclusao, historico, alterado } };
+    },
+
+    // ORB-135: o síndico revisa ou confirma a prioridade de relato avulso aberto, com trava e versão no banco.
+    async revisarPrioridade(token, numero, dados) {
+      const id = lerNumero(numero);
+      if (!id) return { falha: 'nao_encontrada' };
+      const { campos, nivel, justificativa, versao } = validarRevisaoPrioridade(dados);
+      if (campos) return { falha: 'dados_invalidos', campos };
+
+      const gravacao = await repositorio.revisarPrioridade(token, { numero, nivel, justificativa, versao });
+      if (gravacao.falha) return { falha: gravacao.falha };
+      if (gravacao.erro) return interpretarErroDaRevisaoPrioridade(gravacao.erro);
+      const gravada = gravacao.dados?.[0];
+      if (!gravada) return { falha: 'falha_gravacao' };
+      return {
+        resposta: {
+          numero: gravada.numero,
+          alterado: gravada.alterado,
+          prioridade: montarPrioridadeDetalhe(gravada),
+          historico: gravada.historico ?? null,
+        },
+      };
     },
 
     // ORB-98: recupera a sugestão das ocorrências que nunca tiveram tentativa (o morador saiu da página

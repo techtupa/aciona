@@ -25,6 +25,12 @@
     line-height: 1.4;
 }
 
+.complementary-questions__header h3[tabindex="-1"]:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+}
+
 .complementary-questions__header p {
     margin: 0;
     color: var(--color-text-secondary);
@@ -42,13 +48,6 @@
     margin: 0;
     color: var(--color-error);
     font-size: 13px;
-    line-height: 1.5;
-}
-
-.complementary-questions__hint {
-    margin: 0;
-    color: var(--color-text-secondary);
-    font-size: 12px;
     line-height: 1.5;
 }
 
