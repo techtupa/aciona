@@ -1,7 +1,9 @@
 name: Diagnosticar usuário da conexão Supabase
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - diagnostico-usuario-supabase
 
 permissions:
   contents: read
