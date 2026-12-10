@@ -20,7 +20,6 @@ export const ACAO = {
   ATUALIZAR_RESPOSTA: 'atualizar_resposta',
   SUBMETER: 'submeter',
   AVALIACAO_RESULTADO: 'avaliacao_resultado',
-  ENVIAR_COMO_ESTA: 'enviar_como_esta',
   ENVIO_RESULTADO: 'envio_resultado',
   INICIAR_NOVO: 'iniciar_novo',
   TROCAR_CONDOMINIO: 'trocar_condominio',
@@ -39,7 +38,6 @@ export function estadoInicial({ avaliacaoSeq = 0, envioSeq = 0 } = {}) {
     respostas: {},
     envioSeq,
     envioAtivoId: null,
-    ultimoModoEnvio: null,
     idSolicitacao: null,
     pedidoAvaliacao: null,
     pedidoEnvio: null,
@@ -49,8 +47,10 @@ export function estadoInicial({ avaliacaoSeq = 0, envioSeq = 0 } = {}) {
   }
 }
 
-function iniciarEnvio(estado, { localLimpo, descricaoLimpa, idSolicitacao, complementos, modoEnvio }) {
+function iniciarEnvio(estado, { localLimpo, descricaoLimpa, idSolicitacao, complementos }) {
   const envioId = estado.envioSeq + 1
+  const idEfetivo = estado.idSolicitacao ?? idSolicitacao
+
   return {
     ...estado,
     etapa: ETAPA.ENVIANDO,
@@ -58,13 +58,12 @@ function iniciarEnvio(estado, { localLimpo, descricaoLimpa, idSolicitacao, compl
     pedidoAvaliacao: null,
     envioSeq: envioId,
     envioAtivoId: envioId,
-    ultimoModoEnvio: modoEnvio,
-    idSolicitacao,
+    idSolicitacao: idEfetivo,
     pedidoEnvio: {
       id: envioId,
       local: localLimpo,
       descricao: descricaoLimpa,
-      idSolicitacao,
+      idSolicitacao: idEfetivo,
       complementos,
     },
     errosCampos: {},
@@ -124,7 +123,11 @@ function mapearErro400(dados) {
 }
 
 function aoAtualizarTexto(estado, campo, valor) {
-  if (estado.etapa === ETAPA.ENVIANDO || estado.etapa === ETAPA.CONFIRMADA) {
+  if (
+    estado.etapa === ETAPA.ENVIANDO ||
+    estado.etapa === ETAPA.CONFIRMADA ||
+    estado.erroGeral?.recuperavel
+  ) {
     return estado
   }
 
@@ -137,7 +140,7 @@ function aoAtualizarTexto(estado, campo, valor) {
     ),
   )
 
-  if (mudouTextoAvaliado) {
+  if (mudouTextoAvaliado && estado.etapa !== ETAPA.PERGUNTAS) {
     return {
       ...estado,
       etapa: ETAPA.EDICAO,
@@ -149,7 +152,6 @@ function aoAtualizarTexto(estado, campo, valor) {
       pedidoAvaliacao: null,
       perguntas: [],
       respostas: {},
-      ultimoModoEnvio: null,
       errosCampos: {},
       erroGeral: null,
     }
@@ -167,7 +169,7 @@ function aoAtualizarTexto(estado, campo, valor) {
 }
 
 function aoAtualizarResposta(estado, { idPergunta, valor }) {
-  if (estado.etapa !== ETAPA.PERGUNTAS) {
+  if (estado.etapa !== ETAPA.PERGUNTAS || estado.erroGeral?.recuperavel) {
     return estado
   }
 
@@ -190,7 +192,6 @@ function aoAtualizarResposta(estado, { idPergunta, valor }) {
       ...estado.respostas,
       [idPergunta]: valor,
     },
-    ultimoModoEnvio: estado.ultimoModoEnvio === 'como_esta' ? null : estado.ultimoModoEnvio,
     errosCampos: proximosErros,
   }
 }
@@ -205,33 +206,17 @@ function aoSubmeter(estado, { idSolicitacao }) {
   }
 
   const { erros, localLimpo, descricaoLimpa } = validarRelato(estado.local, estado.descricao)
-  if (Object.keys(erros).length > 0) {
-    return {
-      ...estado,
-      etapa: ETAPA.EDICAO,
-      errosCampos: erros,
-      erroGeral: null,
-    }
-  }
-
-  const idEfetivo = estado.idSolicitacao ?? idSolicitacao
 
   if (estado.etapa === ETAPA.PERGUNTAS) {
-    if (estado.erroGeral?.recuperavel && estado.ultimoModoEnvio === 'como_esta') {
-      return iniciarEnvio(estado, {
-        localLimpo,
-        descricaoLimpa,
-        idSolicitacao: idEfetivo,
-        complementos: [],
-        modoEnvio: 'como_esta',
-      })
-    }
-
     const errosRespostas = validarRespostas(estado.perguntas, estado.respostas)
-    if (Object.keys(errosRespostas).length > 0) {
+    if (Object.keys(erros).length > 0 || Object.keys(errosRespostas).length > 0) {
       return {
         ...estado,
-        errosCampos: { respostas: errosRespostas },
+        etapa: ETAPA.PERGUNTAS,
+        errosCampos: {
+          ...erros,
+          ...(Object.keys(errosRespostas).length > 0 ? { respostas: errosRespostas } : {}),
+        },
         erroGeral: null,
       }
     }
@@ -240,10 +225,18 @@ function aoSubmeter(estado, { idSolicitacao }) {
     return iniciarEnvio(estado, {
       localLimpo,
       descricaoLimpa,
-      idSolicitacao: idEfetivo,
+      idSolicitacao,
       complementos,
-      modoEnvio: complementos.length > 0 ? 'com_respostas' : 'como_esta',
     })
+  }
+
+  if (Object.keys(erros).length > 0) {
+    return {
+      ...estado,
+      etapa: ETAPA.EDICAO,
+      errosCampos: erros,
+      erroGeral: null,
+    }
   }
 
   const mesmoRelatoJaAvaliado = Boolean(
@@ -257,9 +250,8 @@ function aoSubmeter(estado, { idSolicitacao }) {
     return iniciarEnvio(estado, {
       localLimpo,
       descricaoLimpa,
-      idSolicitacao: idEfetivo,
+      idSolicitacao,
       complementos: [],
-      modoEnvio: 'como_esta',
     })
   }
 
@@ -273,8 +265,6 @@ function aoSubmeter(estado, { idSolicitacao }) {
     avaliacaoConcluida: false,
     perguntas: [],
     respostas: {},
-    ultimoModoEnvio: null,
-    idSolicitacao: idEfetivo,
     pedidoAvaliacao: {
       id: avaliacaoId,
       local: localLimpo,
@@ -286,7 +276,7 @@ function aoSubmeter(estado, { idSolicitacao }) {
   }
 }
 
-function aoResultadoAvaliacao(estado, { avaliacaoId, resposta }) {
+function aoResultadoAvaliacao(estado, { avaliacaoId, idSolicitacao, resposta }) {
   if (estado.etapa !== ETAPA.AVALIANDO || avaliacaoId !== estado.avaliacaoAtivaId) {
     return estado
   }
@@ -361,60 +351,10 @@ function aoResultadoAvaliacao(estado, { avaliacaoId, resposta }) {
     {
       localLimpo: relato.local,
       descricaoLimpa: relato.descricao,
-      idSolicitacao: estado.idSolicitacao,
+      idSolicitacao,
       complementos: [],
-      modoEnvio: 'como_esta',
     },
   )
-}
-
-function aoEnviarComoEsta(estado, acao) {
-  if (estado.etapa !== ETAPA.AVALIANDO && estado.etapa !== ETAPA.PERGUNTAS) {
-    return estado
-  }
-
-  const { erros, localLimpo, descricaoLimpa } = validarRelato(estado.local, estado.descricao)
-  if (Object.keys(erros).length > 0) {
-    return {
-      ...estado,
-      etapa: ETAPA.EDICAO,
-      avaliacaoSeq: estado.avaliacaoSeq + 1,
-      avaliacaoAtivaId: null,
-      pedidoAvaliacao: null,
-      errosCampos: erros,
-      erroGeral: null,
-    }
-  }
-
-  const idEfetivo = estado.idSolicitacao ?? acao?.idSolicitacao
-  if (estado.etapa === ETAPA.AVALIANDO) {
-    return iniciarEnvio(
-      {
-        ...estado,
-        avaliacaoSeq: estado.avaliacaoSeq + 1,
-        avaliacaoAtivaId: null,
-        avaliacaoConcluida: true,
-        pedidoAvaliacao: null,
-        perguntas: [],
-        respostas: {},
-      },
-      {
-        localLimpo,
-        descricaoLimpa,
-        idSolicitacao: idEfetivo,
-        complementos: [],
-        modoEnvio: 'como_esta',
-      },
-    )
-  }
-
-  return iniciarEnvio(estado, {
-    localLimpo,
-    descricaoLimpa,
-    idSolicitacao: idEfetivo,
-    complementos: [],
-    modoEnvio: 'como_esta',
-  })
 }
 
 function aoResultadoEnvio(estado, { envioId, resposta }) {
@@ -511,7 +451,6 @@ const TRATAMENTO = {
   [ACAO.ATUALIZAR_RESPOSTA]: aoAtualizarResposta,
   [ACAO.SUBMETER]: aoSubmeter,
   [ACAO.AVALIACAO_RESULTADO]: aoResultadoAvaliacao,
-  [ACAO.ENVIAR_COMO_ESTA]: aoEnviarComoEsta,
   [ACAO.ENVIO_RESULTADO]: aoResultadoEnvio,
   [ACAO.INICIAR_NOVO]: aoReiniciar,
   [ACAO.TROCAR_CONDOMINIO]: aoReiniciar,
@@ -526,6 +465,7 @@ export function derivar(estado) {
   const avaliando = estado.etapa === ETAPA.AVALIANDO
   const enviando = estado.etapa === ETAPA.ENVIANDO
   const emPerguntas = estado.etapa === ETAPA.PERGUNTAS
+  const bloqueadoParaRetentativa = Boolean(estado.erroGeral?.recuperavel)
   const temResposta = temRespostaPreenchida(estado.perguntas, estado.respostas)
 
   let textoBotaoPrincipal = 'Enviar ocorrência'
@@ -533,19 +473,17 @@ export function derivar(estado) {
     textoBotaoPrincipal = 'Verificando relato…'
   } else if (enviando) {
     textoBotaoPrincipal = 'Enviando…'
-  } else if (estado.erroGeral?.recuperavel) {
+  } else if (bloqueadoParaRetentativa) {
     textoBotaoPrincipal = 'Tentar novamente'
-  } else if (emPerguntas) {
-    textoBotaoPrincipal = temResposta ? 'Enviar com respostas' : 'Enviar como está'
   }
 
   return {
     avaliando,
     enviando,
     ocupado: avaliando || enviando,
+    camposTravados: enviando || bloqueadoParaRetentativa,
     mostrandoPerguntas: estado.perguntas.length > 0 && (emPerguntas || enviando),
     temRespostaPreenchida: temResposta,
-    mostrarBotaoComoEsta: avaliando || (emPerguntas && temResposta),
     textoBotaoPrincipal,
     botaoPrincipalDesabilitado: avaliando || enviando,
   }

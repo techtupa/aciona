@@ -296,8 +296,19 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       const { papel } = vinculo.dados[0];
       if (!PAPEIS_DE_OCORRENCIA.includes(papel)) return { falha: 'sem_acesso' };
 
-      // 2. A fila. ORB-91: o síndico vê os relatos agrupados no bloco do incidente, não na lista.
-      const fila = await repositorio.listarFila(token, condominioId, paginacao, { semAgrupados: papel === 'sindico' });
+      // 2. Morador (ORB-144): só os relatos próprios, ordenados por ultima_atualizacao, sem id nem triagem.
+      if (papel === 'morador') {
+        const fila = await repositorio.listarProprias(token, condominioId, paginacao);
+        if (fila.falha) return fila;
+        return {
+          papel,
+          total: fila.total,
+          ocorrencias: fila.dados.map(({ id, ...item }) => item),
+        };
+      }
+
+      // 3. A fila do síndico. ORB-91: vê os relatos agrupados no bloco do incidente, não na lista.
+      const fila = await repositorio.listarFila(token, condominioId, paginacao, { semAgrupados: true });
       if (fila.falha) return fila;
       return { papel, total: fila.total, ocorrencias: fila.dados.map((linha) => itemDaFila(linha, papel)) };
     },
@@ -526,14 +537,34 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       return { resposta: { numero: linha.numero, classificacao: montarClassificacao(linha) } };
     },
 
-    // ORB-120: o relato completo e quem registrou, só para o síndico. Quem não enxerga a ocorrência (RLS) recebe 404;
-    // quem enxerga e não é síndico recebe 403, antes de a descrição ser lida. ORB-133: com o histórico e a conclusão.
+    // ORB-120 / ORB-133 / ORB-144: detalhe da ocorrência conforme o papel no condomínio.
+    // Síndico: relato completo, quem registrou, histórico e conclusão. Morador que registrou: só o recorte
+    // de andamento e conclusão (sem autor). Quem não enxerga, prestador ou sem vínculo recebe 404.
     async consultarDetalhe(token, numero) {
       const id = lerNumero(numero);
       if (!id) return { falha: 'nao_encontrada' };
 
-      const { linha, falha } = await lerComoSindico(token, id, repositorio.buscarCabecalho);
-      if (falha) return { falha };
+      const atual = await repositorio.buscarCabecalho(token, id);
+      if (atual.falha) return atual;
+      const linha = atual.dados[0];
+      if (!linha) return { falha: 'nao_encontrada' };
+
+      const vinculo = await repositorio.buscarVinculo(token, linha.condominio_id);
+      if (vinculo.falha) return vinculo;
+      const papel = vinculo.dados[0]?.papel;
+
+      if (papel === 'morador') {
+        const andamento = await repositorio.buscarAndamento(token, [id]);
+        if (andamento.falha) return andamento;
+        const item = andamento.dados[0];
+        if (!item) return { falha: 'nao_encontrada' };
+        return {
+          resposta: {
+            papel: 'morador', ...linha, ultima_atualizacao: item.ultima_atualizacao, conclusao: item.conclusao,
+          },
+        };
+      }
+      if (papel !== 'sindico') return { falha: 'nao_encontrada' };
 
       const [relato, registro, linhaDoTempo] = await Promise.all([
         repositorio.buscarRelatoCompleto(token, id),
@@ -546,7 +577,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       if (linhaDoTempo.falha) return linhaDoTempo;
       const { registrado_por = null } = registro.dados[0] ?? {};
       const { historico = null, conclusao = null } = linhaDoTempo.dados[0] ?? {};
-      return { resposta: { ...linha, ...relato.dados[0], registrado_por, historico, conclusao } };
+      return { resposta: { papel: 'sindico', ...linha, ...relato.dados[0], registrado_por, historico, conclusao } };
     },
 
     // ORB-116: quem responde pela ocorrência e quem encaminhou. Só o síndico consulta.

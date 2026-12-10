@@ -154,7 +154,7 @@ async function classificarOcorrencia(request, response, parametros, { numero }) 
   sendJson(response, 200, resultado.resposta);
 }
 
-// ORB-120: GET /ocorrencias/{numero} — o relato completo e os complementos, para o síndico.
+// ORB-120 / ORB-144: GET /ocorrencias/{numero} — detalhe da ocorrência, para síndico e morador.
 async function consultarOcorrencia(request, response, parametros, { numero }) {
   const token = lerToken(request);
   if (!token) {
