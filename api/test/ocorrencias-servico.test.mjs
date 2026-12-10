@@ -93,6 +93,7 @@ describe('serviço de ocorrências: fila', () => {
           numero: 'AC-0001', categoria: null, classificacao: 'sugerida', categoria_slug: null,
           sugestao_slug: 'gas', sugestao_nome: 'Gás', sugestao_motivo: 'Cheiro de gás.',
           sugestao_prioridade: 'urgente', prioridade_motivo: 'Cheiro forte de gás.', prioridade_desatualizada: false,
+          prioridade_vigente: 'urgente', prioridade_origem: 'ia',
         }],
         total: 1,
       },
@@ -106,20 +107,21 @@ describe('serviço de ocorrências: fila', () => {
         categoria: null,
         classificacao: { estado: 'sugerida', sugestao: { slug: 'gas', nome: 'Gás', motivo: 'Cheiro de gás.' }, categoria: null },
         prioridade: { estado: 'sugerida', nivel: 'urgente', nome: 'Urgente', motivo: 'Cheiro forte de gás.' },
+        prioridade_vigente: { nivel: 'urgente', nome: 'Urgente', origem: 'ia' },
         responsavel: null,
       }],
     });
-    assert.deepEqual(repositorio.chamadas[1], ['listarFila', 'token', 1, paginacao, { semAgrupados: true }]);
+    assert.deepEqual(repositorio.chamadas[1], ['listarFila', 'token', 1, paginacao, { semAgrupados: true, ordenarPorPrioridade: true }]);
   });
 
-  test('ORB-91: para o morador, a fila não filtra os relatos agrupados', async () => {
+  test('ORB-91 e ORB-135: para o morador, a fila não filtra os relatos agrupados nem ordena por prioridade', async () => {
     const paginacao = { pagina: 1, porPagina: 20 };
     const repositorio = repositorioFalso({
       buscarVinculo: { dados: [{ papel: 'morador' }] },
       listarFila: { dados: [], total: 0 },
     });
     await criarServicoOcorrencias(repositorio).listarFila('token', 1, paginacao);
-    assert.deepEqual(repositorio.chamadas[1], ['listarFila', 'token', 1, paginacao, { semAgrupados: false }]);
+    assert.deepEqual(repositorio.chamadas[1], ['listarFila', 'token', 1, paginacao, { semAgrupados: false, ordenarPorPrioridade: false }]);
   });
 });
 

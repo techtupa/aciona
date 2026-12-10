@@ -1,4 +1,5 @@
-// ORB-120: regras da consulta do relato completo, com repositório falso. ORB-133: com o histórico e a conclusão.
+// ORB-120: regras da consulta do relato completo, com repositório falso.
+// ORB-133: com o histórico e a conclusão. ORB-135: com em_incidente e prioridade.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
@@ -7,6 +8,17 @@ import { criarServicoOcorrencias } from '../src/ocorrencias/servico.mjs';
 const LINHA = { numero: 'AC-0042', condominio_id: 7, status: 'registrada' };
 const RELATO = { descricao: 'O ralo transbordou.', complementos: [] };
 const AUTORA = { usuario_id: 'u-marina', nome_completo: 'Marina Moradora' };
+const SINDICO = { usuario_id: 'u-sergio', nome_completo: 'Sérgio Síndico' };
+const DECISAO = {
+  nivel: 'alta', nome: 'Alta', justificativa: 'Água avançando.', autor: SINDICO, criado_em: '2026-12-08T12:00:00+00:00',
+};
+const PRIORIDADE = {
+  sugestao: { estado: 'sugerida', nivel: 'media', nome: 'Média', motivo: 'Vazamento no ralo.' },
+  vigente: { nivel: 'alta', nome: 'Alta' },
+  origem: 'sindico',
+  decisao: DECISAO,
+  versao: 47,
+};
 const CONCLUSAO = { nota: 'Ralo desentupido.', autor: AUTORA, criado_em: '2026-12-08T19:00:00+00:00' };
 const HISTORICO = [{ tipo: 'registro', autor: AUTORA, criado_em: '2026-12-08T10:00:00+00:00' }, { tipo: 'conclusao', ...CONCLUSAO }];
 
@@ -24,6 +36,7 @@ function repositorioFalso(retornos) {
     buscarRelatoCompleto: metodo('buscarRelatoCompleto'),
     buscarRegistro: metodo('buscarRegistro'),
     buscarHistorico: metodo('buscarHistorico'),
+    buscarPrioridadeVigente: metodo('buscarPrioridadeVigente'),
   };
 }
 
@@ -34,6 +47,12 @@ const consultar = async (retornos, numero = 'AC-0042') => {
     buscarRelatoCompleto: { dados: [RELATO] },
     buscarRegistro: { dados: [{ registrado_por: AUTORA }] },
     buscarHistorico: { dados: [{ historico: HISTORICO, conclusao: CONCLUSAO }] },
+    buscarPrioridadeVigente: {
+      dados: [{
+        prioridade_vigente: 'alta', prioridade_origem: 'sindico', peso_vigente: 3, decisao: DECISAO, versao: 47,
+        sugestao_prioridade: 'media', prioridade_motivo: 'Vazamento no ralo.', prioridade_desatualizada: false, em_incidente: false,
+      }],
+    },
     ...retornos,
   });
   const resultado = await criarServicoOcorrencias(repositorio).consultarDetalhe('token', numero);
@@ -41,22 +60,50 @@ const consultar = async (retornos, numero = 'AC-0042') => {
 };
 
 describe('consultarDetalhe', () => {
-  test('o síndico recebe o cabeçalho, o relato, quem registrou e o histórico, com o papel conferido no condomínio da ocorrência', async () => {
+  test('o síndico recebe o cabeçalho, o relato, quem registrou, o histórico, em_incidente e a prioridade', async () => {
     const { resultado, chamadas } = await consultar({});
     assert.deepEqual(resultado, {
-      resposta: { ...LINHA, ...RELATO, registrado_por: AUTORA, historico: HISTORICO, conclusao: CONCLUSAO },
+      resposta: {
+        ...LINHA, ...RELATO, registrado_por: AUTORA, historico: HISTORICO, conclusao: CONCLUSAO,
+        em_incidente: false, prioridade: PRIORIDADE,
+      },
     });
-    // O papel é conferido antes; o relato, o registro e o histórico saem juntos, sem ordem entre si.
+    // O papel é conferido antes; relato, registro, histórico e prioridade vigente saem juntos.
     assert.deepEqual(chamadas.slice(0, 2), [['buscarCabecalho', 'token', 42], ['buscarVinculo', 'token', 7]]);
     assert.deepEqual(chamadas.slice(2).sort(), [
-      ['buscarHistorico', 'token', 42], ['buscarRegistro', 'token', 42], ['buscarRelatoCompleto', 'token', 42],
+      ['buscarHistorico', 'token', 42],
+      ['buscarPrioridadeVigente', 'token', 42],
+      ['buscarRegistro', 'token', 42],
+      ['buscarRelatoCompleto', 'token', 42],
     ]);
   });
 
   test('sem linha do histórico, historico e conclusao vêm null', async () => {
     const { resultado } = await consultar({ buscarHistorico: { dados: [] } });
     assert.deepEqual(resultado, {
-      resposta: { ...LINHA, ...RELATO, registrado_por: AUTORA, historico: null, conclusao: null },
+      resposta: {
+        ...LINHA, ...RELATO, registrado_por: AUTORA, historico: null, conclusao: null,
+        em_incidente: false, prioridade: PRIORIDADE,
+      },
+    });
+  });
+
+  test('sem prioridade vigente nem decisão, devolve indisponivel e em_incidente conforme o banco', async () => {
+    const { resultado } = await consultar({
+      buscarPrioridadeVigente: {
+        dados: [{
+          prioridade_vigente: null, prioridade_origem: null, peso_vigente: 0, decisao: null, versao: null,
+          sugestao_prioridade: 'media', prioridade_motivo: 'Vazamento no ralo.', prioridade_desatualizada: false, em_incidente: true,
+        }],
+      },
+    });
+    assert.deepEqual(resultado.resposta.em_incidente, true);
+    assert.deepEqual(resultado.resposta.prioridade, {
+      sugestao: { estado: 'sugerida', nivel: 'media', nome: 'Média', motivo: 'Vazamento no ralo.' },
+      vigente: null,
+      origem: null,
+      decisao: null,
+      versao: null,
     });
   });
 
@@ -64,7 +111,10 @@ describe('consultarDetalhe', () => {
     test(`${nome}, registrado_por é null`, async () => {
       const { resultado } = await consultar({ buscarRegistro: { dados: linhas } });
       assert.deepEqual(resultado, {
-        resposta: { ...LINHA, ...RELATO, registrado_por: null, historico: HISTORICO, conclusao: CONCLUSAO },
+        resposta: {
+          ...LINHA, ...RELATO, registrado_por: null, historico: HISTORICO, conclusao: CONCLUSAO,
+          em_incidente: false, prioridade: PRIORIDADE,
+        },
       });
     });
   }
@@ -91,7 +141,7 @@ describe('consultarDetalhe', () => {
     assert.equal(chamadas.length, 0);
   });
 
-  test('pede quem registrou sem esperar o relato', async () => {
+  test('pede quem registrou, histórico e prioridade sem esperar o relato', async () => {
     const relato = Promise.withResolvers();
     const repositorio = repositorioFalso({
       buscarCabecalho: { dados: [LINHA] },
@@ -99,6 +149,7 @@ describe('consultarDetalhe', () => {
       buscarRelatoCompleto: relato.promise,
       buscarRegistro: { dados: [] },
       buscarHistorico: { dados: [] },
+      buscarPrioridadeVigente: { dados: [] },
     });
     const consulta = criarServicoOcorrencias(repositorio).consultarDetalhe('token', 'AC-0042');
     await setImmediate();
@@ -107,6 +158,7 @@ describe('consultarDetalhe', () => {
     await consulta;
     assert.ok(pedidas.includes('buscarRegistro'));
     assert.ok(pedidas.includes('buscarHistorico'));
+    assert.ok(pedidas.includes('buscarPrioridadeVigente'));
   });
 
   for (const [nome, relato, esperado] of [
@@ -122,7 +174,9 @@ describe('consultarDetalhe', () => {
     });
   }
 
-  for (const leitura of ['buscarCabecalho', 'buscarVinculo', 'buscarRelatoCompleto', 'buscarRegistro', 'buscarHistorico']) {
+  for (const leitura of [
+    'buscarCabecalho', 'buscarVinculo', 'buscarRelatoCompleto', 'buscarRegistro', 'buscarHistorico', 'buscarPrioridadeVigente',
+  ]) {
     test(`a falha de ${leitura} é devolvida como veio`, async () => {
       const { resultado } = await consultar({ [leitura]: { falha: 'sessao_invalida' } });
       assert.deepEqual(resultado, { falha: 'sessao_invalida' });

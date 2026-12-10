@@ -7,12 +7,13 @@ import {
 } from './apoio/conferir.mjs';
 
 const VINCULO = 'vinculos?select=papel&condominio_id=eq.1';
-const SELECT_FILA = 'fila_ocorrencias?select=numero,categoria,local,resumo,status,origem,criado_em,'
+const BASE_SELECT = 'fila_ocorrencias?select=numero,categoria,local,resumo,status,origem,criado_em,'
   + 'classificacao,categoria_slug,sugestao_slug,sugestao_nome,sugestao_motivo,'
-  + 'sugestao_prioridade,prioridade_motivo,prioridade_desatualizada,responsavel&condominio_id=eq.1';
+  + 'sugestao_prioridade,prioridade_motivo,prioridade_desatualizada';
 // ORB-91: o síndico não recebe os relatos que estão num incidente; o filtro é da consulta, não da view.
-const FILA = `${SELECT_FILA}&incidente_id=is.null&order=criado_em.desc,id.desc`;
-const FILA_MORADOR = `${SELECT_FILA}&order=criado_em.desc,id.desc`;
+// ORB-135: só o síndico recebe prioridade_vigente e ordenação por peso_vigente; para o morador, nada muda.
+const FILA = `${BASE_SELECT},prioridade_vigente,prioridade_origem,responsavel&condominio_id=eq.1&incidente_id=is.null&order=peso_vigente.desc,criado_em.desc,id.desc`;
+const FILA_MORADOR = `${BASE_SELECT},responsavel&condominio_id=eq.1&order=criado_em.desc,id.desc`;
 
 describe('GET /ocorrencias', () => {
   let cenario;
@@ -30,12 +31,14 @@ describe('GET /ocorrencias', () => {
     classificacao: 'confirmada', categoria_slug: 'eletrica', sugestao_slug: 'eletrica',
     sugestao_nome: 'Elétrica e iluminação', sugestao_motivo: 'Lâmpada apagada no hall.',
     sugestao_prioridade: 'media', prioridade_motivo: 'Lâmpada apagada no hall.', prioridade_desatualizada: false,
+    prioridade_vigente: 'alta', prioridade_origem: 'sindico',
     responsavel: { usuario_id: 'a7', nome_completo: 'Paulo Prestador' },
   }, {
     numero: 'AC-0001', categoria: null, local: 'Teto', resumo: 'Mancha de água',
     status: 'registrada', origem: 'formulario', criado_em: '2026-11-19T12:00:00Z',
     classificacao: 'a_classificar', categoria_slug: null, sugestao_slug: null, sugestao_nome: null, sugestao_motivo: null,
-    sugestao_prioridade: null, prioridade_motivo: null, prioridade_desatualizada: false, responsavel: null,
+    sugestao_prioridade: null, prioridade_motivo: null, prioridade_desatualizada: false,
+    prioridade_vigente: null, prioridade_origem: null, responsavel: null,
   }];
   const ocorrencias = [{
     numero: 'AC-0002', categoria: 'Elétrica e iluminação', local: 'Hall', resumo: 'Lâmpada apagada',
@@ -46,12 +49,14 @@ describe('GET /ocorrencias', () => {
       categoria: { slug: 'eletrica', nome: 'Elétrica e iluminação' },
     },
     prioridade: { estado: 'sugerida', nivel: 'media', nome: 'Média', motivo: 'Lâmpada apagada no hall.' },
+    prioridade_vigente: { nivel: 'alta', nome: 'Alta', origem: 'sindico' },
     responsavel: { usuario_id: 'a7', nome_completo: 'Paulo Prestador' },
   }, {
     numero: 'AC-0001', categoria: null, local: 'Teto', resumo: 'Mancha de água',
     status: 'registrada', origem: 'formulario', criado_em: '2026-11-19T12:00:00Z',
     classificacao: { estado: 'a_classificar', sugestao: null, categoria: null },
     prioridade: { estado: 'indisponivel', nivel: null, nome: null, motivo: null },
+    prioridade_vigente: null,
     responsavel: null,
   }];
 
@@ -65,11 +70,11 @@ describe('GET /ocorrencias', () => {
     conferirPedido(cenario.supabase.pedidos[1], `${FILA}&limit=20&offset=0`, { contagem: true });
   });
 
-  test('o morador não recebe a chave responsavel, nem nula', async () => {
+  test('o morador não recebe a chave prioridade_vigente nem responsavel, nem nulas', async () => {
     cenario.supabase.responder({ corpo: [{ papel: 'morador' }] }, { cabecalhos: { 'Content-Range': '0-1/2' }, corpo: linhas });
     await conferirJson(await pedirFila(), 200, {
       condominio_id: 1, papel: 'morador', pagina: 1, por_pagina: 20, total: 2,
-      ocorrencias: ocorrencias.map(({ responsavel, ...item }) => item),
+      ocorrencias: ocorrencias.map(({ prioridade_vigente, responsavel, ...item }) => item),
     });
     conferirPedido(cenario.supabase.pedidos[1], `${FILA_MORADOR}&limit=20&offset=0`, { contagem: true });
   });

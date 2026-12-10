@@ -13,6 +13,7 @@ const LINHA = {
   status: 'registrada', origem: 'formulario', criado_em: '2026-11-19T12:00:00Z',
   classificacao: 'a_classificar', categoria_slug: null, sugestao_slug: null, sugestao_nome: null, sugestao_motivo: null,
   sugestao_prioridade: null, prioridade_motivo: null, prioridade_desatualizada: false,
+  prioridade_vigente: null, prioridade_origem: null,
 };
 const FILA_ESPERADA = {
   condominio_id: 1, papel: 'sindico', pagina: 1, por_pagina: 20, total: 1,
@@ -21,6 +22,7 @@ const FILA_ESPERADA = {
     status: 'registrada', origem: 'formulario', criado_em: '2026-11-19T12:00:00Z',
     classificacao: { estado: 'a_classificar', sugestao: null, categoria: null },
     prioridade: { estado: 'indisponivel', nivel: null, nome: null, motivo: null },
+    prioridade_vigente: null,
     responsavel: null,
   }],
 };
