@@ -5,7 +5,11 @@ import Button from './Button'
 import RevisarPrioridade from './RevisarPrioridade'
 import './PrioridadeAtual.css'
 
-function PrioridadeAtual({ ocorrencia, onRevisar }) {
+function PrioridadeAtual(props) {
+    return props.ocorrencia.papel === 'sindico' ? <CardDoSindico {...props} /> : null
+}
+
+function CardDoSindico({ ocorrencia, onRevisar }) {
     const [estado, dispatch] = useReducer(reducer, fechada)
     const titulo = useRef(null)
     const card = cardDaPrioridade(ocorrencia.prioridade, ocorrencia.historico)

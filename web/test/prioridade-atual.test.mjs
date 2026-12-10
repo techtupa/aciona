@@ -18,6 +18,7 @@ const { default: PrioridadeAtual } = await vite.ssrLoadModule('/src/components/P
 // Só o card: o <dialog> precisa de um navegador; showModal() não roda no HTML estático.
 function html(extra = {}) {
   const ocorrencia = {
+    papel: 'sindico',
     status: 'registrada',
     em_incidente: false,
     prioridade: { vigente: { nome: 'Alta' }, origem: 'sindico' },
@@ -37,6 +38,10 @@ test('o card mostra o nível com origem e a justificativa no histórico', () => 
   assert.match(saida, /<h2[^>]*>Prioridade atual<\/h2>/)
   assert.match(saida, /<strong>Alta · Definida pelo síndico<\/strong>/)
   assert.match(saida, /<h3>Histórico de prioridade<\/h3><ol><li><strong>Média → Alta · Ana[^<]*<\/strong><p>Água no corredor\.<\/p>/)
+})
+
+test('morador não recebe card nem botão mesmo com prioridade no detalhe', () => {
+  assert.equal(html({ papel: 'morador' }), '')
 })
 
 test('relato avulso aberto tem botão de revisão', () => assert.match(html(), botao))

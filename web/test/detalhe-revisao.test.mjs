@@ -5,7 +5,7 @@ import { ACAO, reducer } from '../src/ocorrencias/detalhe.js'
 import { podeRevisar } from '../src/ocorrencias/prioridade.js'
 import * as revisao from '../src/prioridade/revisao.js'
 
-const ocorrenciaAberta = { status: 'registrada', em_incidente: false, prioridade: { versao: 3 } }
+const ocorrenciaAberta = { papel: 'sindico', status: 'registrada', em_incidente: false, prioridade: { versao: 3 } }
 const detalhe = { carga: 'pronta', cargaId: 0, ocorrencia: ocorrenciaAberta }
 const enviando = { fase: 'salvando', nivel: 'alta', justificativa: 'Vazamento.', versao: 3 }
 const falha = { tipo: ACAO.CARREGAR_FALHA, cargaId: 0, status: 503 }

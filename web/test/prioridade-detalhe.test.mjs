@@ -79,12 +79,16 @@ test('primeira mudança parte de Sem prioridade', () => {
   assert.equal(mudancaDePrioridade(evento), 'Sem prioridade → Alta')
 })
 
+test('morador não pode revisar mesmo quando vem prioridade no detalhe', () => {
+  assert.equal(podeRevisar({ papel: 'morador', status: 'registrada', em_incidente: false, prioridade: { vigente } }), false)
+})
+
 test('só avulso aberto com dados de prioridade permite revisão, mesmo sem sugestão', () => {
-  assert.equal(podeRevisar({ status: 'registrada', em_incidente: false, prioridade: null }), false)
+  assert.equal(podeRevisar({ papel: 'sindico', status: 'registrada', em_incidente: false, prioridade: null }), false)
   for (const status of ['registrada', 'em_andamento', 'resolvida']) {
     for (const em_incidente of [true, false]) {
       assert.equal(
-        podeRevisar({ status, em_incidente, prioridade: { vigente: null } }),
+        podeRevisar({ papel: 'sindico', status, em_incidente, prioridade: { vigente: null } }),
         status !== 'resolvida' && !em_incidente,
       )
     }
