@@ -6,9 +6,11 @@ import StatusBadge from '../components/StatusBadge'
 import FeedbackMessage from '../components/FeedbackMessage'
 import Button from '../components/Button'
 import Carregando from '../components/Carregando'
+import PrioridadeAtual from '../components/PrioridadeAtual'
+import { podeRevisar } from '../ocorrencias/prioridade'
 import Encaminhamento from '../components/Encaminhamento'
 import { lerToken } from '../lib/supabase'
-import { buscarDetalheDaOcorrencia } from '../services/api'
+import { buscarDetalheDaOcorrencia, revisarPrioridade } from '../services/api'
 import { ACAO, FALHA_AO_CARREGAR, acaoDaCarga, estadoInicial, reducer } from '../ocorrencias/detalhe'
 import { dataEHora } from '../ocorrencias/data'
 import { STATUS } from '../ocorrencias/status'
@@ -53,6 +55,29 @@ function Ocorrencia({ numero }) {
 
     if (carga === 'sem_sessao') {
         return <Navigate to="/login" replace />
+    }
+
+    async function revisar(corpo) {
+        try {
+            const token = await lerToken()
+            const { ok, status, dados } = await revisarPrioridade(token, numero, corpo)
+            if (ok) {
+                dispatch({ tipo: ACAO.PRIORIDADE_SALVA, prioridade: dados.prioridade, historico: dados.historico })
+                return { tipo: 'resultado', dados }
+            }
+            if ([401, 403, 404].includes(status)) dispatch({ tipo: ACAO.CARREGAR_FALHA, cargaId, status })
+            if (status === 409) {
+                const carga = await carregar(numero, cargaId)
+                const encerrada = dados.error === 'prioridade_nao_revisavel'
+                if (carga.ocorrencia || encerrada || [401, 403, 404].includes(carga.status)) dispatch(carga)
+                if (encerrada || (carga.ocorrencia && !podeRevisar(carga.ocorrencia))) return { tipo: 'nao_revisavel' }
+                if (carga.ocorrencia) return { tipo: 'desatualizada', prioridade: carga.ocorrencia.prioridade }
+                return { tipo: 'erro', mensagem: FALHA_AO_CARREGAR }
+            }
+            return { tipo: 'erro', campos: dados?.campos, mensagem: dados?.mensagem }
+        } catch {
+            return { tipo: 'erro' }
+        }
     }
 
     function renderConteudo() {
@@ -148,11 +173,14 @@ function Ocorrencia({ numero }) {
                         )}
                     </div>
 
-                    <Encaminhamento
-                        ocorrencia={ocorrencia}
-                        onStatus={atualizarStatus}
-                        onNaoEncontrada={naoEncontrada}
-                    />
+                    <div className="detalhe-ocorrencia__leitura">
+                        {ocorrencia.prioridade && <PrioridadeAtual ocorrencia={ocorrencia} onRevisar={revisar} />}
+                        <Encaminhamento
+                            ocorrencia={ocorrencia}
+                            onStatus={atualizarStatus}
+                            onNaoEncontrada={naoEncontrada}
+                        />
+                    </div>
                 </div>
             </>
         )
