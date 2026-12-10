@@ -101,6 +101,21 @@
   gap: var(--spacing-12);
 }
 
+.occurrence-shortcut {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--spacing-16);
+}
+
+.occurrence-shortcut__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: auto;
+  text-decoration: none;
+}
+
 @media (max-width: 600px) {
   .occurrence-content {
     width: calc(100% - 32px);

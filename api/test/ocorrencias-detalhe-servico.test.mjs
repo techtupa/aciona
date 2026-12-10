@@ -8,6 +8,8 @@ const LINHA = { numero: 'AC-0042', condominio_id: 7, status: 'registrada' };
 const RELATO = { descricao: 'O ralo transbordou.', complementos: [] };
 const AUTORA = { usuario_id: 'u-marina', nome_completo: 'Marina Moradora' };
 const CONCLUSAO = { nota: 'Ralo desentupido.', autor: AUTORA, criado_em: '2026-12-08T19:00:00+00:00' };
+const CONCLUSAO_MORADOR = { nota: 'Ralo desentupido.', criado_em: '2026-12-08T19:00:00+00:00' };
+const ANDAMENTO = { id: 42, ultima_atualizacao: '2026-12-08T19:00:00+00:00', conclusao: CONCLUSAO_MORADOR };
 const HISTORICO = [{ tipo: 'registro', autor: AUTORA, criado_em: '2026-12-08T10:00:00+00:00' }, { tipo: 'conclusao', ...CONCLUSAO }];
 
 // Repositório falso: anota cada chamada e devolve o que o teste definiu.
@@ -24,6 +26,7 @@ function repositorioFalso(retornos) {
     buscarRelatoCompleto: metodo('buscarRelatoCompleto'),
     buscarRegistro: metodo('buscarRegistro'),
     buscarHistorico: metodo('buscarHistorico'),
+    buscarAndamento: metodo('buscarAndamento'),
   };
 }
 
@@ -34,6 +37,7 @@ const consultar = async (retornos, numero = 'AC-0042') => {
     buscarRelatoCompleto: { dados: [RELATO] },
     buscarRegistro: { dados: [{ registrado_por: AUTORA }] },
     buscarHistorico: { dados: [{ historico: HISTORICO, conclusao: CONCLUSAO }] },
+    buscarAndamento: { dados: [ANDAMENTO] },
     ...retornos,
   });
   const resultado = await criarServicoOcorrencias(repositorio).consultarDetalhe('token', numero);
@@ -41,10 +45,10 @@ const consultar = async (retornos, numero = 'AC-0042') => {
 };
 
 describe('consultarDetalhe', () => {
-  test('o síndico recebe o cabeçalho, o relato, quem registrou e o histórico, com o papel conferido no condomínio da ocorrência', async () => {
+  test('o síndico recebe o cabeçalho, o relato, quem registrou e o histórico, com papel sindico', async () => {
     const { resultado, chamadas } = await consultar({});
     assert.deepEqual(resultado, {
-      resposta: { ...LINHA, ...RELATO, registrado_por: AUTORA, historico: HISTORICO, conclusao: CONCLUSAO },
+      resposta: { papel: 'sindico', ...LINHA, ...RELATO, registrado_por: AUTORA, historico: HISTORICO, conclusao: CONCLUSAO },
     });
     // O papel é conferido antes; o relato, o registro e o histórico saem juntos, sem ordem entre si.
     assert.deepEqual(chamadas.slice(0, 2), [['buscarCabecalho', 'token', 42], ['buscarVinculo', 'token', 7]]);
@@ -56,7 +60,7 @@ describe('consultarDetalhe', () => {
   test('sem linha do histórico, historico e conclusao vêm null', async () => {
     const { resultado } = await consultar({ buscarHistorico: { dados: [] } });
     assert.deepEqual(resultado, {
-      resposta: { ...LINHA, ...RELATO, registrado_por: AUTORA, historico: null, conclusao: null },
+      resposta: { papel: 'sindico', ...LINHA, ...RELATO, registrado_por: AUTORA, historico: null, conclusao: null },
     });
   });
 
@@ -64,17 +68,47 @@ describe('consultarDetalhe', () => {
     test(`${nome}, registrado_por é null`, async () => {
       const { resultado } = await consultar({ buscarRegistro: { dados: linhas } });
       assert.deepEqual(resultado, {
-        resposta: { ...LINHA, ...RELATO, registrado_por: null, historico: HISTORICO, conclusao: CONCLUSAO },
+        resposta: { papel: 'sindico', ...LINHA, ...RELATO, registrado_por: null, historico: HISTORICO, conclusao: CONCLUSAO },
       });
     });
   }
 
-  for (const [nome, vinculos] of [
-    ['morador', [{ papel: 'morador' }]], ['prestador', [{ papel: 'prestador' }]], ['sem vínculo', []],
-  ]) {
-    test(`${nome} que enxerga a linha recebe sem_acesso, sem ler o relato`, async () => {
+  test('o morador recebe cabeçalho, papel, ultima_atualizacao e conclusao, sem ler relato, registro nem histórico', async () => {
+    const { resultado, chamadas } = await consultar({ buscarVinculo: { dados: [{ papel: 'morador' }] } });
+    assert.deepEqual(resultado, {
+      resposta: {
+        papel: 'morador', ...LINHA, ultima_atualizacao: ANDAMENTO.ultima_atualizacao, conclusao: CONCLUSAO_MORADOR,
+      },
+    });
+    assert.deepEqual(chamadas, [
+      ['buscarCabecalho', 'token', 42],
+      ['buscarVinculo', 'token', 7],
+      ['buscarAndamento', 'token', [42]],
+    ]);
+  });
+
+  test('morador: função de andamento sem linha vira nao_encontrada', async () => {
+    const { resultado } = await consultar({
+      buscarVinculo: { dados: [{ papel: 'morador' }] },
+      buscarAndamento: { dados: [] },
+    });
+    assert.deepEqual(resultado, { falha: 'nao_encontrada' });
+  });
+
+  for (const falha of ['sessao_invalida', 'falha_consulta']) {
+    test(`morador: ${falha} em buscarAndamento é devolvida como veio`, async () => {
+      const { resultado } = await consultar({
+        buscarVinculo: { dados: [{ papel: 'morador' }] },
+        buscarAndamento: { falha },
+      });
+      assert.deepEqual(resultado, { falha });
+    });
+  }
+
+  for (const [nome, vinculos] of [['prestador', [{ papel: 'prestador' }]], ['sem vínculo', []]]) {
+    test(`${nome} depois do cabeçalho recebe nao_encontrada, sem ler mais nada`, async () => {
       const { resultado, chamadas } = await consultar({ buscarVinculo: { dados: vinculos } });
-      assert.deepEqual(resultado, { falha: 'sem_acesso' });
+      assert.deepEqual(resultado, { falha: 'nao_encontrada' });
       assert.deepEqual(chamadas.map(([metodo]) => metodo), ['buscarCabecalho', 'buscarVinculo']);
     });
   }
