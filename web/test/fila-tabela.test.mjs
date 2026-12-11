@@ -108,8 +108,13 @@ test('a linha mostra o motivo só enquanto a IA define a prioridade', () => {
   assert.doesNotMatch(linha('sindico'), /Rampa bloqueada/)
 })
 
-test('sem vigente não mostra o motivo da sugestão', () => {
-  const saida = html([ocorrencia('AC-0099', null, { priority: { estado: 'revisao_humana', motivo: 'Diga se há outro acesso.' } })])
-  assert.match(saida, /Sem prioridade/)
-  assert.doesNotMatch(saida, /Diga se há outro acesso/)
+test('a linha AC-0373 mostra o estado e o motivo abaixo de Sem prioridade', () => {
+  const priority = { estado: 'revisao_humana', motivo: 'Diga se há outro acesso.' }
+  const saida = html([ocorrencia('AC-0373', null, { priority })])
+  assert.match(saida, /<strong>Sem prioridade<\/strong>.*>Revisão humana<\/span><p[^>]*>Diga se há outro acesso\.<\/p>/)
+  assert.match(saida, /Abrir ocorrência AC-0373/)
+
+  const manual = html([ocorrencia('AC-0373', { origem: 'sindico', nivel: 'alta', nome: 'Alta' }, { priority })])
+  assert.match(manual, /<strong>Alta<\/strong>.*Definida pelo síndico/)
+  assert.doesNotMatch(manual, /Revisão humana|Diga se há outro acesso/)
 })

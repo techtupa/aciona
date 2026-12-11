@@ -69,6 +69,21 @@ test('sem vigente, informa Sem prioridade', () => {
   assert.match(html({ prioridade_vigente: null }), />Sem prioridade</)
 })
 
+test('o cartão mostra o estado e o motivo abaixo de Sem prioridade', () => {
+  const priority = { estado: 'revisao_humana', motivo: 'Diga se há outro acesso.' }
+  const saida = html({ number: 'AC-0373', prioridade_vigente: null, priority })
+  assert.match(saida, /<strong>Sem prioridade<\/strong>.*>Revisão humana<\/span><p[^>]*>Diga se há outro acesso\.<\/p>/)
+  assert.match(saida, /Abrir ocorrência AC-0373/)
+  assert.doesNotMatch(html({ priority }), /Revisão humana|Diga se há outro acesso/)
+})
+
+test('o cartão distingue sugestão indisponível e desatualizada de uma análise ausente', () => {
+  const semNivel = priority => html({ prioridade_vigente: null, priority })
+  assert.match(semNivel({ estado: 'indisponivel' }), /Prioridade indisponível/)
+  assert.match(semNivel({ estado: 'desatualizada' }), /Sugestão desatualizada.*O relato foi atualizado após a análise\./)
+  assert.doesNotMatch(semNivel(null), /Revisão humana|Prioridade indisponível|Sugestão desatualizada/)
+})
+
 test('o link abre o detalhe', () => {
   const link = html().match(/<a [^>]*>/)[0]
   assert.match(link, /href="\/ocorrencias\/AC-0105"/)
