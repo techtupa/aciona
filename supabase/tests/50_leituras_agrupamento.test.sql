@@ -106,7 +106,7 @@ SELECT is(
   'as 20 pendentes mais recentes do Vista, da mais nova à mais antiga, sem a rejeitada nem as confirmadas');
 SELECT results_eq(
   $$ SELECT motivo, base = base_da_sugestao(id), criado_em FROM sugestoes_pendentes(current_setting('teste.vista')::int) LIMIT 1 $$,
-  $$ VALUES ('Motivo de S25', TRUE, '2026-12-01'::timestamptz + 25 * interval '1 hour') $$,
+  $$ VALUES ('Os 2 relatos indicam Local S25 como local.', TRUE, '2026-12-01'::timestamptz + 25 * interval '1 hour') $$,
   'cada uma com o motivo, a base atual e a data');
 SELECT results_eq(
   $$ SELECT relatos FROM sugestoes_pendentes(current_setting('teste.vista')::int) LIMIT 1 $$,

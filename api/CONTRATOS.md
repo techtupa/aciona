@@ -832,7 +832,7 @@ Formato de cada relato: `{ numero, local, resumo, status, criado_em }`, em ordem
 ```
 
 - `resumo`: os primeiros 120 caracteres da descrição, como na fila.
-- `status`: o atual. Um relato resolvido depois de entrar numa sugestão continua nela, com o `status` novo e a base nova: o síndico vê e decide.
+- `status`: o atual. Na sugestão pendente aparecem apenas relatos abertos e fora de incidente. Com menos de dois, ela não é oferecida. O motivo usa o conjunto atual (inclusive nas sugestões antigas); o incidente confirmado conserva os vínculos e o motivo da última revisão aceita.
 
 ### Erros
 
@@ -928,7 +928,7 @@ Confirma a sugestão: nasce o incidente com os relatos, que mantêm os números 
 
   - **Repetir não é erro:** repetir com a mesma base devolve o mesmo incidente, com `alterado: false`.
   - **Próximo `analisar`:** a confirmação com `alterado: true` apaga a última análise e a nova tentativa do condomínio na API. Os relatos confirmados saem dos candidatos, e o próximo `analisar` chama a IA com os que sobraram, mesmo sem relato novo. Com {A, B} e {C, D}, o síndico confirma {A, B} e o próximo `analisar` pode sugerir {C, D}. A confirmação repetida (`alterado: false`) e a rejeição não apagam.
-- **Conflito:** se a base mudou ou a sugestão foi rejeitada, responde **409 `{"error":"sugestao_alterada"}`**, e o front refaz o `GET` da rota 1. A API não relê o estado. Um relato fica em um incidente só, garantido também por um índice único no banco. A prova com duas sessões está em `docs/evidencias/2026-12-08-orb-91-corrida-agrupamento.txt`.
+- **Conflito:** se a base mudou, restam menos de dois elegíveis ou a sugestão foi rejeitada, não cria incidente nem vínculo. Responde **409 `{"error":"sugestao_alterada"}`**, e o front refaz o `GET` da rota 1. A API não relê o estado. Um relato fica em um incidente só, garantido também por um índice único no banco. A prova com duas sessões está em `docs/evidencias/2026-12-08-orb-91-corrida-agrupamento.txt`.
 
 ### POST /condominios/{condominio_id}/sugestoes-agrupamento/{sugestao_id}/rejeicao
 
