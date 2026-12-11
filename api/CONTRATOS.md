@@ -832,7 +832,7 @@ Formato de cada relato: `{ numero, local, resumo, status, criado_em }`, em ordem
 ```
 
 - `resumo`: os primeiros 120 caracteres da descrição, como na fila.
-- `status`: o atual. Um relato resolvido depois de entrar numa sugestão continua nela, com o `status` novo e a base nova: o síndico vê e decide.
+- `status`: o atual. Na sugestão pendente aparecem apenas relatos abertos e fora de incidente. Com menos de dois, ela não é oferecida. O motivo usa o conjunto atual (inclusive nas sugestões antigas); o incidente confirmado conserva os vínculos e o motivo da última revisão aceita.
 
 ### Erros
 
@@ -889,7 +889,7 @@ O front chama depois de carregar a fila, sem bloquear a lista. Responde sempre 2
 
 - **Entrada:** só o caminho. O corpo, se vier, é ignorado.
 - **Ordem das conferências:** token, `condominio_id` e, por último, o banco: os candidatos, a IA, a gravação do grupo e as pendentes.
-- **Candidatos:** os relatos do condomínio abertos (`registrada` ou `em_andamento`), das últimas 48 h e fora de incidente, os 10 mais recentes.
+- **Candidatos:** os relatos do condomínio abertos (`registrada` ou `em_andamento`), das últimas 48 h e fora de incidente, os 10 mais recentes. Um candidato só conta como reservado se a sugestão ainda tiver pelo menos dois relatos abertos e fora de incidente. Se restar apenas um, ele pode formar outro grupo numa análise futura; resolver o outro relato não dispara a IA por si só.
 - **Quando a IA é chamada:** só com a IA configurada, pelo menos 2 candidatos, pelo menos 1 fora de sugestão pendente e algum relato novo desde a última análise do condomínio. Relato novo é um protocolo que não estava entre os candidatos da última análise: a mesma lista em outra ordem não é novidade, e um relato que sai da lista (resolvido, ou passou das 48 horas) também não chama a IA. Três relatos registrados antes de o síndico abrir a fila viram uma chamada só. Duas análises ao mesmo tempo no mesmo condomínio também viram uma: a segunda responde com as pendentes, sem esperar a primeira.
 - **O que a IA faz:** escolhe no máximo um grupo, só entre os candidatos, com título e motivo. O grupo precisa ter pelo menos 1 relato fora de sugestão pendente; um grupo só com relatos que já estão numa pendente conta como sem grupo. Se o grupo tocar uma sugestão pendente, ela cresce, e a base muda. O banco não grava o grupo que toca duas pendentes, nem um grupo exatamente igual ao de uma sugestão já rejeitada no condomínio. Com um relato a mais, ou só com uma parte do grupo rejeitado, a sugestão pode aparecer.
 - **Nova tentativa:** quando a IA devolve um grupo só de relatos pendentes, ou o banco não grava o grupo (rejeitado, ou tocando duas pendentes), a análise ainda não conta. A próxima abertura, com os mesmos candidatos, chama a IA mais uma vez. Se a resposta de novo não servir, a análise conta, e a IA só volta com um relato novo. Os outros casos contam na primeira vez: grupo gravado, sem mudança, sem grupo, `23505` e `22023`.
@@ -928,11 +928,11 @@ Confirma a sugestão: nasce o incidente com os relatos, que mantêm os números 
 
   - **Repetir não é erro:** repetir com a mesma base devolve o mesmo incidente, com `alterado: false`.
   - **Próximo `analisar`:** a confirmação com `alterado: true` apaga a última análise e a nova tentativa do condomínio na API. Os relatos confirmados saem dos candidatos, e o próximo `analisar` chama a IA com os que sobraram, mesmo sem relato novo. Com {A, B} e {C, D}, o síndico confirma {A, B} e o próximo `analisar` pode sugerir {C, D}. A confirmação repetida (`alterado: false`) e a rejeição não apagam.
-- **Conflito:** se a base mudou ou a sugestão foi rejeitada, responde **409 `{"error":"sugestao_alterada"}`**, e o front refaz o `GET` da rota 1. A API não relê o estado. Um relato fica em um incidente só, garantido também por um índice único no banco. A prova com duas sessões está em `docs/evidencias/2026-12-08-orb-91-corrida-agrupamento.txt`.
+- **Conflito:** se a base mudou, restam menos de dois elegíveis ou a sugestão foi rejeitada, não cria incidente nem vínculo. Responde **409 `{"error":"sugestao_alterada"}`**, e o front refaz o `GET` da rota 1. A API não relê o estado. Um relato fica em um incidente só, garantido também por um índice único no banco. A prova com duas sessões está em `docs/evidencias/2026-12-08-orb-91-corrida-agrupamento.txt`.
 
 ### POST /condominios/{condominio_id}/sugestoes-agrupamento/{sugestao_id}/rejeicao
 
-Rejeita a sugestão: os relatos seguem separados e saem da pendência. O mesmo conjunto de relatos não volta a ser sugerido; com um relato a mais, ou só com uma parte dele, pode voltar.
+Rejeita a sugestão: os relatos seguem separados e saem da pendência. O grupo rejeitado é o conjunto de protocolos exibidos na revisão que o síndico rejeitou. O banco não volta a oferecer exatamente esse conjunto no condomínio, nem como nova sugestão nem ao ampliar uma pendente. Um conjunto diferente pode ser sugerido. Para rejeições anteriores ao registro da lista revisada, a comparação continua usando os vínculos históricos, sem recalcular a decisão pelo estado atual dos relatos.
 
 - **Entrada e ordem das conferências:** as mesmas da confirmação.
 - **Sucesso:** 200
@@ -943,7 +943,7 @@ Rejeita a sugestão: os relatos seguem separados e saem da pendência. O mesmo c
 
   - **Repetir não é erro:** repetir com a mesma base devolve `alterado: false`.
 - **Limitação conhecida:** a rejeição não apaga a última análise, porque os candidatos continuam os mesmos e a IA só repetiria o grupo rejeitado. Por isso, depois de rejeitar {A, B}, um segundo grupo {C, D} que já estava entre os candidatos só é analisado quando entrar um relato novo no condomínio.
-- **Conflito:** se a base mudou ou a sugestão já foi confirmada, responde **409 `sugestao_alterada`**.
+- **Conflito:** se a base mudou, restam menos de dois relatos elegíveis ou a sugestão já foi confirmada, responde **409 `sugestao_alterada`**.
 
 ### GET /condominios/{condominio_id}/incidentes
 

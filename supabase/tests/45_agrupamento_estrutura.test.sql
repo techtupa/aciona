@@ -10,7 +10,7 @@ SELECT has_table('public', 'sugestao_agrupamento_ocorrencias', 'sugestao_agrupam
 SELECT has_table('public', 'incidentes', 'incidentes existe');
 SELECT has_table('public', 'incidente_ocorrencias', 'incidente_ocorrencias existe');
 SELECT columns_are('public', 'sugestoes_agrupamento', ARRAY[
-  'id', 'condominio_id', 'estado', 'titulo', 'motivo', 'base_decidida', 'decidida_por', 'decidida_em', 'criado_em'],
+  'id', 'condominio_id', 'estado', 'titulo', 'motivo', 'base_decidida', 'decidida_por', 'decidida_em', 'criado_em', 'ids_rejeitados'],
   'a sugestão tem estado, título, motivo e a decisão');
 SELECT columns_are('public', 'sugestao_agrupamento_ocorrencias',
   ARRAY['sugestao_id', 'ocorrencia_id', 'condominio_id', 'pendente'], 'os relatos da sugestão');

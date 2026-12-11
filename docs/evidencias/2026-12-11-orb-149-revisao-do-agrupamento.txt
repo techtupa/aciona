@@ -1,0 +1,34 @@
+ORB-149 / ORB-147 — G1 e G3 — 11/12/2026
+Revisão ae8c47b (base develop 606f9af). Banco Supabase descartável local, CLI 2.122.0,
+migração 20261211054125 e seed fictício. Síndico do Vista. Sem IA real ou ambiente compartilhado.
+
+Duas sessões psql, mesma sugestão 1 do seed, já gravada com AC-0360/0361/0362:
+1. Inserir AC-0366 (Garagem, rampa; Água no piso). Registrar AC-0362 + AC-0366 na pendente
+   com o motivo de teste “Dois relatos. Pelo menos um fora de sugestão pendente.”.
+2. Sessão A, authenticated com o usuário fictício do síndico: ler sugestoes_pendentes(1).
+   Revisão: AC-0360, AC-0361, AC-0362, AC-0366. Motivo: “Os 4 relatos indicam Garagem como local.”
+   Guardar a base d43b46bd83e6aba9b896a4d82f89dfe7 e manter a sessão aberta.
+3. Sessão B: resolver AC-0366 e concluir a transação. Retorno: AC-0366|resolvida.
+4. Sessão A: confirmar_sugestao_agrupamento(1,1,base anterior).
+   Saída: 23505 — A sugestão mudou. Atualize e revise de novo.
+   Antes de qualquer nova decisão: incidentes = 0; incidente_ocorrencias = 0. PASSOU.
+5. Sessão A: reler sem confirmar. Base c82a37828363b7be1784a1236237fd96.
+   Protocolos apresentados pela leitura: AC-0360, AC-0361, AC-0362.
+   Motivo: “Os 3 relatos indicam Garagem como local.” PASSOU.
+6. Nova decisão explícita com a base da releitura: alterado=t, incidente=64.
+   Consulta independente a incidente_ocorrencias: {AC-0360,AC-0361,AC-0362}.
+   Igual à lista revisada, sem repetidos. Reenvio da mesma base: alterado=f, incidente=64. PASSOU.
+
+Falha de gravação simulada: no pgTAP 55, um gatilho temporário interrompe a inserção do vínculo
+após a criação do incidente. A tentativa não deixa incidente nem vínculos; a pendente continua
+consultável e uma confirmação posterior funciona. PASSOU.
+
+Em 34f6e50, um teste adicional reproduziu uma aba aberta na versão anterior da aplicação:
+a base antiga continuava autorizando uma lista diferente. Depois de versionar a base, o pgTAP
+passou a exigir nova revisão. Banco descartável reconstruído do zero para a verificação final.
+Suítes locais: banco 1261 testes / 56 arquivos; API 1419/1419; web, testes do cliente de
+agrupamento e do estado da tela, 24/24. O contrato HTTP usa Supabase falso para conferir 409
+sugestao_alterada e 503 falha_gravacao. As duas sessões acima exercitam a RPC real, não HTTP.
+NÃO EXECUTADO: jornada autenticada no navegador com a API e o banco juntos. A releitura na tela,
+a disponibilidade visual da fila após falha e a nova confirmação manual no navegador ficam para
+o reteste integrado do ORB-147. O teste de estado do front não substitui essa verificação.
