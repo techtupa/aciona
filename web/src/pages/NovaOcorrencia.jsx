@@ -1,8 +1,9 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import Button from '../components/Button'
 import Carregando from '../components/Carregando'
 import CondominiumCard from '../components/CondominiumCard'
+import CondominioIndisponivel from '../components/CondominioIndisponivel'
 import FeedbackMessage from '../components/FeedbackMessage'
 import Input from '../components/Input'
 import PageHeader from '../components/PageHeader'
@@ -13,19 +14,16 @@ import { LIMITE_DESCRICAO, LIMITE_LOCAL } from '../ocorrencias/perguntas'
 import { PAPEIS_DE_OCORRENCIA } from '../ocorrencias/papeis'
 import { ACAO, ETAPA, derivar, estadoInicial, reducer } from '../ocorrencias/fluxo'
 import {
+    TEXTOS_ACESSO_CONDOMINIO,
+    resolverCondominioDoLink,
+} from '../condominios/acesso-link'
+import {
     buscarMeusCondominios,
     criarOcorrencia,
     sugerirCategoria,
     sugerirPerguntas,
 } from '../services/api'
 import './NovaOcorrencia.css'
-
-function lerCondominioIdDaUrl(valor) {
-    if (typeof valor !== 'string' || !/^[1-9][0-9]{0,8}$/.test(valor)) {
-        return null
-    }
-    return Number(valor)
-}
 
 function gerarIdSolicitacao() {
     if (typeof globalThis.crypto?.randomUUID === 'function') {
@@ -57,15 +55,15 @@ function focarPrimeiroCampoInvalido(form, errosCampos) {
 
 function NovaOcorrencia() {
     const navigate = useNavigate()
-    const [searchParams] = useSearchParams()
+    const [searchParams, setSearchParams] = useSearchParams()
     const condominioParam = searchParams.get('condominio')
-    const condominioIdUrl = lerCondominioIdDaUrl(condominioParam)
 
     const [tentativaCondominio, setTentativaCondominio] = useState(0)
+    const [escolhaParaParam, setEscolhaParaParam] = useState(null)
     const [estadoCondominio, setEstadoCondominio] = useState(() => ({
         param: condominioParam,
         carregando: true,
-        condominio: null,
+        condominios: null,
         erro: '',
         podeTentarNovamente: false,
     }))
@@ -73,6 +71,8 @@ function NovaOcorrencia() {
     const [estado, dispatch] = useReducer(reducer, undefined, estadoInicial)
     const vista = derivar(estado)
 
+    const tituloRef = useRef(null)
+    const focarTituloAposEscolhaRef = useRef(false)
     const formRef = useRef(null)
     const perguntasTituloRef = useRef(null)
     const confirmacaoTituloRef = useRef(null)
@@ -162,42 +162,24 @@ function NovaOcorrencia() {
                 setEstadoCondominio({
                     param: condominioParam,
                     carregando: false,
-                    condominio: null,
+                    condominios: null,
                     erro: 'Não foi possível carregar o seu condomínio. Tente novamente.',
                     podeTentarNovamente: true,
                 })
                 return
             }
 
-            if (condominios.length === 0) {
+            if (condominios.length === 0 && condominioParam === null) {
                 await supabase.auth.signOut({ scope: 'local' })
                 if (!ativo) return
                 navigate('/login', { replace: true, state: { aviso: 'sem_acesso' } })
                 return
             }
 
-            let escolhido = condominios[0]
-            if (condominioParam !== null) {
-                escolhido = condominioIdUrl !== null
-                    ? condominios.find((item) => item.id === condominioIdUrl) ?? null
-                    : null
-
-                if (!escolhido) {
-                    setEstadoCondominio({
-                        param: condominioParam,
-                        carregando: false,
-                        condominio: null,
-                        erro: 'Sua conta não tem acesso a este condomínio.',
-                        podeTentarNovamente: false,
-                    })
-                    return
-                }
-            }
-
             setEstadoCondominio({
                 param: condominioParam,
                 carregando: false,
-                condominio: escolhido,
+                condominios,
                 erro: '',
                 podeTentarNovamente: false,
             })
@@ -208,19 +190,58 @@ function NovaOcorrencia() {
         return () => {
             ativo = false
         }
-    }, [condominioIdUrl, condominioParam, navigate, tentativaCondominio])
+    }, [condominioParam, navigate, tentativaCondominio])
 
     const carregandoCondominio = estadoCondominio.carregando || estadoCondominio.param !== condominioParam
-    const condominioAtivo = carregandoCondominio ? null : estadoCondominio.condominio
+    const acessoCondominio = !carregandoCondominio && Array.isArray(estadoCondominio.condominios)
+        ? resolverCondominioDoLink({
+            condominios: estadoCondominio.condominios,
+            parametroUrl: condominioParam,
+        })
+        : null
+    const condominioAtivo = acessoCondominio && acessoCondominio.tipo !== 'indisponivel'
+        ? acessoCondominio.condominio
+        : null
+    const condominioIndisponivel = acessoCondominio?.tipo === 'indisponivel'
+        ? acessoCondominio
+        : null
+    const escolhendoCondominio = Boolean(
+        condominioIndisponivel?.recuperacao === 'escolher' &&
+        escolhaParaParam === (condominioParam ?? ''),
+    )
     const erroCondominio = carregandoCondominio ? '' : estadoCondominio.erro
     const podeTentarNovamenteCondominio = carregandoCondominio ? false : estadoCondominio.podeTentarNovamente
     const userRole = condominioAtivo?.papel === 'sindico' ? 'Síndico' : 'Morador'
+
+    useEffect(() => {
+        if (escolhendoCondominio) {
+            tituloRef.current?.focus()
+        }
+    }, [escolhendoCondominio])
+
+    useEffect(() => {
+        if (condominioAtivo && focarTituloAposEscolhaRef.current) {
+            focarTituloAposEscolhaRef.current = false
+            tituloRef.current?.focus()
+        }
+    }, [condominioAtivo])
+
+    function selecionarCondominioDisponivel(id) {
+        focarTituloAposEscolhaRef.current = true
+        setEscolhaParaParam(null)
+        setSearchParams({ condominio: id })
+    }
+
+    async function voltarParaEntradaSemAcesso() {
+        await supabase.auth.signOut({ scope: 'local' })
+        navigate('/login', { replace: true, state: { aviso: 'sem_acesso' } })
+    }
 
     function recarregarCondominio() {
         setEstadoCondominio({
             param: condominioParam,
             carregando: true,
-            condominio: null,
+            condominios: null,
             erro: '',
             podeTentarNovamente: false,
         })
@@ -417,13 +438,30 @@ function NovaOcorrencia() {
             <PageHeader userRole={userRole} />
 
             <section className="occurrence-content">
-                <h2>Registrar ocorrência</h2>
+                <h2 ref={tituloRef} tabIndex={-1}>
+                    {escolhendoCondominio
+                        ? TEXTOS_ACESSO_CONDOMINIO.tituloEscolha
+                        : 'Registrar ocorrência'}
+                </h2>
 
                 <p>
-                    {vista.mostrandoPerguntas
-                        ? 'Você pode editar o relato antes de enviar.'
-                        : 'Conte o que aconteceu para a administração do condomínio.'}
+                    {escolhendoCondominio
+                        ? TEXTOS_ACESSO_CONDOMINIO.subtituloEscolha.formulario
+                        : vista.mostrandoPerguntas
+                            ? 'Você pode editar o relato antes de enviar.'
+                            : 'Conte o que aconteceu para a administração do condomínio.'}
                 </p>
+
+                {condominioAtivo?.papel === 'morador' && (
+                    <div className="occurrence-shortcut">
+                        <Link
+                            className="button button--secondary occurrence-shortcut__link"
+                            to={`/ocorrencias/minhas?condominio=${condominioAtivo.id}`}
+                        >
+                            Minhas ocorrências
+                        </Link>
+                    </div>
+                )}
 
                 {carregandoCondominio ? (
                     <Carregando
@@ -449,6 +487,18 @@ function NovaOcorrencia() {
                             </div>
                         )}
                     </FeedbackMessage>
+                ) : condominioIndisponivel ? (
+                    <CondominioIndisponivel
+                        key={condominioParam ?? 'sem-param'}
+                        estado={condominioIndisponivel}
+                        escolhendo={escolhendoCondominio}
+                        onIniciarEscolha={() => setEscolhaParaParam(condominioParam ?? '')}
+                        onSelecionar={selecionarCondominioDisponivel}
+                        acaoSemOpcoes={{
+                            rotulo: TEXTOS_ACESSO_CONDOMINIO.botaoIrParaEntrada,
+                            onClick: voltarParaEntradaSemAcesso,
+                        }}
+                    />
                 ) : estado.numeroConfirmado ? (
                     <FeedbackMessage
                         variant="success"

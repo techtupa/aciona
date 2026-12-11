@@ -13,6 +13,7 @@ const LINHA = {
   status: 'registrada', origem: 'formulario', criado_em: '2026-11-19T12:00:00Z',
   classificacao: 'a_classificar', categoria_slug: null, sugestao_slug: null, sugestao_nome: null, sugestao_motivo: null,
   sugestao_prioridade: null, prioridade_motivo: null, prioridade_desatualizada: false,
+  prioridade_vigente: null, prioridade_origem: null,
 };
 const FILA_ESPERADA = {
   condominio_id: 1, papel: 'sindico', pagina: 1, por_pagina: 20, total: 1,
@@ -21,11 +22,19 @@ const FILA_ESPERADA = {
     status: 'registrada', origem: 'formulario', criado_em: '2026-11-19T12:00:00Z',
     classificacao: { estado: 'a_classificar', sugestao: null, categoria: null },
     prioridade: { estado: 'indisponivel', nivel: null, nome: null, motivo: null },
+    prioridade_vigente: null,
     responsavel: null,
   }],
 };
 const vinculo = (papel = 'sindico') => ({ corpo: [{ papel }] });
 const fila = { cabecalhos: { 'Content-Range': '0-0/1' }, corpo: [LINHA] };
+const filaMorador = {
+  cabecalhos: { 'Content-Range': '0-0/1' },
+  corpo: [{
+    id: 1, numero: 'AC-0001', local: 'Teto', resumo: 'Mancha de água',
+    status: 'registrada', criado_em: '2026-11-19T12:00:00Z', ultima_atualizacao: '2026-11-19T12:00:00Z',
+  }],
+};
 
 // O lote de uma ocorrência reservada: reserva, estado, relato, catálogo e gravação.
 const LOTE_DE_UMA = [
@@ -105,11 +114,11 @@ describe('GET /ocorrencias com a IA ligada: lote de sugestões pendentes', () =>
   });
 
   test('morador: a fila responde e nenhum lote é aberto', async () => {
-    cenario.supabase.responder(vinculo('morador'), fila);
+    cenario.supabase.responder(vinculo('morador'), filaMorador);
     const resposta = await pedirFila();
     assert.equal((await resposta.json()).papel, 'morador');
     await pausa(150);
-    assert.deepEqual(caminhos(cenario.supabase), ['vinculos', 'fila_ocorrencias']);
+    assert.deepEqual(caminhos(cenario.supabase), ['vinculos', 'rpc/minhas_ocorrencias']);
     assert.equal(ia.pedidos.length, 0);
   });
 
@@ -149,7 +158,7 @@ describe('GET /ocorrencias com a IA ligada: lote de sugestões pendentes', () =>
     assert.equal(ia.pedidos.length, 0);
 
     // a API continua de pé
-    cenario.supabase.responder(vinculo('morador'), fila);
+    cenario.supabase.responder(vinculo('morador'), filaMorador);
     assert.equal((await pedirFila()).status, 200);
   });
 });

@@ -19,6 +19,7 @@ function Solucao({ fim, local, titulo }) {
                         <li key={indice}>
                             <span>{linha.titulo}</span>
                             <span className="encaminhamento__dica">{linha.detalhe}</span>
+                            {linha.justificativa && <p className="encaminhamento__nota">{linha.justificativa}</p>}
                         </li>
                     ))}
                 </ol>

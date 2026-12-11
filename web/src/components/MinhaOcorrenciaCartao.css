@@ -1,0 +1,55 @@
+.minha-ocorrencia-cartao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-12);
+  min-height: 44px;
+  padding: var(--spacing-16);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-background);
+  text-decoration: none;
+}
+
+.minha-ocorrencia-cartao:hover {
+  border-color: var(--color-primary);
+}
+
+.minha-ocorrencia-cartao:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.minha-ocorrencia-cartao__conteudo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-8);
+  min-width: 0;
+}
+
+.minha-ocorrencia-cartao__resumo {
+  color: var(--color-text-primary);
+  font-size: 16px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.minha-ocorrencia-cartao__numero {
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.minha-ocorrencia-cartao__status {
+  display: flex;
+}
+
+.minha-ocorrencia-cartao__atualizacao {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.minha-ocorrencia-cartao__icone {
+  flex-shrink: 0;
+  color: var(--color-primary);
+}

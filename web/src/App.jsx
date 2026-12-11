@@ -5,6 +5,8 @@ import Login from './pages/Login'
 import Home from './pages/Home'
 import NovaOcorrencia from './pages/NovaOcorrencia'
 import FilaOcorrencias from './pages/FilaOcorrencias'
+import MinhasOcorrencias from './pages/MinhasOcorrencias'
+import DetalheMinhaOcorrencia from './pages/DetalheMinhaOcorrencia'
 import DetalheOcorrencia from './pages/DetalheOcorrencia'
 import Responsaveis from './pages/Responsaveis'
 
@@ -22,6 +24,14 @@ function App() {
         <Route
           path="/ocorrencias/fila"
           element={<RotaProtegida><FilaOcorrencias /></RotaProtegida>}
+        />
+        <Route
+          path="/ocorrencias/minhas"
+          element={<RotaProtegida><MinhasOcorrencias /></RotaProtegida>}
+        />
+        <Route
+          path="/ocorrencias/minhas/:numero"
+          element={<RotaProtegida><DetalheMinhaOcorrencia /></RotaProtegida>}
         />
         <Route
           path="/ocorrencias/:numero"

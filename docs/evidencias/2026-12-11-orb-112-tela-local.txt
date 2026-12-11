@@ -1,0 +1,37 @@
+ORB-112 — padronização da abertura de links para condomínios sem acesso, rodada local — 2026-12-11
+
+Resultado: todos os cenários PASSARAM nas três áreas (Formulário, Fila e Responsáveis), em mobile (390×844) e desktop (1280×800), com navegação por teclado e verificação de rede.
+Testes automatizados do front: 477/477 PASS (`npm test`), `npm run lint` e `npm run build` sem erros.
+Produção: NÃO EXECUTADO.
+
+Revisão
+- Branch feat/ORB-112-links-condominio-sem-acesso a partir de develop (606f9af).
+
+Ambiente
+- Supabase local com dados fictícios do supabase/seed.sql (Vista id=1, Aurora id=2, Bosque id=3).
+- API local (node --env-file=api/.env api/server.mjs na porta 3000), Vite local (http://localhost:5173) e Google Chrome headless via Playwright.
+- Contas fictícias do seed (sem expor senha nem tokens): sindico.aurora@teste.local (síndico apenas do Aurora), sindico.vista@teste.local (síndico de Vista e Aurora) e morador.aurora@teste.local (moradora apenas do Aurora).
+
+Comportamento observado nas três áreas
+
+1. Síndico apenas do Aurora (sindico.aurora@teste.local) abrindo ?condominio=1 (Vista) em 390×844
+   - Registrar ocorrência (/ocorrencias/nova?condominio=1): manteve a URL ?condominio=1, não consultou dados de outro condomínio, focou o título "Condomínio indisponível" (h3, role="alert"), exibiu "Sua conta não tem acesso ao condomínio deste link." e no Tab seguinte focou "Ir para o Condomínio Aurora". Ao pressionar Enter, atualizou a URL para ?condominio=2, abriu o formulário no Aurora e moveu o foco para o título "Registrar ocorrência" — PASSOU.
+   - Fila de ocorrências (/ocorrencias/fila?condominio=1): manteve a URL ?condominio=1, zero requisições a /ocorrencias ou /agrupamentos, foco inicial em "Condomínio indisponível", Tab em "Ir para o Condomínio Aurora", Enter atualizou para ?condominio=2, carregou a fila do Aurora e moveu o foco para "Fila de ocorrências" — PASSOU.
+   - Responsáveis (/responsaveis?condominio=1): manteve a URL ?condominio=1, zero requisições a /responsaveis ou /pessoas-elegiveis, foco inicial em "Condomínio indisponível", Tab em "Ir para o Condomínio Aurora", Enter atualizou para ?condominio=2, carregou os responsáveis do Aurora e moveu o foco para "Responsáveis do condomínio" — PASSOU.
+
+2. Síndico de Vista e Aurora (sindico.vista@teste.local) abrindo ?condominio=3 (Bosque) em 390×844 e 1280×800
+   - Registrar ocorrência, Fila de ocorrências e Responsáveis: exibiram "Condomínio indisponível" com botão "Escolher condomínio" sem trocar a URL nem carregar dados.
+   - Ao acionar "Escolher condomínio" via teclado, o título da página mudou para "Escolher condomínio" (recebendo foco) com o subtítulo da área e listou somente as opções autorizadas ("Condomínio Vista" e "Condomínio Aurora").
+   - Ao escolher "Condomínio Aurora", a URL passou para ?condominio=2 e abriu a mesma área no contexto do Aurora — PASSOU.
+
+3. Moradora apenas do Aurora (morador.aurora@teste.local) em 390×844
+   - Formulário (/ocorrencias/nova?condominio=1): exibiu aviso com "Ir para o Condomínio Aurora"; ao acionar, abriu o formulário no Aurora (?condominio=2) — PASSOU.
+   - Fila (/ocorrencias/fila?condominio=1) e Responsáveis (/responsaveis?condominio=1): exibiram o aviso de condomínio indisponível e "O acesso a esta área não está disponível para a sua conta.", sem redirecionar silenciosamente e sem iniciar operação (em Responsáveis, "Voltar à fila" foi ocultado) — PASSOU.
+   - Acesso direto sem parâmetro (/ocorrencias/fila e /responsaveis): manteve o redirecionamento atual para /ocorrencias/nova — PASSOU.
+
+4. Identificadores inválidos, inexistentes e regressão
+   - ?condominio=999, ?condominio=abc, ?condominio=0 e ?condominio= (vazio): exibiram a mesma mensagem genérica sem expor nomes ou dados de outros condomínios e ofereceram recuperação para o condomínio autorizado — PASSOU.
+   - Abertura sem ?condominio= e com ?condominio=2 (autorizado) para sindico.aurora@teste.local: abriram normalmente no contexto do Aurora — PASSOU.
+
+Não executado
+- Aparelho móvel real, outros navegadores, leitor de tela e produção.

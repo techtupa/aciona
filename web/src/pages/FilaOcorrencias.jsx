@@ -1,7 +1,8 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import PageHeader from '../components/PageHeader'
 import CondominiumSelector from '../components/CondominiumSelector'
+import CondominioIndisponivel from '../components/CondominioIndisponivel'
 import OccurrenceItem from '../components/OccurrenceItem'
 import OccurrenceTable from '../components/OccurrenceTable'
 import Agrupamento from '../components/Agrupamento'
@@ -19,6 +20,10 @@ import {
 import { categoriasDasAreas } from '../ocorrencias/categorias'
 import { FALHA_AO_CARREGAR_A_FILA, focoDepoisDeMostrarMais } from '../ocorrencias/fila'
 import { ACAO_DA_LEITURA, leituraInicial, reducerDaLeitura } from '../leitura/estado'
+import {
+    TEXTOS_ACESSO_CONDOMINIO,
+    resolverCondominioDoLink,
+} from '../condominios/acesso-link'
 import './FilaOcorrencias.css'
 
 // A fila mostra só a data (dd/mm/aaaa), no horário de Brasília. O dataEHora é do detalhe.
@@ -41,6 +46,7 @@ function toOccurrence(item) {
         classification: item.classificacao,
         responsible: item.responsavel,
         priority: item.prioridade,
+        prioridade_vigente: item.prioridade_vigente,
     }
 }
 
@@ -297,7 +303,9 @@ function CondominiumQueue({ condominium, categories, titulo }) {
 }
 
 function FilaOcorrencias() {
+    const navigate = useNavigate()
     const [searchParams, setSearchParams] = useSearchParams()
+    const [escolhaParaParam, setEscolhaParaParam] = useState(null)
     const [areasReading, dispatchAreas] = useReducer(reducerDaLeitura, undefined, leituraInicial)
     const [condominiumsReading, dispatchCondominiums] = useReducer(
         reducerDaLeitura,
@@ -307,6 +315,7 @@ function FilaOcorrencias() {
     const areasResponse = areasReading.resposta
     const condominiumsResponse = condominiumsReading.resposta
     const titulo = useRef(null)
+    const focarTituloAposEscolha = useRef(false)
 
     useEffect(() => {
         let active = true
@@ -378,25 +387,52 @@ function FilaOcorrencias() {
     const areas = areasResponse?.ok ? areasResponse.dados?.areas : null
     const categories = Array.isArray(areas) ? categoriasDasAreas(areas) : []
     const requestedId = searchParams.get('condominio')
-    const selectedCondominium =
-        condominiums?.find((condominium) => condominium.id === requestedId) ??
-        condominiums?.[0]
+    const acesso = condominiums !== null
+        ? resolverCondominioDoLink({ condominios: condominiums, parametroUrl: requestedId })
+        : null
+    const selectedCondominium = acesso && acesso.tipo !== 'indisponivel'
+        ? acesso.condominio
+        : null
     const selectedId = selectedCondominium?.id
+    const condominioIndisponivel = acesso?.tipo === 'indisponivel' ? acesso : null
+    const escolhendoCondominio = Boolean(
+        condominioIndisponivel?.recuperacao === 'escolher' &&
+        escolhaParaParam === (requestedId ?? ''),
+    )
     const areasFailed = Boolean(areasResponse) && !Array.isArray(areas)
 
     useFocoNoTitulo(titulo, condominiumsReading.falhaId > 0 && condominiums?.length > 0)
     useFocoNoTitulo(titulo, areasReading.falhaId > 0 && Array.isArray(areas))
 
     useEffect(() => {
-        if (selectedId && selectedId !== requestedId) {
+        if (escolhendoCondominio) {
+            titulo.current?.focus()
+        }
+    }, [escolhendoCondominio])
+
+    useEffect(() => {
+        if (selectedId && focarTituloAposEscolha.current) {
+            focarTituloAposEscolha.current = false
+            titulo.current?.focus()
+        }
+    }, [selectedId])
+
+    useEffect(() => {
+        if (requestedId === null && selectedId) {
             setSearchParams({ condominio: selectedId }, { replace: true })
         }
-    }, [selectedId, requestedId, setSearchParams])
+    }, [requestedId, selectedId, setSearchParams])
+
+    function selecionarCondominioDisponivel(id) {
+        focarTituloAposEscolha.current = true
+        setEscolhaParaParam(null)
+        setSearchParams({ condominio: id })
+    }
 
     if (condominiumsResponse?.status === 401) {
         return <Navigate to="/login" replace />
     }
-    if (condominiums?.length === 0) {
+    if (acesso?.tipo === 'sem_parametro' && !selectedCondominium) {
         return <Navigate to="/ocorrencias/nova" replace />
     }
 
@@ -407,15 +443,31 @@ function FilaOcorrencias() {
             <main className="occurrence-queue__main">
                 <header className="occurrence-queue__heading">
                     <h1 ref={titulo} tabIndex={-1}>
-                        Fila de ocorrências
+                        {escolhendoCondominio
+                            ? TEXTOS_ACESSO_CONDOMINIO.tituloEscolha
+                            : 'Fila de ocorrências'}
                     </h1>
                     <p>
-                        Acompanhe as ocorrências dos seus condomínios.
+                        {escolhendoCondominio
+                            ? TEXTOS_ACESSO_CONDOMINIO.subtituloEscolha.fila
+                            : 'Acompanhe as ocorrências dos seus condomínios.'}
                     </p>
                 </header>
 
                 <section className="occurrence-queue__section">
-                    {condominiums ? (
+                    {condominioIndisponivel ? (
+                        <CondominioIndisponivel
+                            key={requestedId ?? 'sem-param'}
+                            estado={condominioIndisponivel}
+                            escolhendo={escolhendoCondominio}
+                            onIniciarEscolha={() => setEscolhaParaParam(requestedId ?? '')}
+                            onSelecionar={selecionarCondominioDisponivel}
+                            acaoSemOpcoes={{
+                                rotulo: TEXTOS_ACESSO_CONDOMINIO.botaoIrParaFormulario,
+                                onClick: () => navigate('/ocorrencias/nova'),
+                            }}
+                        />
+                    ) : selectedCondominium ? (
                         <>
                             <CondominiumSelector
                                 condominiums={condominiums}

@@ -1,4 +1,3 @@
-// ORB-94: o cartão da fila no mobile, como no protótipo: chip da categoria e "IA · {nome}".
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -34,6 +33,7 @@ const html = (extra = {}) =>
           classification: { estado: 'sugerida', sugestao: { slug: 'hidraulica', nome: 'Hidráulica' }, categoria: null },
           responsible: { usuario_id: 'x', nome_completo: 'Ana' },
           priority: { estado: 'sugerida', nivel: 'alta', nome: 'Alta', motivo: 'A água continua se espalhando pela rampa.' },
+          prioridade_vigente: { origem: 'sindico', nivel: 'alta', nome: 'Alta' },
           ...extra,
         },
         categories: [],
@@ -42,12 +42,11 @@ const html = (extra = {}) =>
     ),
   )
 
-test('mostra protocolo, título, local, motivo, status e a data da fila', () => {
+test('mostra protocolo, título, local, status e a data da fila', () => {
   const saida = html()
   assert.match(saida, /AC-0105/)
   assert.match(saida, /<h2[^>]*>Água na rampa da garagem<\/h2>/)
   assert.match(saida, /Garagem/)
-  assert.match(saida, /A água continua se espalhando pela rampa\./)
   assert.match(saida, /Registrada/)
   assert.match(saida, /<time datetime="2026-11-17T12:00:00Z">17\/11\/2026<\/time>/i)
 })
@@ -61,14 +60,28 @@ test('a categoria vem em chip, revisável, com o responsável junto', () => {
 })
 
 test('a prioridade aparece na forma curta, e o urgente tem destaque', () => {
-  assert.match(html(), /occurrence-item__priority[^>]*>IA · Alta</)
-  const urgente = html({ priority: { estado: 'sugerida', nivel: 'urgente', nome: 'Urgente', motivo: 'x' } })
-  assert.match(urgente, /occurrence-item__priority--urgent[^>]*>IA · Urgente</)
+  assert.match(html(), /Alta<\/strong> Definida pelo síndico/)
+  const urgente = html({ prioridade_vigente: { origem: 'ia', nivel: 'urgente', nome: 'Urgente' } })
+  assert.match(urgente, /occurrence-item__priority--urgent[^>]*><strong>Urgente<\/strong> Sugerida pela IA/)
 })
 
-test('sem nível, a forma curta é o estado', () => {
-  assert.match(html({ priority: { estado: 'revisao_humana', nivel: null, nome: null, motivo: 'Diga se há outro acesso.' } }), />Revisão humana</)
-  assert.match(html({ priority: undefined }), />Prioridade indisponível</)
+test('sem vigente, informa Sem prioridade', () => {
+  assert.match(html({ prioridade_vigente: null }), />Sem prioridade</)
+})
+
+test('o cartão mostra o estado e o motivo abaixo de Sem prioridade', () => {
+  const priority = { estado: 'revisao_humana', motivo: 'Diga se há outro acesso.' }
+  const saida = html({ number: 'AC-0373', prioridade_vigente: null, priority })
+  assert.match(saida, /<strong>Sem prioridade<\/strong>.*>Revisão humana<\/span><p[^>]*>Diga se há outro acesso\.<\/p>/)
+  assert.match(saida, /Abrir ocorrência AC-0373/)
+  assert.doesNotMatch(html({ priority }), /Revisão humana|Diga se há outro acesso/)
+})
+
+test('o cartão distingue sugestão indisponível e desatualizada de uma análise ausente', () => {
+  const semNivel = priority => html({ prioridade_vigente: null, priority })
+  assert.match(semNivel({ estado: 'indisponivel' }), /Prioridade indisponível/)
+  assert.match(semNivel({ estado: 'desatualizada' }), /Sugestão desatualizada.*O relato foi atualizado após a análise\./)
+  assert.doesNotMatch(semNivel(null), /Revisão humana|Prioridade indisponível|Sugestão desatualizada/)
 })
 
 test('o link abre o detalhe', () => {
@@ -77,9 +90,7 @@ test('o link abre o detalhe', () => {
   assert.match(link, /aria-label="Abrir ocorrência AC-0105"/)
 })
 
-// Pedido do Hugo: no cartão, o motivo também usa o texto recolhível (até 2 linhas, "Ver mais"/"Ver menos").
-test('o motivo da prioridade usa o texto recolhível, inteiro no DOM e sem title', () => {
-  const saida = html()
-  assert.match(saida, /<p id="[^"]+" class="occurrence-item__reason">A água continua se espalhando pela rampa\.<\/p>/)
-  assert.doesNotMatch(saida, /title=/)
+test('o cartão mostra o motivo só enquanto a IA define a prioridade', () => {
+  assert.match(html({ prioridade_vigente: { origem: 'ia', nivel: 'alta', nome: 'Alta' } }), /A água continua se espalhando pela rampa/)
+  assert.doesNotMatch(html(), /A água continua se espalhando pela rampa/)
 })

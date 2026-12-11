@@ -1,7 +1,8 @@
-import { useEffect, useReducer, useRef } from 'react'
-import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useReducer, useRef, useState } from 'react'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import PageHeader from '../components/PageHeader'
 import CondominiumSelector from '../components/CondominiumSelector'
+import CondominioIndisponivel from '../components/CondominioIndisponivel'
 import ResponsavelForm from '../components/ResponsavelForm'
 import ResponsaveisLista from '../components/ResponsaveisLista'
 import Button from '../components/Button'
@@ -23,6 +24,10 @@ import {
 import { ACAO_DA_LEITURA, leituraInicial, reducerDaLeitura } from '../leitura/estado'
 import { acaoDaCarga, acaoDasPessoas, acaoDoEnvio } from '../responsaveis/resultado'
 import { TEXTOS } from '../responsaveis/textos'
+import {
+    TEXTOS_ACESSO_CONDOMINIO,
+    resolverCondominioDoLink,
+} from '../condominios/acesso-link'
 import './Responsaveis.css'
 
 // Lê os responsáveis e o total de pessoas elegíveis do condomínio e devolve a ação para o reducer.
@@ -166,10 +171,13 @@ function ResponsaveisDoCondominio({ condominium }) {
 }
 
 function Responsaveis() {
+    const navigate = useNavigate()
     const [searchParams, setSearchParams] = useSearchParams()
+    const [escolhaParaParam, setEscolhaParaParam] = useState(null)
     const [leitura, dispatch] = useReducer(reducerDaLeitura, undefined, leituraInicial)
     const { resposta: condominiumsResponse, tentativa, tentando, falhaId } = leitura
     const titulo = useRef(null)
+    const focarTituloAposEscolha = useRef(false)
 
     useEffect(() => {
         let active = true
@@ -201,26 +209,67 @@ function Responsaveis() {
     }, [saiuOBotao])
 
     const requestedId = searchParams.get('condominio')
-    const selectedCondominium =
-        condominiums?.find((condominium) => condominium.id === requestedId) ??
-        condominiums?.[0]
+    const acesso = condominiums !== null
+        ? resolverCondominioDoLink({ condominios: condominiums, parametroUrl: requestedId })
+        : null
+    const selectedCondominium = acesso && acesso.tipo !== 'indisponivel'
+        ? acesso.condominio
+        : null
     const selectedId = selectedCondominium?.id
+    const condominioIndisponivel = acesso?.tipo === 'indisponivel' ? acesso : null
+    const escolhendoCondominio = Boolean(
+        condominioIndisponivel?.recuperacao === 'escolher' &&
+        escolhaParaParam === (requestedId ?? ''),
+    )
 
     useEffect(() => {
-        if (selectedId && selectedId !== requestedId) {
+        if (escolhendoCondominio) {
+            titulo.current?.focus()
+        }
+    }, [escolhendoCondominio])
+
+    useEffect(() => {
+        if (selectedId && focarTituloAposEscolha.current) {
+            focarTituloAposEscolha.current = false
+            titulo.current?.focus()
+        }
+    }, [selectedId])
+
+    useEffect(() => {
+        if (requestedId === null && selectedId) {
             setSearchParams({ condominio: selectedId }, { replace: true })
         }
-    }, [selectedId, requestedId, setSearchParams])
+    }, [requestedId, selectedId, setSearchParams])
+
+    function selecionarCondominioDisponivel(id) {
+        focarTituloAposEscolha.current = true
+        setEscolhaParaParam(null)
+        setSearchParams({ condominio: id })
+    }
 
     if (condominiumsResponse?.status === 401) {
         return <Navigate to="/login" replace />
     }
-    if (condominiums?.length === 0) {
+    if (acesso?.tipo === 'sem_parametro' && !selectedCondominium) {
         return <Navigate to="/ocorrencias/nova" replace />
     }
 
     let conteudo = <Carregando className="responsaveis__estado" texto={TEXTOS.carregando} />
-    if (condominiums) {
+    if (condominioIndisponivel) {
+        conteudo = (
+            <CondominioIndisponivel
+                key={requestedId ?? 'sem-param'}
+                estado={condominioIndisponivel}
+                escolhendo={escolhendoCondominio}
+                onIniciarEscolha={() => setEscolhaParaParam(requestedId ?? '')}
+                onSelecionar={selecionarCondominioDisponivel}
+                acaoSemOpcoes={{
+                    rotulo: TEXTOS_ACESSO_CONDOMINIO.botaoIrParaFormulario,
+                    onClick: () => navigate('/ocorrencias/nova'),
+                }}
+            />
+        )
+    } else if (selectedCondominium) {
         conteudo = (
             <>
                 <CondominiumSelector
@@ -249,23 +298,33 @@ function Responsaveis() {
         )
     }
 
+    const mostrarVoltarFila = condominioIndisponivel?.recuperacao !== 'sem_opcoes'
+
     return (
         <div className="responsaveis">
             <PageHeader userRole="Síndico" />
 
             <main className="responsaveis__main">
-                <Link
-                    className="button button--secondary responsaveis__voltar"
-                    to={selectedId ? `/ocorrencias/fila?condominio=${selectedId}` : '/ocorrencias/fila'}
-                >
-                    Voltar à fila
-                </Link>
+                {mostrarVoltarFila && (
+                    <Link
+                        className="button button--secondary responsaveis__voltar"
+                        to={selectedId ? `/ocorrencias/fila?condominio=${selectedId}` : '/ocorrencias/fila'}
+                    >
+                        Voltar à fila
+                    </Link>
+                )}
 
                 <header className="responsaveis__heading">
                     <h1 ref={titulo} tabIndex={-1}>
-                        Responsáveis do condomínio
+                        {escolhendoCondominio
+                            ? TEXTOS_ACESSO_CONDOMINIO.tituloEscolha
+                            : 'Responsáveis do condomínio'}
                     </h1>
-                    <p>Configure quem pode atender cada área no condomínio ativo.</p>
+                    <p>
+                        {escolhendoCondominio
+                            ? TEXTOS_ACESSO_CONDOMINIO.subtituloEscolha.responsaveis
+                            : 'Configure quem pode atender cada área no condomínio ativo.'}
+                    </p>
                 </header>
 
                 <section className="responsaveis__section">{conteudo}</section>

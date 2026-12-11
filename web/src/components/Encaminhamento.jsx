@@ -81,7 +81,9 @@ async function executar(numero, pedido) {
 // Categoria e Próxima ação do detalhe. `ocorrencia` é a que a página carregou: o condomínio vem dela.
 // A página remonta ao trocar de número. `onStatus` recebe o status mais recente.
 function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
-    const { numero, condominio, condominio_id: condominioId, conclusao, historico } = ocorrencia
+    const { numero, condominio, condominio_id: condominioId, conclusao } = ocorrencia
+    // Só a solução usa este histórico. Revisar um relato aberto não reinicia o encaminhamento.
+    const historico = conclusao ? ocorrencia.historico : null
     const [estado, dispatch] = useReducer(reducer, undefined, estadoInicial)
     const vista = derivar(estado, { condominio })
     const resultado = useRef(null)

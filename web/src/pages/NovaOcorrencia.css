@@ -59,6 +59,12 @@
   margin-bottom: var(--spacing-12);
 }
 
+.occurrence-content h2[tabindex="-1"]:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 4px;
+  border-radius: var(--radius-sm);
+}
+
 .occurrence-status {
   width: 100%;
   margin-top: var(--spacing-20);
@@ -99,6 +105,21 @@
   display: flex;
   flex-direction: column;
   gap: var(--spacing-12);
+}
+
+.occurrence-shortcut {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--spacing-16);
+}
+
+.occurrence-shortcut__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: auto;
+  text-decoration: none;
 }
 
 @media (max-width: 600px) {

@@ -1,0 +1,9 @@
+.prioridade-atual { display: grid; gap: var(--spacing-8); }
+.prioridade-atual > h2, .prioridade-atual > h3, .prioridade-atual > p, .prioridade-atual li p { margin: 0; }
+.prioridade-atual > p, .prioridade-atual li p { color: var(--color-text-secondary); white-space: pre-wrap; }
+.prioridade-atual ol { margin: 0; list-style: none; padding: 0; }
+.prioridade-atual li { padding-block: var(--spacing-8); border-top: 1px solid var(--color-border); }
+.prioridade-atual > [role="status"]:empty { height: 0; }
+@media (min-width: 761px) {
+  .prioridade-atual > .button { width: auto; justify-self: start; }
+}

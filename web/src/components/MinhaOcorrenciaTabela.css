@@ -1,0 +1,95 @@
+.minha-ocorrencia-tabela {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-background);
+}
+
+.minha-ocorrencia-tabela__tabela {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.minha-ocorrencia-tabela__legenda-oculta {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.minha-ocorrencia-tabela__tabela thead th {
+  padding: var(--spacing-16) var(--spacing-16);
+  border-bottom: 1px solid var(--color-border);
+  background-color: var(--color-canvas);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.minha-ocorrencia-tabela__tabela thead th:first-child,
+.minha-ocorrencia-tabela__tabela tbody td:first-child {
+  padding-left: var(--spacing-24);
+}
+
+.minha-ocorrencia-tabela__col-estado { width: 22%; }
+.minha-ocorrencia-tabela__col-atualizacao { width: 26%; }
+.minha-ocorrencia-tabela__col-abrir { width: 64px; }
+
+.minha-ocorrencia-tabela__linha td {
+  padding: var(--spacing-20) var(--spacing-16);
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: middle;
+}
+
+.minha-ocorrencia-tabela__linha:last-child td {
+  border-bottom: none;
+}
+
+.minha-ocorrencia-tabela__ocorrencia {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+
+.minha-ocorrencia-tabela__resumo {
+  color: var(--color-text-primary);
+  font-size: 15px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.minha-ocorrencia-tabela__numero {
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.minha-ocorrencia-tabela__atualizacao {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+.minha-ocorrencia-tabela__abrir {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.minha-ocorrencia-tabela__abrir:hover {
+  background-color: var(--color-primary-light);
+}
+
+.minha-ocorrencia-tabela__abrir:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}

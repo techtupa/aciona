@@ -4,6 +4,8 @@ import { consultar, gravarPorRpc } from '../supabase.mjs';
 const CLASSIFICACAO = 'classificacao,categoria_slug,sugestao_slug,sugestao_nome,sugestao_motivo';
 // ORB-95: colunas da prioridade sugerida na fila.
 const PRIORIDADE = 'sugestao_prioridade,prioridade_motivo,prioridade_desatualizada';
+// ORB-135: colunas da prioridade vigente na fila (só para o síndico).
+const PRIORIDADE_VIGENTE = 'prioridade_vigente,prioridade_origem';
 
 export const repositorioOcorrencias = {
   // O vínculo da pessoa com o condomínio (a RLS só mostra os vínculos dela).
@@ -12,10 +14,23 @@ export const repositorioOcorrencias = {
 
   // A fila, pela view do ORB-25 (security_invoker: a RLS vale aqui também), mais recentes primeiro.
   // ORB-91: com semAgrupados, tira os relatos que estão num incidente, antes de paginar e contar.
-  listarFila: (token, condominioId, paginacao, { semAgrupados } = {}) => consultar(
-    `fila_ocorrencias?select=numero,categoria,local,resumo,status,origem,criado_em,${CLASSIFICACAO},${PRIORIDADE},responsavel`
-      + `&condominio_id=eq.${condominioId}${semAgrupados ? '&incidente_id=is.null' : ''}&order=criado_em.desc,id.desc`,
+  // ORB-135: com ordenarPorPrioridade (síndico), traz prioridade_vigente e ordena por peso_vigente.
+  listarFila: (token, condominioId, paginacao, { semAgrupados, ordenarPorPrioridade } = {}) => consultar(
+    `fila_ocorrencias?select=numero,categoria,local,resumo,status,origem,criado_em,${CLASSIFICACAO},${PRIORIDADE}`
+      + `${ordenarPorPrioridade ? `,${PRIORIDADE_VIGENTE}` : ''},responsavel`
+      + `&condominio_id=eq.${condominioId}${semAgrupados ? '&incidente_id=is.null' : ''}`
+      + `&order=${ordenarPorPrioridade ? 'peso_vigente.desc,' : ''}criado_em.desc,id.desc`,
     token, { paginacao }),
+
+  // ORB-144: relatos próprios do morador num condomínio, ordenados pela última atualização (desempate por id).
+  // Sem select de propósito: o PostgREST precisa de id e ultima_atualizacao para ordenar; o serviço retira o id.
+  listarProprias: (token, condominioId, paginacao) => consultar(
+    `rpc/minhas_ocorrencias?p_condominio_id=${condominioId}&order=ultima_atualizacao.desc,id.desc`,
+    token, { paginacao }),
+
+  // ORB-144: última atualização (encaminhamento/conclusão ou criado_em) e conclusão dos relatos próprios.
+  buscarAndamento: (token, ids) => consultar(
+    `rpc/andamento_das_ocorrencias?p_ids=${encodeURIComponent(`{${ids.join(',')}}`)}`, token),
 
   // Grava pelo banco: a RLS decide se a pessoa pode gravar nesse condomínio.
   registrar: (token, ocorrencia) => gravarPorRpc('registrar_ocorrencia', {
@@ -77,6 +92,14 @@ export const repositorioOcorrencias = {
 
   // ORB-133: o histórico em ordem e a conclusão. Só o síndico recebe linha, como em buscarRegistro.
   buscarHistorico: (token, id) => consultar(`rpc/historico_da_ocorrencia?p_id=${id}`, token),
+
+  // ORB-135: prioridade vigente, decisão humana e versão. Só o síndico ativo recebe linha, sem erro.
+  buscarPrioridadeVigente: (token, id) => consultar(`rpc/prioridade_vigente_da_ocorrencia?p_id=${id}`, token),
+
+  // ORB-135: salva revisão de prioridade pelo síndico, com trava e controle de versão no banco.
+  revisarPrioridade: (token, { numero, nivel, justificativa, versao }) => gravarPorRpc('revisar_prioridade', {
+    p_numero: numero, p_nivel: nivel, p_justificativa: justificativa, p_versao: versao,
+  }, token),
 
   // ORB-87: decisão do síndico. O banco confere o papel e decide entre confirmada e corrigida.
   classificar: (token, numero, slug) => gravarPorRpc('classificar_ocorrencia', {

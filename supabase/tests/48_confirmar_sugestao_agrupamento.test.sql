@@ -2,7 +2,7 @@
 -- nasce o incidente com os relatos, e a sugestão fica confirmada. Repetir com a mesma base devolve o mesmo
 -- incidente; base diferente, ou sugestão já decidida de outro jeito, é conflito (23505).
 BEGIN;
-SELECT plan(31);
+SELECT plan(32);
 
 SELECT has_function('public', 'confirmar_sugestao_agrupamento', ARRAY['integer', 'integer', 'text'],
   'confirmar_sugestao_agrupamento existe');
@@ -86,7 +86,7 @@ SELECT set_config('teste.incidente', current_setting('teste.resposta')::jsonb ->
 SELECT results_eq(
   $$ SELECT (current_setting('teste.resposta')::jsonb -> 'incidente') - 'criado_em'::text - 'id'::text $$,
   $$ SELECT jsonb_build_object(
-       'titulo', 'Alagamento na garagem', 'motivo', 'Água no piso.',
+       'titulo', 'Alagamento na garagem', 'motivo', 'Os 3 relatos indicam Garagem como local.',
        'relatos', jsonb_agg(jsonb_build_object('numero', formatar_numero(o.id), 'local', o.local,
                     'resumo', left(o.descricao, 120), 'status', o.status, 'criado_em', o.criado_em) ORDER BY o.criado_em))
      FROM ocorrencias o
@@ -133,19 +133,19 @@ SELECT throws_ok(
 RESET ROLE;
 SELECT is((SELECT count(*) FROM incidentes), 1::bigint, 'continua um incidente só');
 
--- 4. Um relato resolvido na sugestão pendente: a base muda, e a confirmação com a base nova vale
+-- ORB-149: resta só um aberto. Nem a base recalculada permite confirmar.
 UPDATE ocorrencias SET status = 'resolvida' WHERE id = current_setting('teste.e')::int;
 SET LOCAL ROLE authenticated;
 SELECT throws_ok(
   format('SELECT * FROM confirmar_sugestao_agrupamento(%s, %s, %L)', current_setting('teste.vista'),
     current_setting('teste.s2'), current_setting('teste.base2')),
   '23505', 'A sugestão mudou. Atualize e revise de novo.', 'a base de antes do relato resolvido não vale mais');
-SELECT results_eq(
-  format('SELECT alterado, jsonb_path_query_array(incidente, %L) FROM confirmar_sugestao_agrupamento(%s, %s, %L)',
-    '$.relatos[*].status', current_setting('teste.vista'), current_setting('teste.s2'),
-    base_da_sugestao(current_setting('teste.s2')::int)),
-  $$ VALUES (TRUE, '["resolvida", "registrada"]'::jsonb) $$,
-  'com a base atual, a confirmação vale e leva o relato resolvido');
+SELECT throws_ok(
+  format('SELECT * FROM confirmar_sugestao_agrupamento(%s, %s, %L)', current_setting('teste.vista'),
+    current_setting('teste.s2'), base_da_sugestao(current_setting('teste.s2')::int)),
+  '23505', 'A sugestão mudou. Atualize e revise de novo.', 'não confirma com menos de dois abertos');
+SELECT is_empty(format('SELECT id FROM sugestoes_pendentes(%s) WHERE id = %s',
+  current_setting('teste.vista'), current_setting('teste.s2')), 'não oferece sugestão com um relato só');
 
 -- 5. Sugestão que não é deste condomínio, ou que não existe
 SELECT throws_ok(
@@ -195,7 +195,7 @@ SELECT throws_ok(
   'relatos agrupados não voltam a ser sugeridos');
 SELECT results_eq(
   $$ SELECT count(*) FROM fila_ocorrencias WHERE incidente_id IS NOT NULL AND condominio_id = current_setting('teste.vista')::int $$,
-  $$ VALUES (5::bigint) $$, 'a fila do síndico mostra o incidente_id dos cinco relatos agrupados');
+  $$ VALUES (3::bigint) $$, 'apenas os três relatos confirmados têm incidente_id');
 RESET ROLE;
 
 SELECT * FROM finish();
