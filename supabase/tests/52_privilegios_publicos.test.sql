@@ -1,6 +1,6 @@
 -- ORB-77: revisão dos privilégios das tabelas públicas.
 BEGIN;
-SELECT plan(28);
+SELECT plan(29);
 
 -- 1. Nenhuma tabela pública concede privilégios perigosos.
 SELECT ok(NOT EXISTS (
@@ -137,6 +137,15 @@ SELECT ok(NOT EXISTS (
       'REFERENCES', 'TRIGGER', 'MAINTAIN', 'SELECT'
     )
 ), 'postgres não concede privilégios padrão de tabela a anon ou authenticated');
+
+-- 9. Objetos do schema public pertencem ao postgres.
+SELECT ok(NOT EXISTS (
+  SELECT 1 FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public'
+    AND c.relkind IN ('r', 'p', 'S', 'v')
+    AND c.relowner <> 'postgres'::regrole
+), 'todas as tabelas, sequências e views do public pertencem ao postgres');
 
 SELECT * FROM finish();
 ROLLBACK;
