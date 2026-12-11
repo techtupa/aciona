@@ -932,7 +932,7 @@ Confirma a sugestão: nasce o incidente com os relatos, que mantêm os números 
 
 ### POST /condominios/{condominio_id}/sugestoes-agrupamento/{sugestao_id}/rejeicao
 
-Rejeita a sugestão: os relatos seguem separados e saem da pendência. O mesmo conjunto de relatos não volta a ser sugerido; com um relato a mais, ou só com uma parte dele, pode voltar.
+Rejeita a sugestão: os relatos seguem separados e saem da pendência. O grupo rejeitado é o conjunto de protocolos exibidos na revisão que o síndico rejeitou. O banco não volta a oferecer exatamente esse conjunto no condomínio, nem como nova sugestão nem ao ampliar uma pendente. Um conjunto diferente pode ser sugerido. Para rejeições anteriores ao registro da lista revisada, a comparação continua usando os vínculos históricos, sem recalcular a decisão pelo estado atual dos relatos.
 
 - **Entrada e ordem das conferências:** as mesmas da confirmação.
 - **Sucesso:** 200
@@ -943,7 +943,7 @@ Rejeita a sugestão: os relatos seguem separados e saem da pendência. O mesmo c
 
   - **Repetir não é erro:** repetir com a mesma base devolve `alterado: false`.
 - **Limitação conhecida:** a rejeição não apaga a última análise, porque os candidatos continuam os mesmos e a IA só repetiria o grupo rejeitado. Por isso, depois de rejeitar {A, B}, um segundo grupo {C, D} que já estava entre os candidatos só é analisado quando entrar um relato novo no condomínio.
-- **Conflito:** se a base mudou ou a sugestão já foi confirmada, responde **409 `sugestao_alterada`**.
+- **Conflito:** se a base mudou, restam menos de dois relatos elegíveis ou a sugestão já foi confirmada, responde **409 `sugestao_alterada`**.
 
 ### GET /condominios/{condominio_id}/incidentes
 
