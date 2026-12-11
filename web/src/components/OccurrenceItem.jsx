@@ -22,6 +22,8 @@ function OccurrenceItem({
         ? 'occurrence-item__priority occurrence-item__priority--urgent'
         : 'occurrence-item__priority'
 
+    const motivo = priority.texto && <TextoRecolhivel texto={priority.texto} className="occurrence-item__reason" />
+
     return (
         <article className="occurrence-item">
             <div className="occurrence-item__content">
@@ -44,9 +46,7 @@ function OccurrenceItem({
                     <span>{occurrence.location}</span>
                 </div>
 
-                {priority.texto && (
-                    <TextoRecolhivel texto={priority.texto} className="occurrence-item__reason" />
-                )}
+                {!priority.estadoDaAnalise && motivo}
 
                 <CategoriaNaFila
                     id={`category-${occurrence.id}`}
@@ -63,6 +63,12 @@ function OccurrenceItem({
                         {occurrence.date}
                     </time>
                 </div>
+                {priority.estadoDaAnalise && (
+                    <div>
+                        <span className="occurrence-item__reason">{priority.estadoDaAnalise}</span>
+                        {motivo}
+                    </div>
+                )}
             </div>
 
             <Link

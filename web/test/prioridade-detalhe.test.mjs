@@ -121,6 +121,18 @@ test('a fila usa o nome vigente da API e só mostra o motivo para origem ia', ()
   assert.equal(prioridadeVigenteNaFila({ prioridade_vigente: null, priority: sugestao }).texto, null)
 })
 
+test('a fila separa o estado da análise do nível vigente', () => {
+  const fila = (priority, prioridade_vigente = null) => prioridadeVigenteNaFila({ priority, prioridade_vigente })
+  const revisao = { estado: 'revisao_humana', motivo: 'Confira a passagem.' }
+  assert.equal(fila(revisao).titulo, 'Sem prioridade')
+  assert.equal(fila(revisao).estadoDaAnalise, 'Revisão humana')
+  assert.equal(fila(revisao).texto, revisao.motivo)
+  assert.equal(fila(revisao, { ...vigente, origem: 'sindico' }).estadoDaAnalise, undefined)
+  assert.equal(fila({ estado: 'indisponivel' }).estadoDaAnalise, 'Prioridade indisponível')
+  assert.equal(fila({ estado: 'desatualizada', motivo: 'Motivo antigo.' }).texto, 'O relato foi atualizado após a análise.')
+  assert.equal(fila(null).estadoDaAnalise, undefined)
+})
+
 test('histórico geral não confunde prioridade nem tipo desconhecido com encaminhamento', () => {
   const [outra, linha] = linhasDoHistorico([evento, { ...evento, tipo: 'outro' }])
   assert.deepEqual(linha, {

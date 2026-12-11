@@ -4,11 +4,14 @@ const SEM_PRIORIDADE = 'Sem prioridade'
 const ORIGENS = { sindico: 'Definida pelo síndico', ia: 'Sugerida pela IA' }
 
 export function prioridadeVigenteNaFila({ prioridade_vigente: vigente, priority }) {
+  const analise = !vigente && ['revisao_humana', 'desatualizada', 'indisponivel'].includes(priority?.estado)
+    ? telaDoEstado(priority) : null
   return {
+    estadoDaAnalise: analise?.titulo,
     titulo: vigente?.nome ?? SEM_PRIORIDADE,
     origem: ORIGENS[vigente?.origem],
     urgente: vigente?.nivel === 'urgente',
-    texto: vigente?.origem === 'ia' ? priority?.motivo : null,
+    texto: vigente?.origem === 'ia' ? priority?.motivo : analise?.texto ?? null,
   }
 }
 

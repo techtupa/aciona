@@ -42,6 +42,7 @@ function OccurrenceRow({ occurrence, categories, onClassify }) {
                 <div className={priorityClass}>
                     <strong>{priority.titulo}</strong>
                     {priority.origem && <span className="occurrence-row__origin">{priority.origem}</span>}
+                    {priority.estadoDaAnalise && <span className="occurrence-row__origin">{priority.estadoDaAnalise}</span>}
                     {priority.texto && <TextoRecolhivel texto={priority.texto} className="occurrence-row__reason" />}
                 </div>
             </td>
