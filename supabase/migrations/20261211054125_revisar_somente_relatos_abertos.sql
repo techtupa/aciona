@@ -1,6 +1,18 @@
 -- ORB-149: leitura e confirmação usam os mesmos relatos abertos, fora de incidente.
 -- O motivo descreve o conjunto exibido inclusive para sugestões já gravadas: o texto
 -- do modelo pode ter sido escrito só para os dois candidatos que fizeram o grupo crescer.
+-- Uma revisão aberta antes da migração usava outra apresentação. A nova versão
+-- invalida essa base, mas o reenvio já confirmado continua usando base_decidida.
+CREATE OR REPLACE FUNCTION public.base_da_sugestao(p_sugestao_id int) RETURNS text
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT md5('abertos-v1:' || COALESCE(jsonb_agg(jsonb_build_array(o.id, o.status, io.incidente_id,
+    public.base_do_relato(o.id)) ORDER BY o.id), '[]'::jsonb)::text)
+  FROM public.sugestao_agrupamento_ocorrencias so
+  JOIN public.ocorrencias o ON o.id = so.ocorrencia_id
+  LEFT JOIN public.incidente_ocorrencias io ON io.ocorrencia_id = o.id
+  WHERE so.sugestao_id = p_sugestao_id
+$$;
+
 CREATE FUNCTION public.revisao_do_agrupamento(p_sugestao_id int)
 RETURNS TABLE (ids int[], motivo text)
 LANGUAGE sql STABLE SET search_path = '' AS $$

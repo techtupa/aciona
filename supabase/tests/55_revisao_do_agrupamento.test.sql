@@ -1,7 +1,7 @@
 -- ORB-149: a última lista revisada é exatamente o conjunto que vira incidente.
 
 BEGIN;
-SELECT plan(14);
+SELECT plan(15);
 SELECT set_config('teste.vista', id::text, true) FROM condominios WHERE nome = 'Vista';
 INSERT INTO auth.users (id) VALUES ('00000000-0000-0000-0000-000000005501');
 INSERT INTO vinculos (usuario_id, condominio_id, papel) VALUES
@@ -27,6 +27,10 @@ SELECT throws_ok(format('SELECT * FROM confirmar_sugestao_agrupamento(%s,%s,%L)'
   '23505', 'A sugestão mudou. Atualize e revise de novo.', 'recusa a revisão anterior à resolução');
 SELECT is_empty('SELECT id FROM incidentes WHERE sugestao_id = current_setting(''teste.s'')::int', 'sem incidente antes da nova decisão');
 SELECT is_empty('SELECT ocorrencia_id FROM incidente_ocorrencias WHERE ocorrencia_id BETWEEN 55360 AND 55366', 'sem vínculos parciais');
+-- Uma aba aberta antes da migração podia ter visto quatro relatos, inclusive o resolvido.
+SELECT isnt((SELECT base FROM revisao),
+  (SELECT md5(jsonb_agg(jsonb_build_array(o.id, o.status, NULL, base_do_relato(o.id)) ORDER BY o.id)::text)
+   FROM ocorrencias o WHERE o.id IN (55360,55361,55362,55366)), 'a base antiga não autoriza um conjunto diferente');
 SELECT set_config('teste.revisada', to_jsonb(r)::text, true) FROM revisao r;
 SELECT results_eq($$ SELECT e->>'numero' FROM jsonb_array_elements(current_setting('teste.revisada')::jsonb->'relatos') e ORDER BY 1 $$,
   $$ VALUES ('AC-55360'), ('AC-55361'), ('AC-55362') $$, 'revisão mostra só os três abertos');
