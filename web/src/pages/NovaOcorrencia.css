@@ -59,6 +59,12 @@
   margin-bottom: var(--spacing-12);
 }
 
+.occurrence-content h2[tabindex="-1"]:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 4px;
+  border-radius: var(--radius-sm);
+}
+
 .occurrence-status {
   width: 100%;
   margin-top: var(--spacing-20);
