@@ -1,0 +1,102 @@
+ORB-137 — Validação ponta a ponta da revisão de prioridade (API e tela), rodada local — 2026-12-11
+
+Objetivo: validar de ponta a ponta a história ORB-15 (revisão de prioridade da fila ao histórico), sobre o backend
+(ORB-135, PR #100), o frontend (ORB-136, PR #102) e o agrupamento na fila (ORB-92 / ORB-91 PR 2) integrados na
+develop, utilizando massa fictícia sem depender de chamadas à IA.
+
+Resultado
+- API (api/teste-revisao-prioridade.mjs): 8 PASSOU, 0 FALHOU (código de saída 0).
+- Tela desktop (1280x800 + teclado): 8 PASSOU, 0 FALHOU.
+- Tela celular (390x844): 7 PASSOU, 0 FALHOU (sem overflow horizontal).
+- pgTAP (npx --yes supabase@3.6.0 test db): 55 arquivos, 1245 testes, PASS (inclui 54_revisao_prioridade.test.sql).
+- Testes unitários: api/ 1419 testes (92 suítes) PASS; web/ 461 testes (57 suítes) PASS, lint sem erros, build concluído.
+- Produção: NÃO EXECUTADO.
+
+Revisões
+- Base: develop em 606f9af.
+- Branch: feature/orb-137-integracao-validar-a-revisao-de (sem alterações em web/, api/src/, supabase/ ou api/.env.example).
+
+Ambiente
+- Banco: Supabase local (project_id "aciona-orb25", API http://127.0.0.1:54321, Postgres 127.0.0.1:54322),
+  Supabase CLI 3.6.0, 35 migrações e supabase/seed.sql, com db reset antes do roteiro da API, antes da rodada 1280 px,
+  antes da rodada 390 px e ao término para limpeza.
+- API: api/server.mjs com Node v24.22.1 (npm 11.19.1), sem variáveis OPENAI_* (log da API confirmou zero chamadas à IA).
+- Tela: Vite local apontando para a API local, Google Chrome 158.0.8127.36 headless, playwright-core 1.66.0 instalado
+  fora do repositório, em 1280x800 e 390x844.
+- Contas fictícias do seed.sql: morador.vista, sindico.vista, sindico.aurora e prestador.ativo (@teste.local).
+  Senhas, chaves e tokens não aparecem aqui.
+
+Massa de teste (sem IA)
+- Relatos criados via POST /ocorrencias pela morador.vista (e um pelo sindico.vista para o teste de acesso).
+- Nos casos que partem de sugestão Média (equivalentes a AC-0017 e AC-0120 do Figma), a base foi lida pela RPC
+  relato_para_prioridade e gravada como sugestao_prioridade = 'media' pela RPC registrar_sugestao_prioridade com o
+  token do sindico.vista.
+- No caso de nova análise da IA após decisão manual, o relato nasceu sem sugestão: o síndico decidiu Baixa primeiro e a
+  sugestão Urgente foi gravada depois via registrar_sugestao_prioridade.
+- Incidente: confirmação da sugestão pendente do seed.sql com os três relatos de alagamento do Vista (AC-0360, AC-0361,
+  AC-0362).
+
+Casos da API (api/teste-revisao-prioridade.mjs)
+0. Logins do seed (moradora e síndico do Vista, síndico só do Aurora, prestador ativo) — PASSOU.
+1. Revisão Média → Alta (AC-0017): AC-0661 (Alta, v62) subiu da posição 2 para 1 acima de AC-0662; sugestão original
+   Média, origem sindico, autor Sérgio Síndico Vista e histórico preservados na resposta e na releitura — PASSOU.
+2. Sem sugestão, desempate por data e IA posterior: relatos sem prioridade (AC-0663, AC-0664) ficaram no fim após os
+   priorizados, com o mais recente na frente; desempate no nível Alta deixou AC-0662 antes de AC-0661; decisão manual
+   Baixa em AC-0663 (prioridade_anterior null) seguiu vigente após registrar_sugestao_prioridade gravar Urgente — PASSOU.
+3. Mesmo nível da IA (Média → Média), repetição manual e reenvio idêntico (AC-0665): confirmação gravou alterado true,
+   origem sindico e 2 eventos no histórico (v65); repetir Média com outra justificativa devolveu alterado false preservando
+   a justificativa original e os 2 eventos; reenvio idêntico com versao null devolveu alterado false sem duplicar — PASSOU.
+4. Incidente confirmado do seed + avulso Média → Urgente (AC-0120): incidente 32 [AC-0360, AC-0361, AC-0362] confirmado;
+   revisar agrupado retornou 409 prioridade_nao_revisavel (em_incidente true no detalhe); AC-0666 revisada para Urgente
+   assumiu o topo da fila do síndico, com os 3 agrupados fora da fila e presentes uma vez em GET .../incidentes — PASSOU.
+5. Validações (400 dados_invalidos) e relato resolvido (AC-0664 concluída retornou 409 prioridade_nao_revisavel) — PASSOU.
+6. Permissões e isolamento (Vista × Aurora): moradora recebeu 403 no PATCH próprio, 404 no PATCH de relato do síndico,
+   recorte do morador sem prioridade/historico no GET próprio e fila sem prioridade_vigente; prestador ativo e síndico só
+   do Aurora receberam 404 no PATCH e no detalhe do Vista e 403 na fila do Vista; fila do Aurora sem itens do Vista — PASSOU.
+7. Concorrência na mesma conta de síndico (AC-0668): duas chamadas simultâneas com versao null retornaram 200 (v68) e 409
+   prioridade_alterada, com 1 evento no histórico; reenvio com v68 gravou o 2º evento sem duplicidade — PASSOU.
+
+Casos de tela (1280x800 e 390x844)
+1. Média → Alta (AC-0017): abertura pela fila, revisão para Alta, foco no título Prioridade atual, sugestão original
+   ("IA sugeriu Média.") e histórico visíveis após reload, retorno à fila preservando ?condominio=1 com subida na ordem
+   e exibição de Alta + Definida pelo síndico (em 390 px, rolagem até o card e zero overflow horizontal) — PASSOU (1280/390).
+2. Relato sem sugestão e justificativa vazia: card exibe Sem prioridade e Prioridade indisponível; modal abre com zero
+   rádios marcados; envio sem justificativa foca textarea ("Informe a justificativa.") com zero PATCH; envio com texto
+   grava Sem prioridade → Baixa — PASSOU (1280/390).
+3. Mesmo nível da IA (Média → Média) e repetir Média manual: confirmação grava 1 evento; segundo envio com Média e outra
+   justificativa exibe "A prioridade continua Média. A justificativa anterior foi mantida.", preserva a justificativa
+   original e mantém 1 evento no histórico — PASSOU (1280/390).
+4. Incidente confirmado pela UI + avulso Média → Urgente (AC-0120): confirmação do grupo do seed na fila exibe o
+   incidente com os 3 relatos uma única vez (em 390 px, começa recolhido e abre com aria-expanded="true") e os retira de
+   Outros relatos; avulso revisado de Média para Urgente sobe para 1º em Outros relatos; reabrir confirma Urgente e
+   histórico Média → Urgente; relato agrupado não exibe botão Revisar prioridade — PASSOU (1280/390).
+5. Relato resolvido após conclusão: detalhe exibe Resolvida e não exibe botão Revisar prioridade — PASSOU (1280/390).
+6. Falha simulada, reenvio, duas abas e conclusão concorrente:
+   - PATCH interceptado com 503 e abort de rede: modal segue aberto, rádio e justificativa preservados, aviso de erro
+     exibido; ao liberar rota e reenviar, grava 1 evento — PASSOU (1280/390).
+   - Duas abas com sindico.vista no mesmo relato: aba B salva Alta antes; aba A recebe 409 prioridade_alterada, exibe
+     aviso de edição desatualizada, atualiza "Prioridade atual · Alta (definida pelo síndico)" e preserva rádio Urgente e
+     justificativa; reenvio grava o 2º evento sem duplicidade — PASSOU (1280/390).
+   - Conclusão concorrente via API durante edição: recebe 409 prioridade_nao_revisavel, fecha modal, exibe "Este relato
+     não pode mais ter a prioridade revisada." e remove o botão — PASSOU (1280/390).
+7. Navegação e isolamento por perfil: sindico.vista alterna para Aurora (?condominio=2), abre detalhe, recarrega e volta
+   para ?condominio=2; sindico.aurora em URL do Vista vê "Ocorrência não encontrada." sem card de prioridade; morador.vista
+   em relato do síndico vê "Ocorrência não encontrada." e em relato próprio não vê card de prioridade nem botão — PASSOU (1280/390).
+8. Teclado e foco (1280 px): Tab + Enter abre <dialog> modal; Esc e Cancelar devolvem foco ao botão Revisar prioridade;
+   seta direita altera rádio; Tab percorre os controles sem alcançar o conteúdo de fundo; durante salvamento com PATCH
+   retido, aria-disabled="true" ativo, Esc e clique/Enter extras não fecham nem disparam 2º PATCH; ao concluir, foco vai
+   ao título Prioridade atual — PASSOU (1280).
+
+Observação fora do escopo (efeito do ORB-144)
+- Quando morador.vista acessa diretamente /ocorrencias/:numero de um relato próprio, o GET /ocorrencias/{numero} responde
+  200 com papel "morador" (sem descricao, complementos, prioridade nem historico), e a tela atual do síndico exibe
+  "Não foi possível carregar a ocorrência." + "Tentar novamente", sem expor nenhum dado de prioridade. O redirecionamento
+  para /ocorrencias/minhas/:numero pertence ao escopo do ORB-145.
+
+Não executado
+- Rodada em produção — NÃO EXECUTADO.
+- Aparelho móvel real e teclado virtual real — NÃO EXECUTADO.
+- Outros navegadores (Firefox, Safari) — NÃO EXECUTADO.
+- Leitor de tela real — NÃO EXECUTADO.
+- Chamada a provedor de IA real nesta rodada (sugestões iniciais gravadas via RPC sem IA; critérios da IA cobertos em
+  api/teste-prioridade.mjs) — NÃO EXECUTADO.
