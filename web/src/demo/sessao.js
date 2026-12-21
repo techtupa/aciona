@@ -1,7 +1,10 @@
+let versao = 0
+export const geracao = () => versao
 const perfil = 'aciona.demo.role'
 const base = 'aciona.demo.data'
 
 export function entrar(papel) {
+  versao++
   sessionStorage.setItem(perfil, papel)
 }
 
@@ -13,6 +16,7 @@ export const lerToken = async () => papelAtual()
 export const supabase = { auth: { signOut: async () => sessionStorage.removeItem(perfil) } }
 
 export function reiniciar() {
+  versao++
   sessionStorage.removeItem(base)
   sessionStorage.removeItem(perfil)
 }

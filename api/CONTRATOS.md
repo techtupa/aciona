@@ -1354,3 +1354,19 @@ Avalia local e descrição informados no formulário **antes** da gravação (`P
   | `descricao` | `Descreva o problema.` (vazia ou só espaços); `Use no máximo 2000 caracteres.` |
 
 - **Testes:** `test/ocorrencias-perguntas.test.mjs` (contrato, com Supabase e IA falsos), `test/ocorrencias-perguntas-servico.test.mjs` (regras do serviço), `test/sugestao-perguntas.test.mjs` (prompt, schema e validação da resposta da IA), `test/integracao-ia.test.mjs` (chamada ao provedor), `test/rotas.test.mjs` (401, 405 e CORS) e roteiro ponta a ponta com IA real em `api/teste-perguntas.mjs`.
+
+## POST /demo/ia (ORB-155)
+
+Demonstração pública sem login, sem cookies e sem acesso ao Supabase. Apenas a origem do site.
+JSON com id UUID em minúsculas, etapa (perguntas ou triagem), local (1–120),
+descricao (1–2000) e, na triagem, até dois complementos com pergunta (1–160) e resposta (1–500).
+Accept-Language seleciona inglês ou português. Não enviar dados reais.
+
+200 devolve perguntas (lista, até duas) ou categoria {categoria, motivo, ok} e prioridade
+{prioridade, motivo, ok}. Preserva os códigos de revisão humana. Erros 400 (entrada),
+403 (origem ou credenciais), 409 (repetição), 413/415 (corpo), 429 (cota) e 503 (indisponível).
+A cota global da demo é de 60 chamadas por dia em America/Sao_Paulo e 12 por janela de 60 segundos.
+Uma pergunta ao provedor custa uma vaga e a triagem custa duas. Até 256 tokens de saída por chamada.
+Os limites contam tentativas, inclusive falhas, sem repetição automática. Não são um teto em dólares.
+A API autenticada não usa esta cota. O SQLite no volume da demo armazena apenas hash do UUID,
+dia, instante e custo em vagas. Desligar removendo ACIONA_DEMO_DB e recriando a API.

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowRight, House, Building2 } from 'lucide-react'
 import Brand from '../components/Brand'
 import hero from '../assets/hero.png'
+import { online } from '../demo/ia.js'
 import { entrar } from '../demo/sessao'
 import { idioma, t } from '../i18n/idioma'
 import './LoginDemo.css'
@@ -39,6 +40,9 @@ function LoginDemo() {
         <p className="demo-acesso__ajuda">{en
           ? 'No password required. Switch roles in this tab to see your changes. Use fictional information only.'
           : 'Sem senha. Troque de perfil nesta aba para ver as alterações. Use apenas dados fictícios.'}</p>
+        {online && <p className="demo-acesso__ajuda">{en
+          ? 'OpenAI processes new reports and follow-up answers. The sample report and suggestions after the limit are simulated.'
+          : 'A OpenAI processa novos relatos e respostas complementares. O exemplo e as sugestões após o limite são simulados.'}</p>}
         {erro && <p role="alert">{en ? 'Enable browser storage to start.' : 'Habilite o armazenamento do navegador.'}</p>}
       </section>
       <img src={hero} alt="" />

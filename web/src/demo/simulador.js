@@ -1,6 +1,6 @@
 import { idioma } from '../i18n/idioma.js'
 
-// Dados sintéticos da demonstração offline. Não há contas ou transporte de rede.
+// Os registros fictícios permanecem nesta aba.
 const morador = { usuario_id: 'resident', nome_completo: 'Alex Costa' }
 const sindico = { usuario_id: 'manager', nome_completo: 'Sam Martins' }
 const predio = { id: 1, nome: 'Vista Park' }
@@ -48,7 +48,20 @@ export function estadoInicial() {
   }
 }
 
+export function aplicarTriagem(item, { categoria, prioridade }) {
+  const escolha = areas.flatMap(a => a.categorias).find(c => c.slug === categoria.categoria)
+  item.classificacao = escolha
+    ? { estado: 'sugerida', sugestao: { ...escolha, motivo: categoria.motivo } }
+    : { estado: 'a_classificar', sugestao: null }
+  const nivel = prioridade.prioridade
+  const vigente = Object.hasOwn(niveis, nivel) ? { nivel, nome: niveis[nivel] } : null
+  item.prioridade = { ...item.prioridade, vigente, origem: vigente ? 'ia' : null,
+    sugestao: { estado: vigente ? 'sugerida' : 'revisao_humana', ...vigente, motivo: prioridade.motivo } }
+  item.iaReal = true
+}
+
 function localizar(item, en) {
+  if (item.iaReal) return
   if (item.numero === 'AC-0017') {
     const dados = exemplo(en)
     Object.assign(item, dados, { resumo: dados.descricao })
@@ -57,7 +70,7 @@ function localizar(item, en) {
     : 'Categoria simulada por palavras-chave.'
   item.prioridade.sugestao.motivo = en ? 'Simulated priority. Verify the risk on site.'
     : 'Prioridade simulada. Verifique o risco no local.'
-  for (const complemento of item.complementos) complemento.pergunta = pergunta(en)
+  // Preservar as perguntas que o morador realmente respondeu.
 }
 
 const pergunta = en => en ? 'When did you first notice the issue?' : 'Quando você percebeu o problema?'
@@ -66,7 +79,7 @@ function visao(item, papel, fila = false) {
   const { numero, resumo, status, ultima_atualizacao, conclusao, condominio_id, prioridade } = item
   if (papel === 'morador') return { papel, numero, resumo, status, ultima_atualizacao, conclusao, condominio_id }
   return fila ? { ...item, papel, prioridade: prioridade.sugestao,
-    prioridade_vigente: { ...prioridade.vigente, origem: prioridade.origem } } : { ...item, papel }
+    prioridade_vigente: prioridade.vigente && { ...prioridade.vigente, origem: prioridade.origem } } : { ...item, papel }
 }
 
 function atualizar(item, acao, corpo) {
@@ -87,7 +100,7 @@ function atualizar(item, acao, corpo) {
     const categoria = areas.flatMap(a => a.categorias).find(c => c.slug === corpo.categoria)
     if (!categoria) return falha(400)
     const { sugestao } = item.classificacao
-    item.classificacao = { sugestao, categoria, estado: categoria.slug === sugestao.slug ? 'confirmada' : 'corrigida' }
+    item.classificacao = { sugestao, categoria, estado: categoria.slug === sugestao?.slug ? 'confirmada' : 'corrigida' }
   } else if (acao === 'encaminhamento') {
     if (item.responsavel) return falha(409, 'responsavel_alterado')
     if (corpo.acao !== 'assumir' && (corpo.acao !== 'delegar' || corpo.usuario_id !== prestador.usuario_id)) return falha(400)
