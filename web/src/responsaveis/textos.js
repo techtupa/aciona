@@ -1,23 +1,24 @@
+import { t } from '../i18n/idioma.js'
 // Textos da tela de responsáveis. Os do protótipo do ORB-58 ficam como estão; os outros foram combinados com o PO.
 export const TEXTOS = {
-  carregando: 'Carregando…',
-  falhaConsulta: 'Não foi possível carregar os responsáveis.',
-  semResponsavel: 'Nenhum responsável configurado',
-  semNome: 'Responsável sem nome cadastrado',
-  semElegivel: 'Nenhuma pessoa elegível neste condomínio.',
-  semElegivelNaArea: 'Nenhuma pessoa elegível para esta área.',
-  selecionePessoa: 'Selecione uma pessoa',
-  nenhumaPessoa: 'Nenhuma pessoa elegível',
-  tentarNovamente: 'Tentar novamente',
-  mostrarMaisPessoas: 'Mostrar mais pessoas',
-  escolhaUmaPessoa: 'Selecione uma pessoa elegível.',
-  semTelefone: 'Telefone de contato não informado.',
-  salvando: 'Salvando…',
-  salvo: 'Responsável salvo.',
-  removido: 'Associação removida.',
-  falhaAoSalvar: 'Não foi possível salvar. Sua seleção foi mantida. Tente novamente.',
+  carregando: t('Carregando…'),
+  falhaConsulta: t('Não foi possível carregar os responsáveis.'),
+  semResponsavel: t('Nenhum responsável configurado'),
+  semNome: t('Responsável sem nome cadastrado'),
+  semElegivel: t('Nenhuma pessoa elegível neste condomínio.'),
+  semElegivelNaArea: t('Nenhuma pessoa elegível para esta área.'),
+  selecionePessoa: t('Selecione uma pessoa'),
+  nenhumaPessoa: t('Nenhuma pessoa elegível'),
+  tentarNovamente: t('Tentar novamente'),
+  mostrarMaisPessoas: t('Mostrar mais pessoas'),
+  escolhaUmaPessoa: t('Selecione uma pessoa elegível.'),
+  semTelefone: t('Telefone de contato não informado.'),
+  salvando: t('Salvando…'),
+  salvo: t('Responsável salvo.'),
+  removido: t('Associação removida.'),
+  falhaAoSalvar: t('Não foi possível salvar. Sua seleção foi mantida. Tente novamente.'),
   responsavelAlterado:
-    'O responsável desta área foi alterado por outra pessoa. A lista foi atualizada; confira antes de salvar.',
+    t('O responsável desta área foi alterado por outra pessoa. A lista foi atualizada; confira antes de salvar.'),
 }
 
 // O nome de quem responde pela área. Sem nome, nunca cai para e-mail nem para id.
@@ -31,5 +32,5 @@ export function rotuloDoResponsavel(responsavel) {
 // sem ele (nulo ou em branco), a linha diz que não foi informado. E-mail nunca aparece.
 export function textoDeContato(telefone) {
   const numero = typeof telefone === 'string' ? telefone.trim() : ''
-  return numero ? `Telefone de contato · ${numero}` : TEXTOS.semTelefone
+  return numero ? t('Telefone de contato · {}', numero) : TEXTOS.semTelefone
 }

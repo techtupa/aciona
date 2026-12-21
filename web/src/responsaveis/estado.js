@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 import { haMais, juntarPagina } from './paginas.js'
 import { rotuloDoResponsavel, TEXTOS, textoDeContato } from './textos.js'
 
@@ -297,7 +298,7 @@ export function derivar(estado) {
     semSessao: estado.status === 401,
     linhas: estado.areas.map((item) => ({
       areaId: item.area.id,
-      nome: item.area.nome,
+      nome: t(item.area.nome),
       responsavel: rotuloDoResponsavel(item.responsavel),
     })),
     areaId: estado.areaId,

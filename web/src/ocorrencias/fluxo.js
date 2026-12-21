@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 import {
   adaptarPerguntas,
   montarComplementos,
@@ -74,8 +75,8 @@ function iniciarEnvio(estado, { localLimpo, descricaoLimpa, idSolicitacao, compl
 function erroSessaoExpirada(mensagem) {
   return {
     mensagem: mensagem
-      ? `${mensagem} Seu relato foi mantido.`
-      : 'Sua sessão expirou. Entre de novo; seu relato foi mantido.',
+      ? t('{} Seu relato foi mantido.', mensagem)
+      : t('Sua sessão expirou. Entre de novo; seu relato foi mantido.'),
     recuperavel: false,
     sessaoExpirada: true,
   }
@@ -83,7 +84,7 @@ function erroSessaoExpirada(mensagem) {
 
 function erroSemAcesso(mensagem) {
   return {
-    mensagem: mensagem || 'Sua conta não tem acesso a este condomínio.',
+    mensagem: mensagem || t('Sua conta não tem acesso a este condomínio.'),
     recuperavel: false,
     sessaoExpirada: false,
   }
@@ -95,7 +96,7 @@ function mapearErro400(dados) {
     return {
       errosCampos: {},
       erroGeral: {
-        mensagem: dados?.mensagem || 'Confira os dados informados e tente novamente.',
+        mensagem: dados?.mensagem || t('Confira os dados informados e tente novamente.'),
         recuperavel: false,
         sessaoExpirada: false,
       },
@@ -420,7 +421,7 @@ function aoResultadoEnvio(estado, { envioId, resposta }) {
       etapa: etapaRetorno,
       idSolicitacao: null,
       erroGeral: {
-        mensagem: dados?.mensagem || 'Este identificador de envio já foi utilizado. Tente enviar novamente.',
+        mensagem: dados?.mensagem || t('Este identificador de envio já foi utilizado. Tente enviar novamente.'),
         recuperavel: true,
         sessaoExpirada: false,
       },
@@ -431,7 +432,7 @@ function aoResultadoEnvio(estado, { envioId, resposta }) {
     ...base,
     etapa: etapaRetorno,
     erroGeral: {
-      mensagem: dados?.mensagem || 'Não foi possível salvar agora. Seu relato foi mantido para você tentar novamente.',
+      mensagem: dados?.mensagem || t('Não foi possível salvar agora. Seu relato foi mantido para você tentar novamente.'),
       recuperavel: true,
       sessaoExpirada: false,
     },
@@ -468,13 +469,13 @@ export function derivar(estado) {
   const bloqueadoParaRetentativa = Boolean(estado.erroGeral?.recuperavel)
   const temResposta = temRespostaPreenchida(estado.perguntas, estado.respostas)
 
-  let textoBotaoPrincipal = 'Enviar ocorrência'
+  let textoBotaoPrincipal = t('Enviar ocorrência')
   if (avaliando) {
-    textoBotaoPrincipal = 'Verificando relato…'
+    textoBotaoPrincipal = t('Verificando relato…')
   } else if (enviando) {
-    textoBotaoPrincipal = 'Enviando…'
+    textoBotaoPrincipal = t('Enviando…')
   } else if (bloqueadoParaRetentativa) {
-    textoBotaoPrincipal = 'Tentar novamente'
+    textoBotaoPrincipal = t('Tentar novamente')
   }
 
   return {

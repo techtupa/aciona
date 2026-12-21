@@ -110,7 +110,7 @@ export function criarServicoAgrupamento(repositorio, ia = { ativa: false }) {
   // abertura da fila tenta de novo.
   // A resposta inconclusiva (grupo só de pendentes, ou o banco não gravou o grupo por sugestão nula) não conta na
   // primeira vez: a IA tem 1 nova tentativa com o mesmo conjunto, e na segunda a análise conta.
-  async function analisarComIa(token, condominioId) {
+  async function analisarComIa(token, condominioId, idioma) {
     const leitura = await ler('listarCandidatos', token, condominioId);
     if (leitura.falha) return leitura;
     const candidatos = leitura.linhas;
@@ -126,7 +126,7 @@ export function criarServicoAgrupamento(repositorio, ia = { ativa: false }) {
       ultimaAnalise.set(condominioId, new Set(numeros));
     };
 
-    const chamada = await ia.completar({ mensagens: montarMensagens(candidatos), formato: formatoResposta(numeros) });
+    const chamada = await ia.completar({ mensagens: montarMensagens(candidatos, idioma), formato: formatoResposta(numeros) });
     const telemetria = { condominioId, candidatos: candidatos.length, relatos: 0, modelo: ia.modelo, chamada };
     if (chamada.status !== 'ok') {
       registrarTelemetria({ ...telemetria, resultado: 'indisponivel' });
@@ -170,12 +170,12 @@ export function criarServicoAgrupamento(repositorio, ia = { ativa: false }) {
     },
 
     // A análise com a IA, e depois as pendentes. analisada é true só quando a IA respondeu, com grupo ou sem.
-    async analisar(token, condominioId) {
+    async analisar(token, condominioId, idioma) {
       let analisada = false;
       if (ia.ativa && !emAnalise.has(condominioId)) {
         emAnalise.add(condominioId);
         try {
-          const analise = await analisarComIa(token, condominioId);
+          const analise = await analisarComIa(token, condominioId, idioma);
           if (analise.falha) return analise;
           analisada = analise.analisada;
         } finally {

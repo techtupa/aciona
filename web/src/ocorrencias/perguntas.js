@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 export const LIMITE_LOCAL = 120
 export const LIMITE_DESCRICAO = 2000
 export const LIMITE_PERGUNTA = 160
@@ -10,15 +11,15 @@ export function validarRelato(local, descricao) {
   const erros = {}
 
   if (!localLimpo) {
-    erros.local = 'Informe o local da ocorrência.'
+    erros.local = t('Informe o local da ocorrência.')
   } else if (localLimpo.length > LIMITE_LOCAL) {
-    erros.local = `Use no máximo ${LIMITE_LOCAL} caracteres.`
+    erros.local = t('Use no máximo {} caracteres.', LIMITE_LOCAL)
   }
 
   if (!descricaoLimpa) {
-    erros.descricao = 'Informe a descrição da ocorrência.'
+    erros.descricao = t('Informe a descrição da ocorrência.')
   } else if (descricaoLimpa.length > LIMITE_DESCRICAO) {
-    erros.descricao = `Use no máximo ${LIMITE_DESCRICAO} caracteres.`
+    erros.descricao = t('Use no máximo {} caracteres.', LIMITE_DESCRICAO)
   }
 
   return { erros, localLimpo, descricaoLimpa }
@@ -56,7 +57,7 @@ export function validarRespostas(perguntas, respostas = {}) {
     if (typeof bruta !== 'string') continue
     const limpa = bruta.trim()
     if (limpa.length > LIMITE_RESPOSTA) {
-      erros[pergunta.id] = `Use no máximo ${LIMITE_RESPOSTA} caracteres.`
+      erros[pergunta.id] = t('Use no máximo {} caracteres.', LIMITE_RESPOSTA)
     }
   }
   return erros

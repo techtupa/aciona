@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 // Agrupamento de relatos na fila (ORB-92): o estado da sugestão e dos incidentes, sem React.
 
 // O valor é o fim do caminho da rota.
@@ -5,22 +6,22 @@ export const CONFIRMAR = 'confirmacao'
 export const REJEITAR = 'rejeicao'
 
 export const TEXTOS = {
-  selo: 'Sugestão de agrupamento',
-  daIa: 'Sugerido pela IA',
-  confirmar: 'Confirmar agrupamento',
-  confirmando: 'Confirmando…',
-  rejeitar: 'Rejeitar sugestão',
-  rejeitando: 'Rejeitando…',
-  confirmado: 'Agrupamento confirmado',
-  rejeitada: 'Sugestão rejeitada. Os relatos seguem separados.',
-  mudou: 'Esta sugestão mudou. Confira os relatos antes de decidir.',
-  falhaAoDecidir: 'Não foi possível salvar. Tente novamente.',
-  falhaNaCarga: 'Não foi possível carregar os agrupamentos.',
-  tentarNovamente: 'Tentar novamente',
-  carregados: 'Agrupamentos carregados.',
-  relatosVinculados: 'Relatos vinculados',
-  outrosRelatos: 'Outros relatos',
-  semOutrosRelatos: 'Nenhum outro relato',
+  selo: t('Sugestão de agrupamento'),
+  daIa: t('Sugerido pela IA'),
+  confirmar: t('Confirmar agrupamento'),
+  confirmando: t('Confirmando…'),
+  rejeitar: t('Rejeitar sugestão'),
+  rejeitando: t('Rejeitando…'),
+  confirmado: t('Agrupamento confirmado'),
+  rejeitada: t('Sugestão rejeitada. Os relatos seguem separados.'),
+  mudou: t('Esta sugestão mudou. Confira os relatos antes de decidir.'),
+  falhaAoDecidir: t('Não foi possível salvar. Tente novamente.'),
+  falhaNaCarga: t('Não foi possível carregar os agrupamentos.'),
+  tentarNovamente: t('Tentar novamente'),
+  carregados: t('Agrupamentos carregados.'),
+  relatosVinculados: t('Relatos vinculados'),
+  outrosRelatos: t('Outros relatos'),
+  semOutrosRelatos: t('Nenhum outro relato'),
 }
 
 export const ACAO = {
@@ -111,7 +112,7 @@ export function reducer(estado, acao) {
 }
 
 export function textoDaContagem(total) {
-  return `Incidente · ${total} ${total === 1 ? 'relato vinculado' : 'relatos vinculados'}`
+  return t('Incidente · {} {}', total, total === 1 ? t('relato vinculado') : t('relatos vinculados'))
 }
 
 export function localDoIncidente(relatos, condominio) {

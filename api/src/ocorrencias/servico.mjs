@@ -404,7 +404,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
 
     // Sugestão de até 2 perguntas complementares antes do registro (stateless).
     // Falha ou ausência da IA devolve status "indisponivel" sem bloquear o envio.
-    async sugerirPerguntas(token, dados) {
+    async sugerirPerguntas(token, dados, idioma) {
       const { campos, relato } = validarPedidoPerguntas(dados);
       if (campos) return { falha: 'dados_invalidos', campos };
 
@@ -419,7 +419,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       }
 
       const chamada = await ia.completar({
-        mensagens: montarMensagensPerguntas({ local: relato.local, descricao: relato.descricao }),
+        mensagens: montarMensagensPerguntas({ local: relato.local, descricao: relato.descricao }, idioma),
         formato: formatoRespostaPerguntas(),
         timeoutMs: timeoutPerguntasMs,
       });
@@ -449,7 +449,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
     // ORB-87: sugestão de categoria pela IA. Falha da IA não é erro: a ocorrência fica em a_classificar.
     // ORB-98: o lote da fila usa este mesmo caminho, com origem 'lote_fila' só na telemetria.
     // ORB-102: a falha da chamada (temporária ou permanente) vai com a tentativa; o lote passa a tentativa.
-    async sugerirCategoria(token, numero, { origem, tentativa } = {}) {
+    async sugerirCategoria(token, numero, { origem, tentativa, idioma } = {}) {
       const id = lerNumero(numero);
       if (!id) return { falha: 'nao_encontrada' };
 
@@ -480,7 +480,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       const categorias = catalogo.dados;
 
       const chamada = await ia.completar({
-        mensagens: montarMensagens({ ...relato.dados[0], categorias }),
+        mensagens: montarMensagens({ ...relato.dados[0], categorias }, idioma),
         formato: formatoResposta(categorias),
       });
       const validada = chamada.status === 'ok' ? validarResposta(chamada.conteudo, categorias) : null;
@@ -515,7 +515,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
 
     // ORB-95: prioridade sugerida pela IA. Falha da IA não é erro: a resposta fica indisponível.
     // Relato, complementos e base vêm de uma leitura só; o banco descarta a resposta se a base mudou.
-    async sugerirPrioridade(token, numero, { origem, tentativa } = {}) {
+    async sugerirPrioridade(token, numero, { origem, tentativa, idioma } = {}) {
       const id = lerNumero(numero);
       if (!id) return { falha: 'nao_encontrada' };
 
@@ -548,7 +548,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
       const chamada = await ia.completar({
         mensagens: montarMensagensPrioridade({
           local, descricao, complementos, categoria: categoria ? { nome: categoriaNome, peso } : null,
-        }),
+        }, idioma),
         formato: formatoRespostaPrioridade(),
       });
       const validada = chamada.status === 'ok' ? validarRespostaPrioridade(chamada.conteudo) : null;
@@ -744,7 +744,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
     // ORB-102: o banco reserva tarefas de categoria e de prioridade, até 5 somando as duas, categoria primeiro,
     // incluindo a nova tentativa depois de uma falha temporária.
     // Nunca rejeita: qualquer problema vai só para o log, e as ocorrências seguem para o síndico classificar.
-    async recuperarSugestoes(token, condominioId) {
+    async recuperarSugestoes(token, condominioId, idioma) {
       // 1. IA desligada: não reserva nada, para as ocorrências poderem receber sugestão quando ela for ligada.
       if (!ia?.ativa) return { ignorado: 'ia_desligada' };
       // 2. Um lote por condomínio por vez neste processo.
@@ -767,7 +767,7 @@ export function criarServicoOcorrencias(repositorio, ia, { timeoutPerguntasMs = 
             console.error('Lote de sugestões: tarefa de tipo desconhecido em', numero, tipo);
             continue;
           }
-          const resultado = await sugerir[tipo](token, numero, { origem: 'lote_fila', tentativa });
+          const resultado = await sugerir[tipo](token, numero, { origem: 'lote_fila', tentativa, idioma });
           if (resultado.falha === 'sessao_invalida') {
             // As seguintes falhariam igual. As reservadas e não gravadas voltam ao lote depois de 30 minutos
             // (reserva órfã), sem contar como tentativa.

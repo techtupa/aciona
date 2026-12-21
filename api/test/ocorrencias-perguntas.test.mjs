@@ -71,6 +71,21 @@ describe('POST /ocorrencias/sugestao-perguntas', () => {
   const pedir = (dados = PEDIDO) => pedirCorpo(JSON.stringify(dados));
   const comVinculo = () => cenario.supabase.responder({ corpo: [{ papel: 'morador' }] });
 
+  test('en-US solicita perguntas em inglês mesmo com um relato em português', async () => {
+    comVinculo();
+    const perguntas = ['Is the water still running?'];
+    ia.responder(respostaDaIa({ perguntas }));
+    const resposta = await cenario.api.pedir('/ocorrencias/sugestao-perguntas', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept-Language': 'en-US,en;q=0.9' },
+      body: JSON.stringify(PEDIDO),
+    });
+    await conferirJson(resposta, 200, { status: 'com_perguntas', perguntas });
+    const [sistema, usuario] = JSON.parse(ia.pedidos[0].corpo).messages;
+    assert.match(sistema.content, /in English/);
+    assert.doesNotMatch(sistema.content, /em português/);
+    assert.match(usuario.content, /Rampa da garagem/);
+  });
+
   test('descrição vaga responde 200 com até 2 perguntas e envia só local e descrição para a IA', async () => {
     comVinculo();
     ia.responder(respostaDaIa({ perguntas: ['A água continua correndo agora?'] }));

@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import StatusBadge from './StatusBadge'
@@ -10,7 +11,7 @@ function MinhaOcorrenciaTabela({ condominioNome, total, ocorrencias }) {
     <div className="minha-ocorrencia-tabela">
       <table className="minha-ocorrencia-tabela__tabela">
         <caption className="minha-ocorrencia-tabela__legenda-oculta">
-          Minhas ocorrências do condomínio {condominioNome} ({total === 1 ? '1 ocorrência' : `${total} ocorrências`})
+          {t('Minhas ocorrências do condomínio')} {condominioNome} ({total === 1 ? t('1 ocorrência') : t('{} ocorrências', total)})
         </caption>
 
         <colgroup>
@@ -22,11 +23,11 @@ function MinhaOcorrenciaTabela({ condominioNome, total, ocorrencias }) {
 
         <thead>
           <tr>
-            <th scope="col">Ocorrência</th>
-            <th scope="col">Estado</th>
-            <th scope="col">Última atualização</th>
+            <th scope="col">{t('Ocorrência')}</th>
+            <th scope="col">{t('Estado')}</th>
+            <th scope="col">{t('Última atualização')}</th>
             <th scope="col">
-              <span className="minha-ocorrencia-tabela__legenda-oculta">Abrir</span>
+              <span className="minha-ocorrencia-tabela__legenda-oculta">{t('Abrir')}</span>
             </th>
           </tr>
         </thead>
@@ -55,7 +56,7 @@ function MinhaOcorrenciaTabela({ condominioNome, total, ocorrencias }) {
                   <Link
                     className="minha-ocorrencia-tabela__abrir"
                     to={`/ocorrencias/minhas/${item.numero}`}
-                    aria-label={`Abrir ocorrência ${item.numero}`}
+                    aria-label={t('Abrir ocorrência {}', item.numero)}
                   >
                     <ChevronRight size={20} aria-hidden="true" />
                   </Link>

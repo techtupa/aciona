@@ -42,6 +42,19 @@ describe('POST /condominios/:condominio_id/sugestoes-agrupamento/analisar com a 
   const pedir = (condominio) => cenario.api.pedir(`/condominios/${condominio}/sugestoes-agrupamento/analisar`, { method: 'POST' });
   const responderBanco = (...respostas) => cenario.supabase.responder(...respostas);
 
+  test('agrupamento pede título e motivo em inglês e conserva os protocolos', async () => {
+    responderBanco({ corpo: CANDIDATOS }, { corpo: [{ sugestao_id: 9, alterado: true }] }, { corpo: [] });
+    ia.responder(respostaIa({ ...GRUPO, titulo: 'Garage flood', motivo: 'Water on the ramp.' }));
+    await cenario.api.pedir('/condominios/75/sugestoes-agrupamento/analisar', {
+      method: 'POST', headers: { 'Accept-Language': 'en' },
+    });
+    assert.match(JSON.parse(ia.pedidos[0].corpo).messages[0].content, /in English/);
+    const grupo = JSON.parse(cenario.supabase.pedidos[1].corpo);
+    assert.equal(grupo.p_titulo, 'Garage flood');
+    assert.equal(grupo.p_motivo, 'Water on the ramp.');
+    assert.deepEqual(grupo.p_numeros, GRUPO.relatos);
+  });
+
   test('com relato novo: lê os candidatos, chama a IA, grava pela registrar e devolve as pendentes', async () => {
     responderBanco(
       { para: 'candidatos_agrupamento', corpo: CANDIDATOS },

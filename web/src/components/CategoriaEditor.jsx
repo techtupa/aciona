@@ -1,7 +1,8 @@
+import { t } from '../i18n/idioma.js'
 import { useState } from 'react'
 import './CategoriaEditor.css'
 
-const ERRO = 'Não foi possível salvar a categoria. Tente novamente.'
+const ERRO = t('Não foi possível salvar a categoria. Tente novamente.')
 
 // Escolha e gravação da categoria de uma ocorrência. `onSalvar(slug)` devolve { ok }.
 // Os textos padrão são os da fila.
@@ -10,8 +11,8 @@ function CategoriaEditor({
     categorias,
     inicial,
     onSalvar,
-    rotulo = 'Escolha a categoria',
-    textoDoBotao = 'Salvar categoria',
+    rotulo = t('Escolha a categoria'),
+    textoDoBotao = t('Salvar categoria'),
     rotuloDaOpcao = (categoria) => `${categoria.areaNome} — ${categoria.nome}`,
     className = '',
     avisarSemCategorias = true,
@@ -49,7 +50,7 @@ function CategoriaEditor({
                 }}
                 disabled={salvando || categorias.length === 0}
             >
-                <option value="">Selecione uma categoria</option>
+                <option value="">{t('Selecione uma categoria')}</option>
 
                 {categorias.map((categoria) => (
                     <option key={categoria.slug} value={categoria.slug}>
@@ -63,13 +64,13 @@ function CategoriaEditor({
                 onClick={salvar}
                 aria-disabled={salvando || !selecionada || undefined}
             >
-                {salvando ? 'Salvando…' : textoDoBotao}
+                {salvando ? t('Salvando…') : textoDoBotao}
             </button>
 
             {erro && <p role="alert">{erro}</p>}
 
             {avisarSemCategorias && categorias.length === 0 && (
-                <p role="status">Não foi possível carregar as categorias.</p>
+                <p role="status">{t('Não foi possível carregar as categorias.')}</p>
             )}
         </div>
     )

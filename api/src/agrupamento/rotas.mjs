@@ -1,3 +1,4 @@
+import { idiomaDoPedido } from '../http/idioma.mjs';
 import { ia } from '../config.mjs';
 import { lerJson } from '../http/corpo.mjs';
 import { responderFalha } from '../http/falhas.mjs';
@@ -46,7 +47,7 @@ async function listarSugestoes(request, response, parametros, trechos) {
 async function analisar(request, response, parametros, trechos) {
   const pedido = lerPedido(request, response, trechos);
   if (!pedido) return;
-  const resultado = await servico.analisar(pedido.token, pedido.condominioId);
+  const resultado = await servico.analisar(pedido.token, pedido.condominioId, idiomaDoPedido(request));
   responder(response, resultado, { analisada: resultado.analisada, sugestoes: resultado.sugestoes });
 }
 

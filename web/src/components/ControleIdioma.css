@@ -1,0 +1,35 @@
+.idioma, .idioma__opcoes, .idioma__acoes {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.idioma {
+  padding: 4px clamp(12px, 3vw, 40px);
+  background: var(--color-canvas);
+  color: var(--color-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.idioma__opcoes { margin-left: auto; }
+.idioma__acoes { margin-left: 12px; }
+.idioma button {
+  min-height: 40px;
+  border: 0;
+  border-radius: 8px;
+  color: inherit;
+  background: transparent;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.idioma button:hover { background: #c5ebe1; }
+.idioma button[aria-pressed="true"] { background: var(--color-primary); color: #fff; }
+.idioma button:focus-visible, .demo-acesso button:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+@media (max-width: 46rem) {
+  .idioma { justify-content: center; font-size: 0.8125rem; }
+  .idioma__opcoes, .idioma__acoes { margin: 0; }
+  .idioma button { padding-inline: 8px; min-height: 44px; }
+}

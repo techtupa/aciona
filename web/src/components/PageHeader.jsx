@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 
 import './PageHeader.css'
 import { useNavigate } from 'react-router-dom'
@@ -5,7 +6,7 @@ import { supabase } from '../lib/supabase'
 import Brand from './Brand'
 
 function PageHeader({
-    userRole = 'Morador',
+    userRole = t('Morador'),
 }) {
     const navigate = useNavigate()
 
@@ -26,7 +27,7 @@ function PageHeader({
                     type="button"
                     onClick={sair}
                 >
-                    Sair
+                    {t('Sair')}
                 </button>
             </div>
         </header>

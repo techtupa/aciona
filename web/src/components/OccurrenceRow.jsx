@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 import { Link, useLocation } from 'react-router-dom'
 import { ChevronRight, MapPin } from 'lucide-react'
 import StatusBadge from './StatusBadge'
@@ -62,7 +63,7 @@ function OccurrenceRow({ occurrence, categories, onClassify }) {
                     className="occurrence-row__open"
                     to={`/ocorrencias/${occurrence.number}`}
                     state={{ filtrosDaFila: search }}
-                    aria-label={`Abrir ocorrência ${occurrence.number}`}
+                    aria-label={t('Abrir ocorrência {}', occurrence.number)}
                 >
                     <ChevronRight size={20} aria-hidden="true" />
                 </Link>

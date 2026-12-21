@@ -80,6 +80,14 @@ describe('GET /ocorrencias com a IA ligada: lote de sugestões pendentes', () =>
 
   const pedirFila = (consulta = 'condominio_id=1') => cenario.api.pedir(`/ocorrencias?${consulta}`);
 
+  test('o lote da fila respeita o idioma do pedido', async () => {
+    cenario.supabase.responder(vinculo(), fila, ...LOTE_DE_UMA);
+    ia.responder(respostaDaIa(0));
+    await cenario.api.pedir('/ocorrencias?condominio_id=1', { headers: { 'Accept-Language': 'en' } });
+    await aguardar(() => cenario.supabase.pedidos.length === 7, 'o lote deveria terminar a gravação');
+    assert.match(JSON.parse(ia.pedidos[0].corpo).messages[0].content, /in English/);
+  });
+
   test('síndico na primeira página: a fila responde antes da IA, e o lote reserva e grava depois', async () => {
     cenario.supabase.responder(vinculo(), fila, ...LOTE_DE_UMA);
     ia.responder(respostaDaIa(800));

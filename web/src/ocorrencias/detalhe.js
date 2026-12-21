@@ -1,6 +1,7 @@
+import { t } from '../i18n/idioma.js'
 // Estado da consulta de uma ocorrência. Tudo aqui é puro: a página chama a API e conta o que aconteceu
 // por ações. `cargaId` identifica a leitura, e a resposta de uma leitura antiga é descartada.
-export const FALHA_AO_CARREGAR = 'Não foi possível carregar a ocorrência.'
+export const FALHA_AO_CARREGAR = t('Não foi possível carregar a ocorrência.')
 
 export const ACAO = {
   PRIORIDADE_ENCERRADA: 'prioridade_encerrada',
