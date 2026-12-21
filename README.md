@@ -2,6 +2,8 @@
 
 Plataforma de triagem e encaminhamento de ocorrências condominiais. Projeto desenvolvido pelo time Órbita no Orion Bootcamp.
 
+[Product management case study in English · Hugo Moraes Neto](product-management/README.md)
+
 ## Tecnologias
 
 - **React 19**: biblioteca da interface.
