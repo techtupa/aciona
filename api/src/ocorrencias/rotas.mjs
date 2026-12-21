@@ -1,3 +1,4 @@
+import { idiomaDoPedido } from '../http/idioma.mjs';
 import { ia } from '../config.mjs';
 import { lerJson } from '../http/corpo.mjs';
 import { responderFalha } from '../http/falhas.mjs';
@@ -46,7 +47,7 @@ async function listarOcorrencias(request, response, parametros) {
   // ORB-98: com a fila já respondida, o síndico que abre a primeira página dispara o lote de sugestões
   // pendentes, sem esperar. O lote nunca rejeita; o catch é só a última proteção do processo.
   if (resultado.papel === 'sindico' && paginacao.pagina === 1) {
-    servico.recuperarSugestoes(token, condominioId)
+    servico.recuperarSugestoes(token, condominioId, idiomaDoPedido(request))
       .catch((erro) => console.error('Lote de sugestões: erro inesperado.', erro?.message));
   }
 }
@@ -84,7 +85,7 @@ async function sugerirPerguntas(request, response) {
     sendJson(response, lido.erro, lido.corpo);
     return;
   }
-  const resultado = await servico.sugerirPerguntas(token, lido.dados);
+  const resultado = await servico.sugerirPerguntas(token, lido.dados, idiomaDoPedido(request));
   if (resultado.falha) {
     responderFalha(response, resultado);
     return;
@@ -100,7 +101,7 @@ async function sugerirCategoria(request, response, parametros, { numero }) {
     sendJson(response, 401, SEM_LOGIN);
     return;
   }
-  const resultado = await servico.sugerirCategoria(token, numero);
+  const resultado = await servico.sugerirCategoria(token, numero, { idioma: idiomaDoPedido(request) });
   if (resultado.falha) {
     responderFalha(response, resultado);
     return;
@@ -110,7 +111,7 @@ async function sugerirCategoria(request, response, parametros, { numero }) {
   // ORB-119: com a categoria já respondida (sugerida, decidida ou a_classificar), pede a prioridade, que lê a
   // categoria que vale. Fica aqui, e não no serviço, para o lote da fila (ORB-98) não encadear. O resultado
   // não muda a resposta: falha vai só para o log.
-  servico.sugerirPrioridade(token, numero, { origem: 'rota_categoria' })
+  servico.sugerirPrioridade(token, numero, { origem: 'rota_categoria', idioma: idiomaDoPedido(request) })
     .then((prioridade) => {
       if (prioridade.falha) console.error('Prioridade encadeada: falha em', numero, prioridade.falha);
     })
@@ -126,7 +127,7 @@ async function sugerirPrioridade(request, response, parametros, { numero }) {
     sendJson(response, 401, SEM_LOGIN);
     return;
   }
-  const resultado = await servico.sugerirPrioridade(token, numero);
+  const resultado = await servico.sugerirPrioridade(token, numero, { idioma: idiomaDoPedido(request) });
   if (resultado.falha) {
     responderFalha(response, resultado);
     return;

@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 import './CondominiumSelector.css'
 
 function CondominiumSelector({
@@ -8,7 +9,7 @@ function CondominiumSelector({
     return (
         <div className="condominium-selector">
             <label htmlFor="condominium-select">
-                Condomínio ativo
+                {t('Condomínio ativo')}
             </label>
 
             <select

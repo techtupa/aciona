@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -21,8 +22,8 @@ import './Login.css'
 import { UserRound, Building2, Eye, EyeOff } from 'lucide-react'
 
 const CONTAS = {
-  morador: { nome: 'Morador', email: 'morador.vista@teste.local' },
-  sindico: { nome: 'Síndico', email: 'sindico.vista@teste.local' },
+  morador: { nome: t('Morador'), email: 'morador.vista@teste.local' },
+  sindico: { nome: t('Síndico'), email: 'sindico.vista@teste.local' },
 }
 
 function Login() {
@@ -57,7 +58,7 @@ function Login() {
     setErrosCampos({ email: '', senha: '' })
     setEstado(null)
     setContaEscolhida(perfil)
-    setAviso(`E-mail de ${CONTAS[perfil].nome} preenchido. Digite a senha e use o botão Entrar.`)
+    setAviso(t('E-mail de {} preenchido. Digite a senha e use o botão Entrar.', CONTAS[perfil].nome))
     campoSenha.current.focus()
   }
 
@@ -85,8 +86,8 @@ function Login() {
 
     const emailValido = event.currentTarget.elements.email.validity.valid && email.trim() !== ''
     const novosErros = {
-      email: emailValido ? '' : 'Informe um e-mail válido.',
-      senha: senha ? '' : 'Informe a senha.',
+      email: emailValido ? '' : t('Informe um e-mail válido.'),
+      senha: senha ? '' : t('Informe a senha.'),
     }
     setErrosCampos(novosErros)
     if (novosErros.email || novosErros.senha) {
@@ -136,9 +137,9 @@ function Login() {
       </header>
       <section className="login-panel">
         <div className="login-form-container">
-          <h1>Entre no Aciona</h1>
+          <h1>{t('Entre no Aciona')}</h1>
           <p className="login-subtitle">
-            Acesse sua conta para continuar.
+            {t('Acesse sua conta para continuar.')}
           </p>
 
           {estado && (
@@ -153,9 +154,9 @@ function Login() {
             <Input
               id="email"
               name="email"
-              label="E-mail"
+              label={t('E-mail')}
               type="email"
-              placeholder="seu@email.com"
+              placeholder={t('seu@email.com')}
               value={email}
               onChange={(event) => {
                 setEmail(event.target.value)
@@ -171,9 +172,9 @@ function Login() {
             <Input
               id="senha"
               name="senha"
-              label="Senha"
+              label={t('Senha')}
               type={senhaVisivel ? 'text' : 'password'}
-              placeholder="Digite sua senha"
+              placeholder={t('Digite sua senha')}
               value={senha}
               onChange={(event) => {
                 setSenha(event.target.value)
@@ -187,7 +188,7 @@ function Login() {
               adornment={
                 <button
                   type="button"
-                  aria-label={senhaVisivel ? 'Ocultar senha' : 'Mostrar senha'}
+                  aria-label={senhaVisivel ? t('Ocultar senha') : t('Mostrar senha')}
                   onClick={() => setSenhaVisivel((visivel) => !visivel)}
                 >
                   {senhaVisivel ? (
@@ -213,7 +214,7 @@ function Login() {
           </form>
 
           <div className="login-demo">
-            <p className="login-demo-title">Contas de demonstração</p>
+            <p className="login-demo-title">{t('Contas de demonstração')}</p>
 
             <div className="login-demo-options">
               <button
@@ -256,7 +257,7 @@ function Login() {
         />
 
         <div className="login-visual-text">
-          <p>Tudo começa<br />com um relato.</p>
+          <p>{t('Tudo começa')}<br />{t('com um relato.')}</p>
         </div>
       </aside>
     </main>

@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 import { useEffect, useRef } from 'react'
 import Button from './Button'
 import { TEXTOS } from '../responsaveis/textos'
@@ -26,9 +27,9 @@ function ResponsavelForm({ vista, onArea, onPessoa, onPedirPessoas, onSalvar, on
 
     return (
         <form className="responsavel-form" onSubmit={enviar}>
-            <h2>Responsável por área</h2>
+            <h2>{t('Responsável por área')}</h2>
 
-            <label htmlFor="responsavel-area">Área de atendimento</label>
+            <label htmlFor="responsavel-area">{t('Área de atendimento')}</label>
             <select
                 ref={area}
                 id="responsavel-area"
@@ -43,7 +44,7 @@ function ResponsavelForm({ vista, onArea, onPessoa, onPedirPessoas, onSalvar, on
                 ))}
             </select>
 
-            <label htmlFor="responsavel-pessoa">Responsável</label>
+            <label htmlFor="responsavel-pessoa">{t('Responsável')}</label>
             <select
                 ref={pessoa}
                 id="responsavel-pessoa"
@@ -100,14 +101,14 @@ function ResponsavelForm({ vista, onArea, onPessoa, onPedirPessoas, onSalvar, on
             <div className="responsavel-form__acoes">
                 {/* Os dois seguem focáveis quando indisponíveis; quem impede o envio é o reducer. */}
                 <Button type="submit" aria-disabled={vista.salvarDesabilitado || undefined}>
-                    Salvar responsável
+                    {t('Salvar responsável')}
                 </Button>
                 <Button
                     variant="secondary"
                     onClick={onRemover}
                     aria-disabled={vista.removerDesabilitado || undefined}
                 >
-                    Remover associação
+                    {t('Remover associação')}
                 </Button>
             </div>
         </form>

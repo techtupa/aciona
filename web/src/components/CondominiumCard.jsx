@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 
 import './CondominiumCard.css'
 
@@ -22,7 +23,7 @@ function CondominiumCard({ name }) {
       </svg>
 
       <strong className="condominium-card__name">
-        Condomínio {name}
+        {t('Condomínio')} {name}
       </strong>
     </div>
   )

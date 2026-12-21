@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 import { useEffect, useReducer, useRef } from 'react'
 import { Navigate } from 'react-router-dom'
 import Button from './Button'
@@ -174,13 +175,13 @@ function Encaminhamento({ ocorrencia, onStatus, onNaoEncontrada }) {
                         className="encaminhamento__editor"
                         rotulo={TEXTOS.categoria}
                         textoDoBotao={TEXTOS.confirmarCategoria}
-                        rotuloDaOpcao={(categoria) => categoria.nome}
+                        rotuloDaOpcao={(categoria) => t(categoria.nome)}
                         categorias={vista.categorias}
                         inicial={vista.categoria?.slug ?? ''}
                         onSalvar={salvarCategoria}
                     />
                 ) : (
-                    vista.categoria && <p>{vista.categoria.nome}</p>
+                    vista.categoria && <p>{t(vista.categoria.nome)}</p>
                 )}
             </div>
         )

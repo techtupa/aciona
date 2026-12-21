@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import PageHeader from '../components/PageHeader'
@@ -128,7 +129,7 @@ function ResponsaveisDoCondominio({ condominium }) {
     return (
         <>
             <div className="responsaveis__active">
-                <span>Condomínio ativo:</span>
+                <span>{t('Condomínio ativo:')}</span>
                 <strong>{condominium.name}</strong>
             </div>
 
@@ -302,7 +303,7 @@ function Responsaveis() {
 
     return (
         <div className="responsaveis">
-            <PageHeader userRole="Síndico" />
+            <PageHeader userRole={t('Síndico')} />
 
             <main className="responsaveis__main">
                 {mostrarVoltarFila && (
@@ -310,7 +311,7 @@ function Responsaveis() {
                         className="button button--secondary responsaveis__voltar"
                         to={selectedId ? `/ocorrencias/fila?condominio=${selectedId}` : '/ocorrencias/fila'}
                     >
-                        Voltar à fila
+                        {t('Voltar à fila')}
                     </Link>
                 )}
 
@@ -318,12 +319,12 @@ function Responsaveis() {
                     <h1 ref={titulo} tabIndex={-1}>
                         {escolhendoCondominio
                             ? TEXTOS_ACESSO_CONDOMINIO.tituloEscolha
-                            : 'Responsáveis do condomínio'}
+                            : t('Responsáveis do condomínio')}
                     </h1>
                     <p>
                         {escolhendoCondominio
                             ? TEXTOS_ACESSO_CONDOMINIO.subtituloEscolha.responsaveis
-                            : 'Configure quem pode atender cada área no condomínio ativo.'}
+                            : t('Configure quem pode atender cada área no condomínio ativo.')}
                     </p>
                 </header>
 

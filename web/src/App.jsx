@@ -1,5 +1,5 @@
 
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, HashRouter, Routes, Route } from 'react-router-dom'
 import RotaProtegida from './components/RotaProtegida'
 import Login from './pages/Login'
 import Home from './pages/Home'
@@ -10,9 +10,15 @@ import DetalheMinhaOcorrencia from './pages/DetalheMinhaOcorrencia'
 import DetalheOcorrencia from './pages/DetalheOcorrencia'
 import Responsaveis from './pages/Responsaveis'
 
+import ControleIdioma from './components/ControleIdioma'
+import { demonstracao } from './i18n/idioma'
+
+const Router = demonstracao ? HashRouter : BrowserRouter
+
 function App() {
   return (
-    <BrowserRouter>
+    <Router>
+      <ControleIdioma />
       <Routes>
         <Route path="/" element={<Login />} />
         <Route path="/login" element={<Login />} />
@@ -42,7 +48,7 @@ function App() {
           element={<RotaProtegida><Responsaveis /></RotaProtegida>}
         />
       </Routes>
-    </BrowserRouter>
+    </Router>
   )
 }
 

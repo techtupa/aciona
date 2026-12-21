@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 // Textos da tela de login (protótipo do ORB-111). Os estados daqui são os únicos avisos que ela mostra.
 export const ESTADO_LOGIN = {
   PRESTADOR: 'prestador',
@@ -10,36 +11,36 @@ export const ESTADO_LOGIN = {
 export const MENSAGENS = {
   [ESTADO_LOGIN.PRESTADOR]: {
     variante: 'success',
-    titulo: 'Vínculo de prestador confirmado',
-    texto: 'Você já está vinculado como prestador. A área de atendimentos ficará disponível quando for liberada.',
+    titulo: t('Vínculo de prestador confirmado'),
+    texto: t('Você já está vinculado como prestador. A área de atendimentos ficará disponível quando for liberada.'),
   },
   [ESTADO_LOGIN.BLOQUEADA]: {
     variante: 'error',
-    titulo: 'Sua conta está bloqueada',
-    texto: 'Fale com o síndico para verificar seu acesso.',
+    titulo: t('Sua conta está bloqueada'),
+    texto: t('Fale com o síndico para verificar seu acesso.'),
   },
   [ESTADO_LOGIN.SEM_ACESSO]: {
     variante: 'error',
-    titulo: 'Seu acesso ao Aciona não está disponível',
-    texto: 'Fale com o síndico.',
+    titulo: t('Seu acesso ao Aciona não está disponível'),
+    texto: t('Fale com o síndico.'),
   },
   [ESTADO_LOGIN.CREDENCIAIS]: {
     variante: 'error',
-    titulo: 'E-mail ou senha incorretos',
-    texto: 'Confira os dados e tente novamente.',
+    titulo: t('E-mail ou senha incorretos'),
+    texto: t('Confira os dados e tente novamente.'),
   },
   [ESTADO_LOGIN.FALHA]: {
     variante: 'error',
-    titulo: 'Não foi possível carregar o acesso',
-    texto: 'Tente entrar novamente em instantes.',
+    titulo: t('Não foi possível carregar o acesso'),
+    texto: t('Tente entrar novamente em instantes.'),
   },
 }
 
 export const BOTOES = {
-  entrar: 'Entrar',
-  entrando: 'Entrando…',
-  tentarNovamente: 'Tentar novamente',
-  outraConta: 'Usar outra conta',
+  entrar: t('Entrar'),
+  entrando: t('Entrando…'),
+  tentarNovamente: t('Tentar novamente'),
+  outraConta: t('Usar outra conta'),
 }
 
 export function botaoDeEntrar(estado, entrando) {

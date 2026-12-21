@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import StatusBadge from './StatusBadge'
@@ -20,7 +21,7 @@ function MinhaOcorrenciaCartao({ ocorrencia }) {
           <StatusBadge status={status?.variante}>{status?.rotulo}</StatusBadge>
         </div>
         <span className="minha-ocorrencia-cartao__atualizacao">
-          Última atualização:{' '}
+          {t('Última atualização:')}{' '}
           <time dateTime={ocorrencia.ultimaAtualizacao}>
             {ocorrencia.ultimaAtualizacaoTexto}
           </time>

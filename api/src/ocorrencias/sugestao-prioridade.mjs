@@ -1,3 +1,4 @@
+import { instruirIdioma } from '../integracoes/idioma.mjs';
 // ORB-95: prompt, formato da resposta e validação da prioridade sugerida, em funções puras,
 // no padrão de sugestao-categoria.mjs. A chamada ao provedor fica em src/integracoes/ia.mjs.
 //
@@ -33,7 +34,7 @@ export const MOTIVO_MAX = 200;
 // ausente mantém o prompt sem elas.
 // categoria (ORB-119): { nome, peso } da categoria que vale (a decidida pelo síndico, senão a sugerida).
 // Sem categoria, o prompt é o mesmo de antes. Peso fora de 0 a 2 vira o sinal neutro.
-export function montarMensagens({ local, descricao, complementos, categoria }) {
+export function montarMensagens({ local, descricao, complementos, categoria }, idioma) {
   const pares = Array.isArray(complementos) ? complementos : [];
   const comCategoria = typeof categoria?.nome === 'string' && categoria.nome.trim() !== '';
   const sinal = SINAIS_PESO[Number.isInteger(categoria?.peso) ? categoria.peso : 0] ?? SINAIS_PESO[0];
@@ -48,7 +49,7 @@ Alternativa adequada é outro meio já disponível que permite às mesmas pessoa
 
 Responda "${REVISAO_HUMANA}" quando o relato não permite saber qual é o problema, ou quando falta um fato que pode levar o caso a alta ou urgente; o motivo diz o que esclarecer. Sobre a alternativa, peça esclarecimento só quando o serviço parado é essencial (água, energia, gás, elevador, acesso), o relato não diz se há alternativa e ele afeta só parte das pessoas. Se o relato já mostra que todos foram afetados ou que não há outra opção, decida sem pedir revisão. Quando o relato já cita outra opção funcionando, ela conta como alternativa adequada, a menos que o relato diga que ela não atende alguém. Nos outros casos, escolha o nível pelo que foi descrito, sem supor riscos.
 
-O motivo explica a escolha em até ${MOTIVO_MAX} caracteres, em português, usando só fatos que estão no relato, para o síndico conferir. Não invente detalhes.
+O motivo explica a escolha em até ${MOTIVO_MAX} caracteres, em ${idioma === 'en' ? 'inglês' : 'português'}, usando só fatos que estão no relato, para o síndico conferir. Não invente detalhes.
 
 A sugestão é só um apoio: ela não aciona ninguém, não avisa moradores e não muda a ordem da fila.
 
@@ -70,7 +71,7 @@ No fim vem a categoria do problema, com um sinal do que conferir no relato. A ca
   const usuario = linhas.join('\n');
 
   return [
-    { role: 'system', content: sistema },
+    { role: 'system', content: instruirIdioma(sistema, idioma) },
     { role: 'user', content: usuario },
   ];
 }

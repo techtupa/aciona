@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 import { useEffect, useRef } from 'react'
 import Button from './Button'
 import FeedbackMessage from './FeedbackMessage'
@@ -66,7 +67,7 @@ function CondominioIndisponivel({
             variant="primary"
             onClick={() => onSelecionar(String(estado.destino.id))}
           >
-            {`Ir para o ${nomeDoCondominio(estado.destino)}`}
+            {t('Ir para o {}', nomeDoCondominio(estado.destino))}
           </Button>
         </div>
       )}

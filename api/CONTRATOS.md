@@ -6,6 +6,10 @@ O contrato de cada rota que está na `develop`: `GET /health`, `POST /ocorrencia
 
 ## Comum a todas as rotas
 
+### Idioma das novas sugestões (ORB-154)
+
+O cliente envia a preferência em `Accept-Language`. Uma primeira opção `en` ou `en-US` pede os textos livres em inglês. Com `pt-BR` ou sem um idioma reconhecido, a API preserva o português. A preferência vale por pedido, inclusive no processamento assíncrono da fila e da prioridade encadeada. Abrange perguntas, motivos de categoria e prioridade, título e motivo de agrupamento. Identificadores, enumerações e protocolos continuam iguais. Os relatos e as sugestões já armazenados mantêm o texto original. Alternar o idioma não dispara uma nova tradução de registros antigos.
+
 - **Resposta:** sempre JSON em UTF-8, com `Cache-Control: no-store`. O formato dos erros está na [decisão 0002](../docs/decisoes/0002-formato-de-erro.md).
 - **Autenticação** (todas, menos `/health`): `Authorization: Bearer <access_token>`, com o token da sessão do Supabase Auth. O esquema é `Bearer`, com `B` maiúsculo. A API consulta o banco com esse token e a RLS decide ([decisão 0001](../docs/decisoes/0001-acesso-ao-banco.md)). Token inválido ou expirado responde 401 `sessao_invalida`.
 - **CORS:** a API devolve `Access-Control-Allow-Origin` e `Vary: Origin` só quando o `Origin` do pedido é igual a `ALLOWED_ORIGIN` (padrão `http://localhost:5173`). O pré-voo (`OPTIONS`) responde 204, sem corpo, com `Access-Control-Allow-Methods` (os métodos da rota e `OPTIONS`), `Access-Control-Allow-Headers: Authorization, Content-Type` e `Access-Control-Max-Age: 600`.
