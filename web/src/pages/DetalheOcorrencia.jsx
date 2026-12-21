@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 import { useCallback, useEffect, useReducer, useRef } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import { ArrowLeft, MapPin } from 'lucide-react'
@@ -77,7 +78,7 @@ function Ocorrencia({ numero }) {
             return (
                 <Carregando
                     className="detalhe-ocorrencia__carregando"
-                    texto="Carregando a ocorrência…"
+                    texto={t('Carregando a ocorrência…')}
                 />
             )
         }
@@ -94,7 +95,7 @@ function Ocorrencia({ numero }) {
                             onClick={() => dispatch({ tipo: ACAO.TENTAR_DE_NOVO })}
                             aria-disabled={tentando || undefined}
                         >
-                            Tentar novamente
+                            {t('Tentar novamente')}
                         </Button>
                     </div>
                 </FeedbackMessage>
@@ -104,7 +105,7 @@ function Ocorrencia({ numero }) {
         if (carga === 'nao_encontrada') {
             return (
                 <h1 ref={titulo} tabIndex={-1}>
-                    Ocorrência não encontrada.
+                    {t('Ocorrência não encontrada.')}
                 </h1>
             )
         }
@@ -140,17 +141,17 @@ function Ocorrencia({ numero }) {
                 <div className="detalhe-ocorrencia__colunas">
                     <div className="detalhe-ocorrencia__leitura">
                         <section className="detalhe-ocorrencia__card">
-                            <h2>Relato original</h2>
+                            <h2>{t('Relato original')}</h2>
                             <p className="detalhe-ocorrencia__relato">{ocorrencia.descricao}</p>
                         </section>
 
                         {ocorrencia.complementos.length > 0 && (
                             <section className="detalhe-ocorrencia__card">
-                                <h2>Informações complementares</h2>
+                                <h2>{t('Informações complementares')}</h2>
                                 <p className="detalhe-ocorrencia__origem">
-                                    <span>Perguntas sugeridas por IA</span>
+                                    <span>{t('Perguntas sugeridas por IA')}</span>
                                     <span className="detalhe-ocorrencia__separador" aria-hidden="true">·</span>
-                                    <span>Respostas de quem registrou</span>
+                                    <span>{t('Respostas de quem registrou')}</span>
                                 </p>
 
                                 <dl className="detalhe-ocorrencia__complementos">
@@ -183,12 +184,12 @@ function Ocorrencia({ numero }) {
 
     return (
         <div className="detalhe-ocorrencia">
-            <PageHeader userRole="Síndico" />
+            <PageHeader userRole={t('Síndico')} />
 
             <main className="detalhe-ocorrencia__main">
                 <Link className="detalhe-ocorrencia__voltar" to={fila}>
                     <ArrowLeft size={20} aria-hidden="true" />
-                    Voltar para a fila
+                    {t('Voltar para a fila')}
                 </Link>
 
                 {renderConteudo()}

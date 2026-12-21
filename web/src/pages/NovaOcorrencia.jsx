@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import Button from '../components/Button'
@@ -163,7 +164,7 @@ function NovaOcorrencia() {
                     param: condominioParam,
                     carregando: false,
                     condominios: null,
-                    erro: 'Não foi possível carregar o seu condomínio. Tente novamente.',
+                    erro: t('Não foi possível carregar o seu condomínio. Tente novamente.'),
                     podeTentarNovamente: true,
                 })
                 return
@@ -211,7 +212,7 @@ function NovaOcorrencia() {
     )
     const erroCondominio = carregandoCondominio ? '' : estadoCondominio.erro
     const podeTentarNovamenteCondominio = carregandoCondominio ? false : estadoCondominio.podeTentarNovamente
-    const userRole = condominioAtivo?.papel === 'sindico' ? 'Síndico' : 'Morador'
+    const userRole = condominioAtivo?.papel === 'sindico' ? t('Síndico') : t('Morador')
 
     useEffect(() => {
         if (escolhendoCondominio) {
@@ -441,15 +442,15 @@ function NovaOcorrencia() {
                 <h2 ref={tituloRef} tabIndex={-1}>
                     {escolhendoCondominio
                         ? TEXTOS_ACESSO_CONDOMINIO.tituloEscolha
-                        : 'Registrar ocorrência'}
+                        : t('Registrar ocorrência')}
                 </h2>
 
                 <p>
                     {escolhendoCondominio
                         ? TEXTOS_ACESSO_CONDOMINIO.subtituloEscolha.formulario
                         : vista.mostrandoPerguntas
-                            ? 'Você pode editar o relato antes de enviar.'
-                            : 'Conte o que aconteceu para a administração do condomínio.'}
+                            ? t('Você pode editar o relato antes de enviar.')
+                            : t('Conte o que aconteceu para a administração do condomínio.')}
                 </p>
 
                 {condominioAtivo?.papel === 'morador' && (
@@ -458,7 +459,7 @@ function NovaOcorrencia() {
                             className="button button--secondary occurrence-shortcut__link"
                             to={`/ocorrencias/minhas?condominio=${condominioAtivo.id}`}
                         >
-                            Minhas ocorrências
+                            {t('Minhas ocorrências')}
                         </Link>
                     </div>
                 )}
@@ -466,12 +467,12 @@ function NovaOcorrencia() {
                 {carregandoCondominio ? (
                     <Carregando
                         className="occurrence-status"
-                        texto="Carregando seu condomínio…"
+                        texto={t('Carregando seu condomínio…')}
                     />
                 ) : erroCondominio ? (
                     <FeedbackMessage
                         variant="error"
-                        title="Não foi possível abrir o formulário"
+                        title={t('Não foi possível abrir o formulário')}
                     >
                         <p>{erroCondominio}</p>
 
@@ -482,7 +483,7 @@ function NovaOcorrencia() {
                                     variant="secondary"
                                     onClick={recarregarCondominio}
                                 >
-                                    Tentar novamente
+                                    {t('Tentar novamente')}
                                 </Button>
                             </div>
                         )}
@@ -502,16 +503,16 @@ function NovaOcorrencia() {
                 ) : estado.numeroConfirmado ? (
                     <FeedbackMessage
                         variant="success"
-                        title="Ocorrência registrada"
+                        title={t('Ocorrência registrada')}
                         titleRef={confirmacaoTituloRef}
                     >
                         <p>
-                            Seu relato para o Condomínio{' '}
-                            <strong>{condominioAtivo.nome}</strong> foi recebido.
+                            {t('Seu relato para o Condomínio')}{' '}
+                            <strong>{condominioAtivo.nome}</strong> {t('foi recebido.')}
                         </p>
 
                         <p className="occurrence-number">
-                            Número do registro: <strong>{estado.numeroConfirmado}</strong>
+                            {t('Número do registro:')} <strong>{estado.numeroConfirmado}</strong>
                         </p>
 
                         <div className="occurrence-feedback-actions">
@@ -520,7 +521,7 @@ function NovaOcorrencia() {
                                 variant="secondary"
                                 onClick={iniciarNovoRegistro}
                             >
-                                Registrar outra ocorrência
+                                {t('Registrar outra ocorrência')}
                             </Button>
                         </div>
                     </FeedbackMessage>
@@ -535,10 +536,10 @@ function NovaOcorrencia() {
                         <CondominiumCard name={condominioAtivo.nome} />
 
                         <Input
-                            label="Local"
+                            label={t('Local')}
                             id="local"
                             name="local"
-                            placeholder="Ex.: hall do bloco A"
+                            placeholder={t('Ex.: hall do bloco A')}
                             value={estado.local}
                             onChange={(event) =>
                                 atualizarCampoTexto(ACAO.ATUALIZAR_LOCAL, event.target.value)
@@ -550,10 +551,10 @@ function NovaOcorrencia() {
                         />
 
                         <Textarea
-                            label="Descrição"
+                            label={t('Descrição')}
                             id="descricao"
                             name="descricao"
-                            placeholder="Descreva o que aconteceu..."
+                            placeholder={t('Descreva o que aconteceu...')}
                             rows={4}
                             value={estado.descricao}
                             onChange={(event) =>
@@ -571,7 +572,7 @@ function NovaOcorrencia() {
                                 role="status"
                                 aria-live="polite"
                             >
-                                Verificando se alguma informação extra pode ajudar…
+                                {t('Verificando se alguma informação extra pode ajudar…')}
                             </div>
                         )}
 
@@ -590,7 +591,7 @@ function NovaOcorrencia() {
                         {estado.erroGeral && (
                             <FeedbackMessage
                                 variant="error"
-                                title="Não foi possível enviar a ocorrência"
+                                title={t('Não foi possível enviar a ocorrência')}
                             >
                                 <p>{estado.erroGeral.mensagem}</p>
 
@@ -601,7 +602,7 @@ function NovaOcorrencia() {
                                             variant="secondary"
                                             onClick={irParaLogin}
                                         >
-                                            Ir para o login
+                                            {t('Ir para o login')}
                                         </Button>
                                     </div>
                                 )}

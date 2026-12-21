@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 import { useLayoutEffect, useReducer, useRef } from 'react'
 import { cardDaPrioridade, podeRevisar } from '../ocorrencias/prioridade'
 import { fechada, reducer } from '../prioridade/revisao'
@@ -41,7 +42,7 @@ function CardDoSindico({ ocorrencia, onRevisar }) {
             <p>{card.texto}</p>
             {card.entradas.length > 0 && (
                 <>
-                    <h3>Histórico de prioridade</h3>
+                    <h3>{t('Histórico de prioridade')}</h3>
                     <ol>
                         {card.entradas.map(({ linha, justificativa }, i) => (
                             <li key={i}>
@@ -58,7 +59,7 @@ function CardDoSindico({ ocorrencia, onRevisar }) {
                     variant="secondary"
                     onClick={() => dispatch({ tipo: 'abrir', prioridade: ocorrencia.prioridade })}
                 >
-                    Revisar prioridade
+                    {t('Revisar prioridade')}
                 </Button>
             )}
             {aberta && (

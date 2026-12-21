@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && npm run build:demo && node ops/incluir-demo.mjs",
+    "build:demo": "vite build --mode demo",
     "lint": "eslint .",
     "test": "node --test \"test/**/*.test.mjs\"",
     "preview": "vite preview"

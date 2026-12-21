@@ -1,3 +1,4 @@
+import { t, idioma } from '../i18n/idioma.js'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import PageHeader from '../components/PageHeader'
@@ -27,7 +28,7 @@ import {
 import './FilaOcorrencias.css'
 
 // A fila mostra só a data (dd/mm/aaaa), no horário de Brasília. O dataEHora é do detalhe.
-const DATA_NA_FILA = new Intl.DateTimeFormat('pt-BR', {
+const DATA_NA_FILA = new Intl.DateTimeFormat(idioma, {
     timeZone: 'America/Sao_Paulo',
     day: '2-digit',
     month: '2-digit',
@@ -50,7 +51,7 @@ function toOccurrence(item) {
     }
 }
 
-const loadingMessage = <Carregando className="occurrence-queue__empty" texto="Carregando a fila…" />
+const loadingMessage = <Carregando className="occurrence-queue__empty" texto={t('Carregando a fila…')} />
 
 const errorMessage = (
     <p className="occurrence-queue__empty" role="alert">
@@ -71,7 +72,7 @@ function renderFalha(texto, { falhaId, tentando }, dispatch) {
                 onClick={() => dispatch({ tipo: ACAO_DA_LEITURA.TENTAR_DE_NOVO })}
                 aria-disabled={tentando || undefined}
             >
-                Tentar novamente
+                {t('Tentar novamente')}
             </Button>
         </>
     )
@@ -127,7 +128,7 @@ function CondominiumQueue({ condominium, categories, titulo }) {
     // O botão "Mostrar mais ocorrências" saiu com o foco: ele vai para o link da ocorrência indicada.
     useEffect(() => {
         if (focusId && document.activeElement === document.body) {
-            list.current.querySelector(`a[href="/ocorrencias/${focusId}"]`)?.focus()
+            list.current.querySelector(`a[href$="/ocorrencias/${focusId}"]`)?.focus()
         }
     }, [focusId])
 
@@ -225,9 +226,9 @@ function CondominiumQueue({ condominium, categories, titulo }) {
             return (
                 <div className="occurrence-queue__list">
                     <p className="occurrence-queue__empty">
-                        {grouped ? AGRUPAMENTO.semOutrosRelatos : 'Nenhuma ocorrência registrada'}
+                        {grouped ? AGRUPAMENTO.semOutrosRelatos : t('Nenhuma ocorrência registrada')}
                         <br />
-                        Os novos relatos deste condomínio vão aparecer aqui.
+                        {t('Os novos relatos deste condomínio vão aparecer aqui.')}
                     </p>
                 </div>
             )
@@ -267,10 +268,10 @@ function CondominiumQueue({ condominium, categories, titulo }) {
             <div className={showTableCaption ? 'occurrence-queue__active occurrence-queue__active--table' : 'occurrence-queue__active'}>
                 {!showTableCaption && (
                     <>
-                        <span>Condomínio ativo:</span>
+                        <span>{t('Condomínio ativo:')}</span>
                         <strong>{condominium.name}</strong>
                         <span className="occurrence-queue__count" role="status">
-                            {queue && (queue.total === 1 ? '1 ocorrência' : `${queue.total} ocorrências`)}
+                            {queue && (queue.total === 1 ? t('1 ocorrência') : t('{} ocorrências', queue.total))}
                         </span>
                     </>
                 )}
@@ -278,7 +279,7 @@ function CondominiumQueue({ condominium, categories, titulo }) {
                     className="button button--secondary occurrence-queue__action"
                     to={`/responsaveis?condominio=${condominium.id}`}
                 >
-                    Responsáveis
+                    {t('Responsáveis')}
                 </Link>
             </div>
 
@@ -295,7 +296,7 @@ function CondominiumQueue({ condominium, categories, titulo }) {
 
             {queue && queue.page * queue.perPage < queue.total && (
                 <Button variant="secondary" onClick={loadMore} aria-disabled={loadingMore || undefined}>
-                    {loadingMore ? 'Carregando…' : 'Mostrar mais ocorrências'}
+                    {loadingMore ? t('Carregando…') : t('Mostrar mais ocorrências')}
                 </Button>
             )}
         </>
@@ -438,19 +439,19 @@ function FilaOcorrencias() {
 
     return (
         <div className="occurrence-queue">
-            <PageHeader userRole="Síndico" />
+            <PageHeader userRole={t('Síndico')} />
 
             <main className="occurrence-queue__main">
                 <header className="occurrence-queue__heading">
                     <h1 ref={titulo} tabIndex={-1}>
                         {escolhendoCondominio
                             ? TEXTOS_ACESSO_CONDOMINIO.tituloEscolha
-                            : 'Fila de ocorrências'}
+                            : t('Fila de ocorrências')}
                     </h1>
                     <p>
                         {escolhendoCondominio
                             ? TEXTOS_ACESSO_CONDOMINIO.subtituloEscolha.fila
-                            : 'Acompanhe as ocorrências dos seus condomínios.'}
+                            : t('Acompanhe as ocorrências dos seus condomínios.')}
                     </p>
                 </header>
 
@@ -477,7 +478,7 @@ function FilaOcorrencias() {
 
                             {areasFailed &&
                                 renderFalha(
-                                    'Não foi possível carregar as categorias.',
+                                    t('Não foi possível carregar as categorias.'),
                                     areasReading,
                                     dispatchAreas,
                                 )}

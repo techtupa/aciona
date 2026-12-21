@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 import OccurrenceRow from './OccurrenceRow'
 import './OccurrenceTable.css'
 
@@ -10,7 +11,7 @@ function OccurrenceTable({ condominiumName, total, occurrences, categories, onCl
                 <div className="occurrence-table__caption">
                     <span className="occurrence-table__condominium">{condominiumName}</span>
                     <span className="occurrence-table__total" role="status">
-                        {total === 1 ? '1 ocorrência' : `${total} ocorrências`}
+                        {total === 1 ? t('1 ocorrência') : t('{} ocorrências', total)}
                     </span>
                 </div>
             </caption>
@@ -26,12 +27,12 @@ function OccurrenceTable({ condominiumName, total, occurrences, categories, onCl
 
             <thead>
                 <tr>
-                    <th scope="col">Ocorrência</th>
-                    <th scope="col">Prioridade</th>
-                    <th scope="col">Protocolo</th>
-                    <th scope="col">Data</th>
+                    <th scope="col">{t('Ocorrência')}</th>
+                    <th scope="col">{t('Prioridade')}</th>
+                    <th scope="col">{t('Protocolo')}</th>
+                    <th scope="col">{t('Data')}</th>
                     <th scope="col">Status</th>
-                    <th scope="col"><span className="occurrence-table__hidden">Abrir</span></th>
+                    <th scope="col"><span className="occurrence-table__hidden">{t('Abrir')}</span></th>
                 </tr>
             </thead>
 

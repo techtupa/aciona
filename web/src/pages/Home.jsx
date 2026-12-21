@@ -1,10 +1,11 @@
+import { t } from '../i18n/idioma.js'
 
 function Home() {
   return (
     <main>
       <h1>Aciona</h1>
-      <p>Plataforma de gestão de ocorrências condominiais.</p>
-      <p>Prévia simplificada da página inicial</p>
+      <p>{t('Plataforma de gestão de ocorrências condominiais.')}</p>
+      <p>{t('Prévia simplificada da página inicial')}</p>
     </main>
   )
 }

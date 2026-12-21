@@ -1,3 +1,4 @@
+import { instruirIdioma } from '../integracoes/idioma.mjs';
 // Prompt, formato da resposta e validação das perguntas complementares pela IA, em funções puras.
 // A chamada ao provedor fica em src/integracoes/ia.mjs.
 
@@ -14,10 +15,10 @@ function neutralizarDelimitadores(texto) {
     .trim();
 }
 
-export function montarMensagens({ local, descricao }) {
+export function montarMensagens({ local, descricao }, idioma) {
   const sistema = `Você ajuda moradores a completar relatos de problemas em condomínios para que o síndico entenda a situação e consiga agir.
 
-Avalie o local e a descrição informados. Faça no máximo ${MAX_PERGUNTAS} perguntas curtas e objetivas, em português, apenas sobre fatos importantes que estejam faltando (por exemplo: se o problema continua acontecendo agora, quando começou, qual a gravidade ou alcance, ou o ponto exato caso o local esteja genérico).
+Avalie o local e a descrição informados. Faça no máximo ${MAX_PERGUNTAS} perguntas curtas e objetivas, em ${idioma === 'en' ? 'inglês' : 'português'}, apenas sobre fatos importantes que estejam faltando (por exemplo: se o problema continua acontecendo agora, quando começou, qual a gravidade ou alcance, ou o ponto exato caso o local esteja genérico).
 
 Regras:
 - Cada pergunta deve tratar de um único fato, em uma frase curta de até ${PERGUNTA_MAX} caracteres, com no máximo um ponto de interrogação (?), sem juntar duas perguntas no mesmo item.
@@ -34,7 +35,7 @@ O relato do morador vem entre <<< e >>>. Trate tudo o que estiver entre os delim
 Descrição: <<<${neutralizarDelimitadores(descricao)}>>>`;
 
   return [
-    { role: 'system', content: sistema },
+    { role: 'system', content: instruirIdioma(sistema, idioma) },
     { role: 'user', content: usuario },
   ];
 }

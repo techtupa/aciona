@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import PageHeader from '../components/PageHeader'
@@ -30,7 +31,7 @@ function renderFalha(texto, { falhaId, tentando }, dispatch) {
           onClick={() => dispatch({ tipo: ACAO_DA_LEITURA.TENTAR_DE_NOVO })}
           aria-disabled={tentando || undefined}
         >
-          Tentar novamente
+          {t('Tentar novamente')}
         </Button>
       </div>
     </FeedbackMessage>
@@ -68,7 +69,7 @@ function ListaDoCondominio({ condominio, titulo }) {
 
   useEffect(() => {
     if (focoId && document.activeElement === document.body) {
-      containerLista.current?.querySelector(`a[href="/ocorrencias/minhas/${focoId}"]`)?.focus()
+      containerLista.current?.querySelector(`a[href$="/ocorrencias/minhas/${focoId}"]`)?.focus()
     }
   }, [focoId])
 
@@ -122,7 +123,7 @@ function ListaDoCondominio({ condominio, titulo }) {
         <div role="status">
           <Carregando
             className="minhas-ocorrencias__estado"
-            texto="Carregando suas ocorrências…"
+            texto={t('Carregando suas ocorrências…')}
           />
         </div>
       )
@@ -131,8 +132,8 @@ function ListaDoCondominio({ condominio, titulo }) {
     if (lista.itens.length === 0) {
       return (
         <div className="minhas-ocorrencias__vazio" role="status">
-          <p className="minhas-ocorrencias__vazio-titulo">Nenhuma ocorrência registrada</p>
-          <p>Os relatos que você registrar neste condomínio vão aparecer aqui.</p>
+          <p className="minhas-ocorrencias__vazio-titulo">{t('Nenhuma ocorrência registrada')}</p>
+          <p>{t('Os relatos que você registrar neste condomínio vão aparecer aqui.')}</p>
         </div>
       )
     }
@@ -160,10 +161,10 @@ function ListaDoCondominio({ condominio, titulo }) {
     <>
       <div className="minhas-ocorrencias__contexto">
         <div className="minhas-ocorrencias__resumo-condominio">
-          <span>Condomínio ativo:</span>
+          <span>{t('Condomínio ativo:')}</span>
           <strong>{condominio.name}</strong>
           <span className="minhas-ocorrencias__contagem" role="status">
-            {lista && (lista.total === 1 ? '1 ocorrência' : `${lista.total} ocorrências`)}
+            {lista && (lista.total === 1 ? t('1 ocorrência') : t('{} ocorrências', lista.total))}
           </span>
         </div>
 
@@ -171,7 +172,7 @@ function ListaDoCondominio({ condominio, titulo }) {
           className="button button--secondary minhas-ocorrencias__acao"
           to={`/ocorrencias/nova?condominio=${condominio.id}`}
         >
-          Registrar ocorrência
+          {t('Registrar ocorrência')}
         </Link>
       </div>
 
@@ -188,7 +189,7 @@ function ListaDoCondominio({ condominio, titulo }) {
             onClick={carregarMais}
             aria-disabled={carregandoMais || undefined}
           >
-            {carregandoMais ? 'Carregando…' : 'Mostrar mais ocorrências'}
+            {carregandoMais ? t('Carregando…') : t('Mostrar mais ocorrências')}
           </Button>
         </div>
       )}
@@ -268,14 +269,14 @@ function MinhasOcorrencias() {
 
   return (
     <div className="minhas-ocorrencias">
-      <PageHeader userRole="Morador" />
+      <PageHeader userRole={t('Morador')} />
 
       <main className="minhas-ocorrencias__main">
         <header className="minhas-ocorrencias__cabecalho">
           <h1 ref={titulo} tabIndex={-1}>
-            Minhas ocorrências
+            {t('Minhas ocorrências')}
           </h1>
-          <p>Consulte o andamento dos seus relatos.</p>
+          <p>{t('Consulte o andamento dos seus relatos.')}</p>
         </header>
 
         <section className="minhas-ocorrencias__secao">
@@ -286,19 +287,19 @@ function MinhasOcorrencias() {
               <div role="status">
                 <Carregando
                   className="minhas-ocorrencias__estado"
-                  texto="Carregando suas ocorrências…"
+                  texto={t('Carregando suas ocorrências…')}
                 />
               </div>
             )
           ) : decisao.estado === 'sem_acesso' ? (
             <FeedbackMessage
               variant="error"
-              title="Não foi possível abrir suas ocorrências"
+              title={t('Não foi possível abrir suas ocorrências')}
             >
               <p>{SEM_ACESSO_CONDOMINIO}</p>
               <nav
                 className="minhas-ocorrencias__opcoes-sem-acesso"
-                aria-label="Escolha um condomínio"
+                aria-label={t('Escolha um condomínio')}
               >
                 {condominios.map((item) => (
                   <Link
@@ -306,7 +307,7 @@ function MinhasOcorrencias() {
                     className="button button--secondary minhas-ocorrencias__acao"
                     to={`/ocorrencias/minhas?condominio=${item.id}`}
                   >
-                    Ver Minhas ocorrências de {item.name}
+                    {t('Ver Minhas ocorrências de')} {item.name}
                   </Link>
                 ))}
               </nav>

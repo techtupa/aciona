@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 
 import Textarea from './Textarea'
 import { LIMITE_RESPOSTA, MAX_PERGUNTAS } from '../ocorrencias/perguntas'
@@ -27,11 +28,11 @@ function PerguntasComplementares({
                     ref={titleRef}
                     tabIndex={titleRef ? -1 : undefined}
                 >
-                    Perguntas complementares
+                    {t('Perguntas complementares')}
                 </h3>
 
                 <p>
-                    Se quiser, responda antes de enviar.
+                    {t('Se quiser, responda antes de enviar.')}
                 </p>
             </div>
 
@@ -45,7 +46,7 @@ function PerguntasComplementares({
                             label={pergunta.texto}
                             id={`resposta-${pergunta.id}`}
                             name={`resposta-${pergunta.id}`}
-                            placeholder="Escreva sua resposta (opcional)"
+                            placeholder={t('Escreva sua resposta (opcional)')}
                             value={respostas[pergunta.id] ?? ''}
                             onChange={(event) => {
                                 onRespostaChange?.(pergunta.id, event.target.value)

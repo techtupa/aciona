@@ -47,6 +47,7 @@ describe('sugerirPerguntas', () => {
     const { url, opcoes } = chamadas[0]
     assert.match(url, /\/ocorrencias\/sugestao-perguntas$/)
     assert.equal(opcoes.method, 'POST')
+    assert.equal(opcoes.headers['Accept-Language'], 'pt-BR')
     assert.equal(opcoes.headers.Authorization, `Bearer ${TOKEN}`)
     assert.equal(opcoes.headers['Content-Type'], 'application/json')
     // O sinal enviado junta o de quem chama com o do prazo.

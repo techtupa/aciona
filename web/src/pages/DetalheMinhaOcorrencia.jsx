@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 import { useEffect, useReducer, useRef } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
@@ -68,7 +69,7 @@ function OcorrenciaDoMorador({ numero }) {
         <div role="status">
           <Carregando
             className="detalhe-minha-ocorrencia__carregando"
-            texto="Carregando a ocorrência…"
+            texto={t('Carregando a ocorrência…')}
           />
         </div>
       )
@@ -84,7 +85,7 @@ function OcorrenciaDoMorador({ numero }) {
               onClick={() => dispatch({ tipo: ACAO.TENTAR_DE_NOVO })}
               aria-disabled={tentando || undefined}
             >
-              Tentar novamente
+              {t('Tentar novamente')}
             </Button>
           </div>
         </FeedbackMessage>
@@ -94,7 +95,7 @@ function OcorrenciaDoMorador({ numero }) {
     if (carga === 'nao_encontrada') {
       return (
         <h1 ref={titulo} tabIndex={-1} className="detalhe-minha-ocorrencia__nao-encontrada">
-          Ocorrência não encontrada.
+          {t('Ocorrência não encontrada.')}
         </h1>
       )
     }
@@ -115,7 +116,7 @@ function OcorrenciaDoMorador({ numero }) {
           </div>
 
           <p className="detalhe-minha-ocorrencia__atualizacao">
-            Última atualização:{' '}
+            {t('Última atualização:')}{' '}
             <time dateTime={ocorrencia.ultima_atualizacao}>
               {dataEHora(ocorrencia.ultima_atualizacao)}
             </time>
@@ -127,10 +128,10 @@ function OcorrenciaDoMorador({ numero }) {
             className="detalhe-minha-ocorrencia__card detalhe-minha-ocorrencia__solucao"
             aria-labelledby="solucao-registrada-titulo"
           >
-            <h2 id="solucao-registrada-titulo">Solução registrada</h2>
+            <h2 id="solucao-registrada-titulo">{t('Solução registrada')}</h2>
 
             <p className="detalhe-minha-ocorrencia__concluida">
-              Concluída:{' '}
+              {t('Concluída:')}{' '}
               <time dateTime={ocorrencia.conclusao.criado_em}>
                 {dataEHora(ocorrencia.conclusao.criado_em)}
               </time>
@@ -149,12 +150,12 @@ function OcorrenciaDoMorador({ numero }) {
 
   return (
     <div className="detalhe-minha-ocorrencia">
-      <PageHeader userRole="Morador" />
+      <PageHeader userRole={t('Morador')} />
 
       <main className="detalhe-minha-ocorrencia__main">
         <Link className="detalhe-minha-ocorrencia__voltar" to={volta}>
           <ChevronLeft size={20} aria-hidden="true" />
-          Voltar para Minhas ocorrências
+          {t('Voltar para Minhas ocorrências')}
         </Link>
 
         {renderConteudo()}

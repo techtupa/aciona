@@ -100,6 +100,27 @@ describe('POST /ocorrencias/{numero}/sugestao-categoria encadeia a prioridade', 
     .filter((l) => l.startsWith('{') && l.includes('"evento":"sugestao_prioridade"'))
     .map((l) => JSON.parse(l));
 
+  test('o idioma segue até a prioridade assíncrona sem traduzir os identificadores', async () => {
+    cenario.supabase.responder(...CATEGORIA_SUGERIDA, ...PRIORIDADE_GRAVADA);
+    ia.responder(respostaDaIa({ categoria: 'hidraulica', motivo: 'The drain overflowed.' }),
+      respostaDaIa({ prioridade: 'alta', motivo: 'The water is still rising.' }));
+    await cenario.api.pedir('/ocorrencias/AC-0042/sugestao-categoria', {
+      method: 'POST', headers: { 'Accept-Language': 'en' },
+    });
+    await aguardar(() => cenario.supabase.pedidos.length === 7, 'a prioridade deveria ser gravada');
+    assert.equal(ia.pedidos.length, 2);
+    for (const pedido of ia.pedidos) {
+      const sistema = JSON.parse(pedido.corpo).messages[0].content;
+      assert.match(sistema, /in English/);
+      assert.doesNotMatch(sistema, /em português/);
+    }
+    const categoria = JSON.parse(cenario.supabase.pedidos[3].corpo);
+    const prioridade = JSON.parse(cenario.supabase.pedidos[6].corpo);
+    assert.equal(categoria.p_motivo, 'The drain overflowed.');
+    assert.equal(prioridade.p_nivel, 'alta');
+    assert.equal(prioridade.p_motivo, 'The water is still rising.');
+  });
+
   test('a categoria responde primeiro e igual; depois a rota pede a prioridade com a categoria sugerida', async () => {
     cenario.supabase.responder(...CATEGORIA_SUGERIDA, ...PRIORIDADE_GRAVADA);
     ia.responder(IA_CATEGORIA, IA_PRIORIDADE(800));

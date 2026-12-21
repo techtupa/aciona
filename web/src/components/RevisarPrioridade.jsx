@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 import { useLayoutEffect, useRef } from 'react'
 import { niveis } from '../prioridade/revisao'
 import Button from './Button'
@@ -44,17 +45,17 @@ function RevisarPrioridade({ ocorrencia, atual, estado, dispatch, onSalvar }) {
                 }}
             >
                 <header>
-                    <h2 id="revisar-titulo">Revisar prioridade</h2>
+                    <h2 id="revisar-titulo">{t('Revisar prioridade')}</h2>
                     <p>
                         {ocorrencia.numero} · {ocorrencia.resumo}
                     </p>
                 </header>
-                <p>Prioridade atual · {atual}</p>
+                <p>{t('Prioridade atual ·')} {atual}</p>
                 {erro && (
                     <FeedbackMessage id="revisar-aviso" variant="error" title={erro} titleRef={aviso} />
                 )}
                 <fieldset disabled={salvando}>
-                    <legend>Nova prioridade</legend>
+                    <legend>{t('Nova prioridade')}</legend>
                     <div className="revisar-prioridade__niveis">
                         {Object.entries(niveis).map(([nivel, nome]) => (
                             <label key={nivel}>
@@ -75,7 +76,7 @@ function RevisarPrioridade({ ocorrencia, atual, estado, dispatch, onSalvar }) {
                 </fieldset>
                 <Textarea
                     id="revisar-justificativa"
-                    label="Justificativa (obrigatória)"
+                    label={t('Justificativa (obrigatória)')}
                     required
                     maxLength={1000}
                     readOnly={salvando}
@@ -86,10 +87,10 @@ function RevisarPrioridade({ ocorrencia, atual, estado, dispatch, onSalvar }) {
                 />
                 <footer>
                     <Button variant="secondary" aria-disabled={salvando || undefined} onClick={cancelar}>
-                        Cancelar
+                        {t('Cancelar')}
                     </Button>
                     <Button type="submit" aria-disabled={salvando || undefined}>
-                        Salvar prioridade
+                        {t('Salvar prioridade')}
                     </Button>
                 </footer>
             </form>

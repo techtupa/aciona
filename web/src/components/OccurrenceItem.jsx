@@ -1,3 +1,4 @@
+import { t } from '../i18n/idioma.js'
 import { Link, useLocation } from 'react-router-dom'
 import StatusBadge from './StatusBadge'
 import CategoriaNaFila from './CategoriaNaFila'
@@ -75,7 +76,7 @@ function OccurrenceItem({
                 className="occurrence-item__open"
                 to={`/ocorrencias/${occurrence.number}`}
                 state={{ filtrosDaFila: search }}
-                aria-label={`Abrir ocorrência ${occurrence.number}`}
+                aria-label={t('Abrir ocorrência {}', occurrence.number)}
             >
                 <ChevronRight size={20} aria-hidden="true" />
             </Link>

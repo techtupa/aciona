@@ -1,18 +1,19 @@
+import { t } from '../i18n/idioma.js'
 // ORB-112: regra pura para resolver o parâmetro ?condominio= da URL nas telas de formulário, fila e responsáveis.
 
 export const TEXTOS_ACESSO_CONDOMINIO = {
-  tituloAviso: 'Condomínio indisponível',
-  mensagemAviso: 'Sua conta não tem acesso ao condomínio deste link.',
-  botaoEscolher: 'Escolher condomínio',
-  tituloEscolha: 'Escolher condomínio',
+  tituloAviso: t('Condomínio indisponível'),
+  mensagemAviso: t('Sua conta não tem acesso ao condomínio deste link.'),
+  botaoEscolher: t('Escolher condomínio'),
+  tituloEscolha: t('Escolher condomínio'),
   subtituloEscolha: {
-    fila: 'Selecione um condomínio para continuar na Fila de ocorrências.',
-    formulario: 'Selecione um condomínio para continuar em Registrar ocorrência.',
-    responsaveis: 'Selecione um condomínio para continuar em Responsáveis.',
+    fila: t('Selecione um condomínio para continuar na Fila de ocorrências.'),
+    formulario: t('Selecione um condomínio para continuar em Registrar ocorrência.'),
+    responsaveis: t('Selecione um condomínio para continuar em Responsáveis.'),
   },
-  mensagemSemOpcoes: 'O acesso a esta área não está disponível para a sua conta.',
-  botaoIrParaEntrada: 'Ir para a entrada do Aciona',
-  botaoIrParaFormulario: 'Ir para Registrar ocorrência',
+  mensagemSemOpcoes: t('O acesso a esta área não está disponível para a sua conta.'),
+  botaoIrParaEntrada: t('Ir para a entrada do Aciona'),
+  botaoIrParaFormulario: t('Ir para Registrar ocorrência'),
 }
 
 export function lerCondominioIdDaUrl(valor) {
@@ -24,8 +25,8 @@ export function lerCondominioIdDaUrl(valor) {
 
 export function formatarNomeCondominio(nome) {
   const texto = typeof nome === 'string' ? nome.trim() : ''
-  if (!texto) return 'Condomínio'
-  return /^condom[ií]nio\b/i.test(texto) ? texto : `Condomínio ${texto}`
+  if (!texto) return t('Condomínio')
+  return /^condom[ií]nio\b/i.test(texto) ? texto : t('Condomínio {}', texto)
 }
 
 export function resolverCondominioDoLink({ condominios, parametroUrl }) {
