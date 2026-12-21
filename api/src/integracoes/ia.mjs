@@ -10,7 +10,7 @@ function semChave(texto, chave) {
   return limpo.replace(/sk-[A-Za-z0-9_*\-]+/g, '[chave]').slice(0, 300);
 }
 
-export function criarIntegracaoIa({ baseUrl, chave, modelo, reasoningEffort, timeoutMs, fetch: fetchFn = globalThis.fetch }) {
+export function criarIntegracaoIa({ baseUrl, chave, modelo, reasoningEffort, timeoutMs, maxTokens, fetch: fetchFn = globalThis.fetch }) {
   // Sem endereço, chave ou modelo, a integração fica desligada e ninguém fica esperando por ela.
   const ativa = Boolean(baseUrl && chave && modelo);
   const url = ativa ? `${String(baseUrl).replace(/\/+$/, '')}/chat/completions` : null;
@@ -20,6 +20,7 @@ export function criarIntegracaoIa({ baseUrl, chave, modelo, reasoningEffort, tim
 
     // temperature não vai: nem todo modelo aceita outro valor além do padrão (gpt-5-nano recusa 0).
     const corpo = { model: modelo, messages: mensagens, response_format: formato };
+    if (maxTokens) corpo.max_completion_tokens = maxTokens;
     if (reasoningEffort) corpo.reasoning_effort = reasoningEffort;
 
     const inicio = performance.now();

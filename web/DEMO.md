@@ -2,9 +2,15 @@
 
 ## Publicação pelo fluxo do site
 
-O comando de produção `npm run build` gera o aplicativo normal e inclui uma cópia da demo isolada em `dist/`, com o nome estável definido em `ops/incluir-demo.mjs`. A cópia usa `noindex`, mantém a política de bloqueio de rede e não aparece no menu do site. O link é público e compartilhável. Nenhuma credencial é necessária. A versão em `dist-demo/index.html` continua disponível para distribuição offline.
+### IA online (ORB-155)
 
-## Reviewer walkthrough
+Apenas a página publicada na origem do Aciona recebe o marcador e a permissão de rede para POST /demo/ia. O exemplo AC-0017 é simulado. Novos relatos fictícios usam a OpenAI para perguntas, categoria e prioridade. A barra identifica a última consulta e avisa quando entra a simulação. As justificativas e perguntas já produzidas mantêm o idioma original. Trocar de idioma antes de registrar um novo relato. Incidentes agrupados e notificações não fazem parte desta demonstração.
+
+A API limita o conjunto de visitantes a 60 chamadas por dia de Brasília e 12 por minuto. Cada envio novo usa até três chamadas. A contagem sobrevive a reinícios. Os registros ficam na aba. Local, descrição e complementos necessários seguem para o provedor. Usar somente dados fictícios. O HTML offline segue sem rede.
+
+O comando de produção `npm run build` gera o aplicativo normal e inclui uma cópia da demo isolada em `dist/`, com o nome estável definido em `ops/incluir-demo.mjs`. A cópia usa `noindex`, limita conexões à rota de IA da demonstração e não aparece no menu do site. O link é público e compartilhável. Nenhuma credencial é necessária. A versão em `dist-demo/index.html` continua disponível para distribuição offline.
+
+## Offline reviewer walkthrough
 
 Run `npm ci` and `npm run build:demo` in `web/` with the project's Node version. Open `dist-demo/index.html` in a browser with JavaScript and session storage enabled. The HTML is self-contained. No credentials, environment variables, external services or network connection are needed to use it. English is selected on first use. Choose Português to switch.
 
