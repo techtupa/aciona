@@ -1,5 +1,9 @@
 # Aciona · English and Portuguese
 
+## Publicação pelo fluxo do site
+
+O comando de produção `npm run build` gera o aplicativo normal e inclui uma cópia da demo isolada em `dist/`, com o nome estável definido em `ops/incluir-demo.mjs`. A cópia usa `noindex`, mantém a política de bloqueio de rede e não aparece no menu do site. O link é público e compartilhável. Nenhuma credencial é necessária. A versão em `dist-demo/index.html` continua disponível para distribuição offline.
+
 ## Reviewer walkthrough
 
 Run `npm ci` and `npm run build:demo` in `web/` with the project's Node version. Open `dist-demo/index.html` in a browser with JavaScript and session storage enabled. The HTML is self-contained. No credentials, environment variables, external services or network connection are needed to use it. English is selected on first use. Choose Português to switch.
