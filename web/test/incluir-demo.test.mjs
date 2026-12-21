@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 const script = fileURLToPath(new URL('../ops/incluir-demo.mjs', import.meta.url))
 
-test('a demonstração tem URL estável, bloqueia rede e não substitui o login', async t => {
+test('a demonstração tem URL estável, libera somente a rota da demonstração e não substitui o login', async t => {
   const cwd = await mkdtemp(join(tmpdir(), 'aciona-demo-'))
   t.after(() => rm(cwd, { recursive: true, force: true }))
   await mkdir(join(cwd, 'dist'))
@@ -30,7 +30,9 @@ test('a demonstração tem URL estável, bloqueia rede e não substitui o login'
   assert.ok(demo)
   const html = await readFile(join(cwd, 'dist', demo), 'utf8')
   assert.match(html, /name="robots" content="noindex, nofollow, noarchive"/)
-  assert.match(html, /connect-src 'none'/)
+  assert.ok(html.includes('connect-src https://api-aciona.techtupa.com.br/demo/ia"'))
+  assert.match(html, /name="aciona-live"/)
+  assert.equal(await readFile(origem, 'utf8'), pagina)
   assert.equal(executar().status, 0)
   assert.deepEqual(await readdir(join(cwd, 'dist')), arquivos)
   assert.equal(await readFile(login, 'utf8'), 'login')

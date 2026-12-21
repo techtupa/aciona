@@ -12,4 +12,5 @@ if (fim < 0 || !cabecalho.includes('<html lang="en">') ||
   throw new Error('Demonstração sem isolamento ou idioma inicial incorreto.')
 }
 const robots = '<meta name="robots" content="noindex, nofollow, noarchive">'
-await writeFile(destino, cabecalho + robots + html.slice(fim))
+const online = cabecalho.replace("connect-src 'none'", 'connect-src https://api-aciona.techtupa.com.br/demo/ia')
+await writeFile(destino, online + robots + '<meta name="aciona-live" content="1">' + html.slice(fim))

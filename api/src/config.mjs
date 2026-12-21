@@ -25,3 +25,6 @@ export const ia = {
   // Prazo fixo da avaliação síncrona de perguntas complementares (o morador espera na tela).
   timeoutPerguntasMs: 5000,
 };
+
+// A demo só liga com volume persistente configurado no servidor.
+export const arquivoCotaDemo = process.env.ACIONA_DEMO_DB;
