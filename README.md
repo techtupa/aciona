@@ -1,8 +1,30 @@
-# Aciona
+# Aciona | AI-assisted maintenance triage
 
-Plataforma de triagem e encaminhamento de ocorrências condominiais. Projeto desenvolvido pelo time Órbita no Orion Bootcamp.
+Aciona helps property managers prioritize maintenance requests from residents. AI suggests a category and priority. The manager can revise the priority, explain the decision and keep the original suggestion on record.
 
-[Product management case study in English · Hugo Moraes Neto](product-management/README.md)
+A resident reports water on the garage ramp. The AI suggests **Medium**. When the front desk confirms that water is spreading into the hallway, the manager raises the priority to **High**. The next person on duty can see [what changed and why](docs/design/mobile/ORB-15-04-historico-media-alta.png).
+
+[Read the product management case study](product-management/README.md) · [Support Hugo on GitHub Sponsors](https://github.com/sponsors/hugomorasneto?metadata_campaign=aciona_readme_en)
+
+Your support helps me maintain this case study and write practical examples of human review in AI-assisted workflows.
+
+*Product management by Hugo Moraes Neto. Team Órbita built and tested Aciona during Orion Bootcamp using fictional data.*
+
+| AI suggestion · Sugestão da IA | Manager review · Revisão do síndico |
+| :---: | :---: |
+| <img src="docs/design/mobile/ORB-15-02-prioridade-no-detalhe.png" width="245" alt="AI suggests Medium for water on the garage ramp. A IA sugere prioridade média para a água na rampa da garagem."> | <img src="docs/design/mobile/ORB-15-03-revisar-prioridade.png" width="245" alt="The manager selects High and records the new information. O síndico escolhe prioridade alta e registra a informação da portaria."> |
+
+## Aciona | Triagem de manutenção com IA
+
+O Aciona ajuda o síndico a priorizar as ocorrências relatadas pelos moradores. A IA sugere uma categoria e uma prioridade. O síndico pode rever a prioridade e explicar a decisão sem perder a recomendação original.
+
+Um morador relata água na rampa da garagem. A IA sugere prioridade **média**. Quando a portaria confirma que a água está avançando pelo corredor, o síndico eleva a prioridade para **alta**. O histórico mostra à próxima pessoa de plantão o que mudou e por quê.
+
+[Conheça as decisões de produto em inglês](product-management/README.md) · [Apoie Hugo pelo GitHub Sponsors](https://github.com/sponsors/hugomorasneto?metadata_campaign=aciona_readme_pt)
+
+Seu apoio me ajuda a manter este estudo de caso e a escrever exemplos práticos de revisão humana em fluxos com IA.
+
+*Gestão de produto por Hugo Moraes Neto. A equipe Órbita desenvolveu e testou o Aciona no Orion Bootcamp com dados fictícios.*
 
 ## Tecnologias
 
