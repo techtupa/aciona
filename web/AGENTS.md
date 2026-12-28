@@ -18,7 +18,7 @@ Valem para qualquer alteração em `web/`. Como rodar e a organização do códi
 
 - Variáveis `VITE_*` num arquivo `.env` da pasta `web/`, que o git ignora, seguindo o `.env.example`; variável nova entra também no `.env.example`.
 - Toda variável `VITE_*` vai para o navegador: só valor público, como a chave publicável do Supabase. Segredo (chave de IA, `service_role`) nunca entra no front.
-- O `.htaccess` fica em `public/` e entra no build. O `versao.json` não existe no repositório: a publicação o gera (`{"sha"}`). O front sai da `stage` por FTPS para a hospedagem, sem branch de implantação, em duas aprovações (prévia e envio), e a hospedagem só é escrita por `ops/publicar-front` ([como publicar](../api/README.md#publicar-pela-stage)).
+- O `.htaccess` fica em `public/` e entra no build. A prévia gera `versao.json` com o SHA da `stage`. Após as aprovações de prévia e envio, `ops/publicar-front.mjs` publica o pacote aprovado em `deploy/aciona`. A Hostinger implanta essa branch automaticamente. Preserve a URL da demo e mantenha o código-fonte fora da branch de publicação. Veja [como publicar](../api/README.md#publicar-pela-stage).
 
 ## Antes do PR
 

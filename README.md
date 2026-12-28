@@ -116,7 +116,7 @@ web/
 │   ├── App.jsx        rotas
 │   └── main.jsx       ponto de entrada
 ├── test/           testes do node --test
-├── ops/            script de publicação (publicar-front)
+├── ops/            script de publicação (publicar-front.mjs)
 ├── .env.example    modelo do .env
 └── package.json
 ```

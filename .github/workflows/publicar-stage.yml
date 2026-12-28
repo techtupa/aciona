@@ -65,9 +65,10 @@ jobs:
       - name: Verificar a origem do frontend publicado
         run: node api/verificar-cors.mjs https://api-aciona.techtupa.com.br https://aciona.techtupa.com.br
 
-  # A prévia e o envio rodam no mesmo ambiente, cada um com a sua aprovação: a prévia gera o build e mostra
-  # o que o espelho enviaria e apagaria, sem enviar nem apagar nada; o envio publica o mesmo build.
   front-previa:
+    outputs:
+      base: ${{ steps.previa.outputs.BASE }}
+      arvore: ${{ steps.previa.outputs.ARVORE }}
     runs-on: ubuntu-latest
     environment: aciona-front
     timeout-minutes: 12
@@ -92,10 +93,6 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: 'web/.nvmrc'
-      - name: Instalar o lftp
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends lftp
       - name: Instalar as dependências
         working-directory: web
         run: npm ci
@@ -121,6 +118,9 @@ jobs:
             fi
           done
           npm run build
+      - name: Conferir pacote e mostrar alterações em deploy/aciona
+        id: previa
+        run: node web/ops/publicar-front.mjs previa
       # O .htaccess é um arquivo oculto: sem include-hidden-files ele ficaria fora do artifact.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -129,20 +129,6 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
-      # Só este passo e o do envio recebem o usuário e a senha do FTP; a senha segue pelo ambiente
-      # (LFTP_PASSWORD), nunca pela linha de comando. Com --previa, nada é enviado nem apagado.
-      - name: Prévia do que será enviado e apagado
-        shell: bash
-        env:
-          ACIONA_FTP_URL: ${{ vars.ACIONA_FTP_URL }}
-          ACIONA_FTP_PASTA: ${{ vars.ACIONA_FTP_PASTA }}
-          ACIONA_FTP_HOST_KEY: ${{ vars.ACIONA_FTP_HOST_KEY }}
-          ACIONA_FTP_CERTIFICADO: ${{ vars.ACIONA_FTP_CERTIFICADO }}
-          ACIONA_FTP_USUARIO: ${{ secrets.ACIONA_FTP_USUARIO }}
-          LFTP_PASSWORD: ${{ secrets.ACIONA_FTP_SENHA }}
-        run: |
-          set -euo pipefail
-          web/ops/publicar-front --previa web/dist "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_REF_NAME" "$GITHUB_SHA"
 
   front:
     needs: front-previa
@@ -150,14 +136,14 @@ jobs:
     environment: aciona-front
     timeout-minutes: 12
     permissions:
-      contents: read
+      contents: write
     concurrency:
       group: aciona-front-publicacao
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          persist-credentials: false
+          persist-credentials: true
       - name: Conferir a ponta da stage
         shell: bash
         run: |
@@ -170,39 +156,45 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: 'web/.nvmrc'
-      - name: Instalar o lftp
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends lftp
       # O mesmo build da prévia, sem gerar outro.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: front-dist
           path: web/dist
-      # A publicação espelha o build na pasta do site (web/ops/publicar-front).
-      - name: Publicar na hospedagem
+      - name: Conferir compatibilidade da API em produção
         shell: bash
+        run: |
+          set -euo pipefail
+          api=$(curl --fail --silent --show-error --max-time 15 https://api-aciona.techtupa.com.br/health |
+            node -pe 'const r = JSON.parse(require("fs").readFileSync(0)); if (r.status !== "ok") process.exit(1); r.revision')
+          [[ "$api" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$api" != "$GITHUB_SHA" ]]; then
+            git fetch --no-tags --depth=1 origin "$api"
+            git diff --exit-code --quiet "$api" "$GITHUB_SHA" -- api/src api/server.mjs api/Dockerfile api/compose.vps.yaml supabase/migrations || {
+              echo 'A API ou as migrações mudaram. Publique e valide a API antes do front.' >&2
+              exit 1
+            }
+          fi
+      - name: Enviar o pacote aprovado para deploy/aciona
         env:
-          ACIONA_FTP_URL: ${{ vars.ACIONA_FTP_URL }}
-          ACIONA_FTP_PASTA: ${{ vars.ACIONA_FTP_PASTA }}
-          ACIONA_FTP_HOST_KEY: ${{ vars.ACIONA_FTP_HOST_KEY }}
-          ACIONA_FTP_CERTIFICADO: ${{ vars.ACIONA_FTP_CERTIFICADO }}
-          ACIONA_FTP_USUARIO: ${{ secrets.ACIONA_FTP_USUARIO }}
-          LFTP_PASSWORD: ${{ secrets.ACIONA_FTP_SENHA }}
-        run: |
-          set -euo pipefail
-          web/ops/publicar-front web/dist "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_REF_NAME" "$GITHUB_SHA"
-      - name: Verificar a versão no site
+          BASE: ${{ needs.front-previa.outputs.base }}
+          ARVORE: ${{ needs.front-previa.outputs.arvore }}
+        run: node web/ops/publicar-front.mjs publicar
+      - name: Verificar a publicação automática na Hostinger
         shell: bash
         run: |
           set -euo pipefail
-          for tentativa in {1..6}; do
-            corpo=$(curl --fail --silent --max-time 10 -H 'Cache-Control: no-cache' "https://aciona.techtupa.com.br/versao.json?v=$GITHUB_SHA" || true)
-            if [[ "$(node -p 'try { JSON.parse(process.argv[1]).sha } catch { "" }' "$corpo")" == "$GITHUB_SHA" ]]; then
-              echo "O site já serve a revisão $GITHUB_SHA."
+          site=https://aciona.techtupa.com.br
+          for tentativa in {1..18}; do
+            if curl -fsS --max-time 10 -H 'Cache-Control: no-cache' "$site/versao.json?v=$GITHUB_SHA-$tentativa" |
+                cmp -s web/dist/versao.json -; then
+              for caminho in web/dist/index.html web/dist/demo-*.html; do
+                curl -fsS --max-time 30 "$site/${caminho##*/}?v=$GITHUB_SHA" | cmp "$caminho" -
+              done
+              echo "Site e demo conferidos para $GITHUB_SHA."
               exit 0
             fi
             sleep 10
           done
-          echo 'O site ainda não serve esta revisão. O envio por FTP já terminou: confira o cache da hospedagem e abra o versao.json no navegador.' >&2
+          echo 'Confira o histórico Git e o cache da Hostinger antes de repetir a publicação.' >&2
           exit 1
