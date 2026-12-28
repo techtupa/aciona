@@ -279,41 +279,18 @@ O projeto Docker `aciona-api` usa o proxy HTTPS existente na VPS. O contêiner e
 A publicação sai da branch `stage`. Um PR da `develop` para a `stage` (só por *merge commit*) leva para lá o que vai para produção, e o merge dispara **Publicar a stage do Aciona**, com três jobs, cada um no seu ambiente do GitHub. Quem aprova escolhe o que vai: só a API, só o front ou os dois.
 
 - **`api`** (ambiente `aciona-api`): espera a aprovação, aplica as migrações, publica pelo acesso restrito (`ops/ssh-deploy`) e confere o `/health` e o CORS. O script da VPS só aceita o SHA que for a ponta da `stage` no GitHub, conferida por ele mesmo com `git ls-remote`, e restaura a configuração anterior se a verificação falhar.
-- **`front-previa`** (ambiente `aciona-front`, **primeira aprovação do front**): gera o build do commit (`npm ci`, lint, `npm test` e build, com os endereços de produção lidos do ambiente), guarda o `dist` como artifact (com o `.htaccess`) e roda `web/ops/publicar-front --previa`. O log mostra o que o espelho enviaria e o que apagaria, e nada é enviado nem apagado.
-- **`front`** (ambiente `aciona-front`, **segunda aprovação do front**): só roda depois da prévia (`needs`). Baixa o mesmo artifact, sem gerar outro build, e envia por FTPS para a pasta do site na Hostinger (`web/ops/publicar-front`, com `lftp`); depois confere o `versao.json` no site. O envio é um espelho: o que não está no build é apagado, exceto o `.well-known`, e a pasta só é espelhada se o `.htaccess` dela for o do Aciona. O `versao.json` traz o SHA. O rastro de cada publicação é o histórico de deployments do ambiente `aciona-front` (**Code > Deployments** no GitHub), com o SHA e quem aprovou.
+- **`front-previa`** (primeira aprovação do ambiente `aciona-front`) executa instalação, lint, testes e build. O script `web/ops/publicar-front.mjs` verifica o pacote, grava em `versao.json` o SHA da `stage` e lista as mudanças em relação a `deploy/aciona`. O job guarda o pacote por um dia e registra a revisão de destino e a árvore Git para a segunda etapa.
+- **`front`** (segunda aprovação de `aciona-front`) baixa o mesmo pacote, confere a compatibilidade da API e envia um commit descendente da ponta aprovada. Se a origem, o pacote ou o destino mudou, refaça a prévia. Uma repetição com o mesmo conteúdo apenas confere o site.
 
-A aprovação do ambiente é a decisão humana, e a promoção tem um lugar só, a `stage`. O front não passa por branch de implantação: a `deploy/aciona` deixa de ser usada e é encerrada depois da primeira publicação por FTP (veja [Encerrar a deploy/aciona](#encerrar-a-deployaciona)). Só a ponta da `stage` é publicada: o workflow, o `publicar-front` e o script da VPS conferem isso, então uma execução antiga, depois de outro merge na `stage`, é recusada.
+A Hostinger acompanha `deploy/aciona`. A raiz da branch contém exclusivamente o pacote estático. Preserve a branch e seu histórico. A revisão do commit de publicação é diferente da revisão de origem registrada em `versao.json`.
 
 ### Configuração do GitHub (administrador)
 
-- Ambiente `aciona-api`: revisor obrigatório, com **Prevent self-review**, e branches do ambiente limitadas a `stage`. Os segredos `ACIONA_DEPLOY_KEY` e `ACIONASUPABASEDB_URL` e a variável `ACIONA_SSH_HOST_KEY` ficam nele.
+- Ambiente `aciona-api`: aprovação obrigatória para a publicação pela `stage`. Os segredos `ACIONA_DEPLOY_KEY` e `ACIONASUPABASEDB_URL` e a variável `ACIONA_SSH_HOST_KEY` ficam nele.
 - Ruleset da `stage`: só por PR, sem force-push, sem apagar e com *merge commit* como único método de merge permitido (sem squash nem rebase: com eles, a `stage` divergiria da `develop` e cada PR seguinte conflitaria). Crie a `stage` **antes** do ruleset, na ordem de [Primeira publicação pela stage](#primeira-publicação-pela-stage), porque o ruleset bloqueia o push direto.
 - Ruleset `release/**` e a branch `release/2026-12-03`: a branch foi removida em 03/12; falta só remover o ruleset `release/**`, **depois da primeira publicação pela `stage`**.
-- Ambiente `aciona-front`: revisores obrigatórios (os mesmos do `aciona-api`), com **Prevent self-review**, sem bypass de administrador e com as branches do ambiente limitadas a `stage`. Como a prévia e o envio rodam nele, o front pede **duas aprovações** por publicação: a da prévia (confira no log o que será enviado e apagado) e a do envio. Toda `VITE_*` vai para o navegador: só valor público.
-  - **Variáveis:** `VITE_API_URL` (`https://api-aciona.techtupa.com.br`), `VITE_SUPABASE_URL`, `ACIONA_FTP_URL` (servidor, protocolo e porta: `ftp://ftp.aciona.techtupa.com.br` para FTPS explícito, `ftps://host` para o implícito ou, se a hospedagem só oferecer SFTP, `sftp://host:porta`) e `ACIONA_FTP_PASTA` (a pasta do site no servidor, por exemplo `/public_html`).
-  - **Só para SFTP:** a variável `ACIONA_FTP_HOST_KEY`, a linha do `known_hosts` do servidor (`ssh-keyscan -p PORTA host`, com o fingerprint conferido no painel da hospedagem). Sem ela, o job falha: ele não confia na chave do servidor sem conferir.
-  - **Certificado fixado (opcional):** a variável `ACIONA_FTP_CERTIFICADO`, a impressão SHA-1 do certificado do servidor FTP. Só é preciso quando nenhum nome do certificado aponta para o servidor, como na Hostinger (veja [Certificado do FTP](#certificado-do-ftp)).
-  - **Segredos:** `VITE_SUPABASE_PUBLISHABLE_KEY`, `ACIONA_FTP_USUARIO` e `ACIONA_FTP_SENHA`.
-- Usuário FTP só para o Aciona, restrito à pasta do site (não use a conta principal da hospedagem). O envio exige TLS: sem `ACIONA_FTP_CERTIFICADO`, o certificado precisa ser válido para o nome do servidor; com ela, só o certificado com aquela impressão é aceito. Em qualquer caso, o job falha em vez de enviar sem proteção.
-
-#### Certificado do FTP
-
-O servidor FTP da Hostinger apresenta o certificado `*.hstgr.io` (Let's Encrypt, válido até 10/01/2027), e nenhum nome desse domínio aponta para o servidor do Aciona. A verificação normal do lftp, que confere o nome, recusaria a conexão. Em vez de desligá-la, o `ACIONA_FTP_CERTIFICADO` faz o `publicar-front` aceitar só aquele certificado exato: qualquer outro, mesmo válido, é recusado.
-
-Para obter a impressão (SHA-1, o formato que o lftp usa), de uma máquina que alcance o servidor:
-
-```sh
-HOST=ftp.aciona.techtupa.com.br   # o mesmo de ACIONA_FTP_URL
-openssl s_client -starttls ftp -connect "$HOST:21" -servername "$HOST" </dev/null 2>/dev/null > /tmp/ftp-cert.txt
-openssl x509 -in /tmp/ftp-cert.txt -noout -subject -enddate -fingerprint -sha1
-openssl x509 -in /tmp/ftp-cert.txt -noout -fingerprint -sha256
-```
-
-A saída do SHA-1 vem como `sha1 Fingerprint=AB:CD:...`: o valor da variável é só o que vem depois do `=`, em maiúsculas, com 20 pares separados por `:`. Antes de gravar a variável, rode os comandos de **duas redes diferentes** (por exemplo, a de quem configura e a de outra pessoa do time) e confira se a SHA-256 é a mesma: certificado diferente entre redes indica que alguém está no meio do caminho, e a impressão não deve ser usada.
-
-**Situação atual (03/12/2026).** A variável `ACIONA_FTP_CERTIFICADO` já está cadastrada no ambiente `aciona-front`. A SHA-1 foi conferida pela SHA-256, que era a mesma vista de duas redes. O certificado atual vence em 10/01/2027.
-
-**Renovação.** O certificado é Let's Encrypt, e a Let's Encrypt costuma renovar antes do vencimento, então a impressão pode mudar antes de 10/01/2027. Quando mudar, a publicação falha com `Certificate verification` e a impressão nova aparece no log (`... (AB:CD:...)`). Antes de atualizar a variável, repita a conferência acima, de duas redes, e confirme a SHA-256; só então troque o valor de `ACIONA_FTP_CERTIFICADO` no ambiente `aciona-front` e rode a publicação de novo.
+- Ambiente `aciona-front` limitado a `stage`, com revisão obrigatória nas duas etapas. Configure as variáveis `VITE_API_URL` e `VITE_SUPABASE_URL` e o segredo `VITE_SUPABASE_PUBLISHABLE_KEY`. Esses três valores chegam ao navegador. Use exclusivamente a chave publicável.
+- Somente o job de envio do front usa `contents: write` com o token temporário do GitHub Actions. No hPanel, configure a implantação automática do repositório `techtupa/aciona`, branch `deploy/aciona`, origem `./`, destino `public_html`. Essa branch deve existir antes da prévia. Cada push pode substituir arquivos do site.
 
 ### Instalação na VPS (administrador)
 
@@ -387,9 +364,9 @@ done
 1. Abra um PR da `develop` para a `stage`, só com o que vai para produção, e peça a revisão. Faça o merge por *merge commit* (o ruleset só permite esse).
 2. O merge dispara a execução. No GitHub, abra-a e **Review deployments**: esperam o `aciona-api` e a prévia do front (`aciona-front`). Outra pessoa revisa o que vai sair e aprova só o que entra. **Rejeite o que não vai**: a execução fica vermelha, o que é esperado, e o job rejeitado não deixa a fila parada.
 3. Quando vão os dois, **aprove primeiro a API**: o front não deve chamar uma rota que a API ainda não tem. Espere o job `api` terminar e confira o SHA publicado: `node api/smoke.mjs https://api-aciona.techtupa.com.br SHA_COMPLETO` e `curl -fsS https://api-aciona.techtupa.com.br/health`.
-4. **Primeira aprovação do front (prévia).** Aprove o `aciona-front` da prévia. O job gera o build e mostra, no passo "Prévia do que será enviado e apagado", a lista do que o espelho enviaria e apagaria. Leia a lista: o que não está no build e não é `.well-known` será apagado. Nada é enviado nem apagado nesse passo. Se a lista estiver errada, rejeite a segunda aprovação.
-5. **Segunda aprovação do front (envio).** Terminada a prévia, o job `front` pede a sua aprovação. Aprovar publica o mesmo build da prévia (o artifact, sem novo build). O job termina quando o site serve a revisão (ele confere o `versao.json` por cerca de 1 minuto). Se o envio falhar no meio, o site pode ficar parcialmente atualizado: rode o job de novo (**Re-run failed jobs**, com nova aprovação). Confira você mesmo: `curl -fsS https://aciona.techtupa.com.br/versao.json` deve mostrar `{"sha":"SHA_COMPLETO"}`. Se só a última conferência falhar, o envio já terminou: veja o cache da hospedagem e abra o `versao.json` no navegador.
-6. Não há branch para apagar: a `stage` fica. Reexecutar uma publicação antiga não é possível depois de outro merge, porque o SHA deixou de ser a ponta da `stage`.
+4. Aprove a prévia do front. Confira arquivos adicionados, modificados e removidos no passo de conferência de `deploy/aciona`. Se a lista estiver errada, rejeite o envio.
+5. Aprove o envio. Se a revisão da API for diferente, o job exige que seu código de execução e as migrações coincidam com os da `stage`. Confira o commit no histórico Git da Hostinger, o SHA em `https://aciona.techtupa.com.br/versao.json`, a recarga de uma rota e a demo.
+6. Se a verificação HTTPS falhar, confira primeiro o histórico da Hostinger e o cache. Se necessário, reimplante no hPanel a ponta já validada. Repetir o job com o mesmo conteúdo evita um segundo commit.
 
 A checagem dos PRs para `develop` roda sem a chave de deploy.
 
@@ -429,34 +406,7 @@ Isso não passa pelo script nem pelo GitHub: avise o time e corrija depois pelo 
 
 ### Reverter o front
 
-Pelo fluxo normal: reverta na `develop` o que mudou no front e leve a reversão à `stage` por PR. Aprove **só o `aciona-front`** (a prévia e o envio); rejeite o `aciona-api`. O SHA anterior está no histórico de deployments do ambiente `aciona-front` (**Code > Deployments**) e, para a publicação em curso, no `versao.json` do site. Confira com `curl -fsS https://aciona.techtupa.com.br/versao.json`. A execução roda o workflow do próprio commit da `stage`, então só dá para voltar a um estado que já tenha o job `front` por FTP.
-
-#### Primeira publicação do front (emergência)
-
-O build de 28/11 (`708adf8`) não registra o SHA nem passou por este fluxo: voltar a ele não é possível pela `stage`. **Procedimento de emergência, ainda não exercitado.** Um administrador, no próprio computador, com o `lftp` instalado e a tag `front-2026-11-28` (veja [Encerrar a deploy/aciona](#encerrar-a-deployaciona)), avisando o time. Ele envia o build do `708adf8` pelo mesmo script. O script confere a ponta da `stage` num repositório; por isso a emergência usa um repositório temporário com a `stage` apontando para o SHA, sem mexer na `stage` do GitHub nem na local:
-
-```sh
-SHA=$(git rev-parse front-2026-11-28^{commit})
-REPO=$(mktemp -d); git init -q --bare "$REPO"; git push -q "$REPO" "$SHA:refs/heads/stage"
-BUILD=$(mktemp -d); git archive "$SHA" | tar -x -C "$BUILD"
-export ACIONA_FTP_URL=ftp://ftp.aciona.techtupa.com.br ACIONA_FTP_PASTA=/public_html ACIONA_FTP_USUARIO=USUARIO_FTP
-read -rs LFTP_PASSWORD && export LFTP_PASSWORD   # digite a senha: ela não aparece nem fica no histórico
-web/ops/publicar-front --previa "$BUILD" "$REPO" stage "$SHA"   # confira o que será enviado e apagado
-web/ops/publicar-front "$BUILD" "$REPO" stage "$SHA"
-rm -rf "$REPO" "$BUILD"
-```
-
-Use os mesmos valores das variáveis do ambiente `aciona-front`, inclusive `ACIONA_FTP_CERTIFICADO`, se ela existir lá. Depois, corrija pelo caminho normal: um PR para a `stage` com o front corrigido.
-
-### Encerrar a deploy/aciona
-
-A `deploy/aciona` deixa de receber o front. O administrador a encerra **depois da primeira publicação por FTP conferida** (o site abre, o login funciona, recarregar `/ocorrencias/fila` não dá 404 e o `versao.json` mostra o SHA publicado):
-
-1. Criar uma tag no `708adf8`, o último build publicado por ela: `git tag front-2026-11-28 708adf8 && git push origin front-2026-11-28`. Sem a tag, o commit se perde quando a branch é apagada. A tag pode ser criada antes, sem risco.
-2. No painel da Hostinger, desligar a implantação por Git do site do Aciona.
-3. Apagar a branch `deploy/aciona`.
-
-Enquanto a implantação por Git estiver ligada, não faça push na `deploy/aciona`: a Hostinger reimplantaria o conteúdo antigo por cima do que o FTP enviou.
+Reverta a mudança em `develop`, promova por PR para `stage` e siga as aprovações. Preserve as migrações. Em uma emergência, pare publicações concorrentes, confira uma árvore anterior de `deploy/aciona` compatível com a API, com versão e demo, e restaure essa árvore em um novo commit descendente da ponta atual. Nunca force o push. Confira o histórico no hPanel e valide o site. Corrija a origem antes da próxima promoção.
 
 ### Teste de rollback (opcional, fora de semana de demo)
 
