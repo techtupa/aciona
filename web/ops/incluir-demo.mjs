@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 
-// O espelho FTPS remove arquivos ausentes. Manter a mesma URL em cada publicação.
+// A publicação por Git precisa manter a URL da demonstração em cada build.
 // O endereço não é segredo. A página precisa ser segura para qualquer visitante.
 const destino = 'dist/demo-578c3fa0ad604040a4acfa2e31272cce.html'
 const html = await readFile('dist-demo/index.html', 'utf8')
