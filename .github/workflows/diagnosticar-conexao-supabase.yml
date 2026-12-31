@@ -1,37 +1,104 @@
-name: Diagnosticar usuário da conexão Supabase
+name: Validar conexão PostgreSQL do Aciona
 
 on:
   push:
-    branches:
-      - diagnostico-usuario-supabase
+    branches: [diagnostico-usuario-supabase]
+    paths: [.github/workflows/diagnosticar-conexao-supabase.yml]
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   diagnostico:
-    runs-on: ubuntu-latest
-    environment: aciona-api
+    # Apenas o push autorizado sobre esta revisão. Uma reexecução não usa o secret.
+    if: github.event.before == 'cf7591b84fd02eaf8e8bb22aa992a5f649fabc46' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    environment:
+      name: aciona-api
+      deployment: false
 
     steps:
-      - name: Identificar usuário da conexão
+      - name: Conferir cliente e certificado público antes de usar o secret
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql --version
+          cd "$RUNNER_TEMP"
+          curl -fsS --max-time 20 https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt -o ca.crt
+          echo '700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7  ca.crt' | sha256sum --check
+          cat /etc/ssl/certs/ca-certificates.crt ca.crt > aciona-roots.crt
+
+      - name: Autenticar uma vez e verificar SELECT 1 em transação somente leitura
+        shell: python
         env:
           DATABASE_URL: ${{ secrets.ACIONASUPABASEDB_URL }}
         run: |
-          node -e '
-            const raw = process.env.DATABASE_URL;
-            if (!raw) {
-              console.error("Secret não encontrado no ambiente aciona-api.");
-              process.exit(1);
-            }
-            const url = new URL(raw);
-            const usuario = decodeURIComponent(url.username).toLowerCase();
+          import os
+          import re
+          import subprocess
+          from urllib.parse import parse_qsl, unquote, urlsplit
 
-            if (usuario === "supabase_admin") {
-              console.log("Resultado: conexão usa supabase_admin");
-            } else if (usuario === "postgres") {
-              console.log("Resultado: conexão usa postgres");
-            } else {
-              console.log("Resultado: conexão usa outro usuário");
-            }
-          '
+          project = "bhsdoqkssaeleokyhhuh"
+          raw = os.environ.pop("DATABASE_URL", "")
+          if not raw:
+              raise SystemExit("Secret ausente.")
+          try:
+              url = urlsplit(raw)
+              user = unquote(url.username or "", errors="strict")
+              password = unquote(url.password or "", errors="strict")
+              host = url.hostname or ""
+              port = 5432 if url.port is None else url.port
+              params = parse_qsl(url.query, keep_blank_values=True, strict_parsing=True)
+          except ValueError:
+              raise SystemExit("URL inválida.") from None
+
+          if (url.scheme not in ("postgres", "postgresql") or not password or url.fragment
+                  or re.search(r"[\x00-\x1f]", raw + password) or re.search(r"%(?![a-fA-F0-9]{2})", raw)):
+              raise SystemExit("URL inválida.")
+          if any(key not in {"sslmode", "connect_timeout", "pgbouncer", "application_name"} for key, _ in params):
+              raise SystemExit("URL com parâmetros não autorizados.")
+          role, _, ref = user.partition(".")
+          direct = host == f"db.{project}.supabase.co" and user == role
+          pool = re.fullmatch(r"aws-\d+-[a-z0-9-]+\.pooler\.supabase\.com", host) and ref == project
+          if (not (direct or pool) or not re.fullmatch(r"[a-z_][a-z0-9_]*", role)
+                  or url.path != "/postgres" or port not in (5432, 6543)):
+              raise SystemExit("Projeto, usuário ou destino inesperado.")
+
+          # Não repassar a URL em argumentos nem imprimir mensagens brutas do cliente.
+          env = {
+              "PATH": os.environ["PATH"], "LC_ALL": "C", "PGCONNECT_TIMEOUT": "12",
+              "PGHOST": host, "PGPORT": str(port), "PGDATABASE": "postgres",
+              "PGUSER": user, "PGPASSWORD": password, "PGSSLMODE": "verify-full",
+              "PGSSLROOTCERT": os.environ["RUNNER_TEMP"] + "/aciona-roots.crt",
+          }
+          sql = """
+          BEGIN READ ONLY;
+          SELECT 1, current_database(), session_user, current_setting('transaction_read_only');
+          ROLLBACK;
+          """
+          try:
+              result = subprocess.run(
+                  ["psql", "-XwqAt", "-v", "ON_ERROR_STOP=1"], env=env, input=sql,
+                  capture_output=True, text=True, errors="replace", timeout=30,
+              )
+          except subprocess.TimeoutExpired:
+              raise SystemExit("Limite de tempo excedido.") from None
+          except OSError:
+              raise SystemExit("Falha ao iniciar o cliente PostgreSQL.") from None
+
+          if result.returncode:
+              error = result.stderr.lower()
+              if "password authentication failed" in error or "wrong password" in error:
+                  raise SystemExit("PostgreSQL: autenticação recusada.")
+              if "tenant or user not found" in error:
+                  raise SystemExit("Pooler não reconheceu o projeto ou usuário.")
+              if "certificate" in error or "ssl" in error or "tls" in error:
+                  raise SystemExit("Falha na verificação TLS.")
+              if result.returncode == 3:
+                  raise SystemExit("Conexão aberta, mas a consulta falhou.")
+              if any(msg in error for msg in ("translate host", "timed out", "network", "refused", "timeout")):
+                  raise SystemExit("Falha de rede ou DNS.")
+              raise SystemExit("Falha de conexão não classificada.")
+          if result.stdout.strip() != f"1|postgres|{role}|on":
+              raise SystemExit("Banco, identidade SQL ou modo de leitura divergente.")
+          print("PASSOU | Aciona | TLS verify-full até o endpoint | autenticação | banco e usuário | SELECT 1 | READ ONLY")
