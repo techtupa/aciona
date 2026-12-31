@@ -10,7 +10,7 @@ permissions: {}
 jobs:
   diagnostico:
     # Apenas o push autorizado sobre esta revisão. Uma reexecução não usa o secret.
-    if: github.event.before == 'cf7591b84fd02eaf8e8bb22aa992a5f649fabc46' && github.run_attempt == '1'
+    if: github.event.before == 'ebc0e0aea51f37e7b89dca18df5526df3fe13d24' && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     environment:
